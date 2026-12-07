@@ -404,7 +404,7 @@ insert into rf values
   ('u_orgadmin_a',  'aal2', '3/5/0/0', 'org admin A: every form and version of A (drafts too)'),
   ('u_locadmin_a1', 'aal2', '3/5/0/0', 'location admin A1: A1 forms and the org-wide one (forms admin)'),
   ('u_manager_a1',  'aal2', '3/5/0/0', 'manager A1 (forms view): reads all, drafts included'),
-  ('u_staff_a1',    'aal2', '2/2/0/0', 'staff A1 (forms none, checklists edit): the checklist forms, published versions only, no incident form'),
+  ('u_staff_a1',    'aal2', '3/3/0/0', 'staff A1 (forms none, checklists edit, incidents edit): the checklist forms and the incident form, published versions only (incident forms: 20261209000100)'),
   ('u_staff_a2',    'aal2', '1/0/0/0', 'staff A2: only the org-wide checklist (its only version is a draft)'),
   ('u_orgadmin_b',  'aal2', '0/0/1/1', 'org admin B: only B'),
   ('u_platform',    'aal2', '3/5/1/1', 'platform admin: both'),
@@ -433,11 +433,11 @@ select is((select g.got from rf_got g where g.who = r.who and g.aal = r.aal), r.
 -- module switches apply: checklists off at A1 hides the A1 checklist form from staff A1; forms off hides it from the manager
 insert into public.location_modules (organization_id, location_id, module_key, enabled) values (pg_temp.id('org_a'), pg_temp.id('loc_a1'), 'checklists', false);
 select pg_temp.act_as('u_staff_a1');
-select is(pg_temp.rf_now(), '0/0/0/0', 'checklists off at A1: staff A1 reads no form (A1''s is hidden; the org-wide one has only a draft)');
+select is(pg_temp.rf_now(), '1/1/0/0', 'checklists off at A1: staff A1 reads no checklist form (A1''s is hidden; the org-wide one has only a draft), only the published incident form (incidents edit)');
 select pg_temp.act_as('postgres');
 insert into public.location_modules (organization_id, location_id, module_key, enabled) values (pg_temp.id('org_a'), pg_temp.id('loc_a1'), 'forms', false);
 select pg_temp.act_as('u_manager_a1');
-select is(pg_temp.rf_now(), '0/0/0/0', 'forms and checklists off at A1: the manager reads no form of A1');
+select is(pg_temp.rf_now(), '1/1/0/0', 'forms and checklists off at A1: the manager reads no checklist form of A1, only the published incident form (incidents admin)');
 select pg_temp.act_as('postgres');
 delete from public.location_modules;
 

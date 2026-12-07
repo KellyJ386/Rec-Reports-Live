@@ -5,7 +5,7 @@
 begin;
 -- Needed by `supabase test db` (a no-op if pgTAP is already there, as in scripts/db/test-local.sh).
 create extension if not exists pgtap with schema extensions;
-select plan(220 + 18 * (select count(*)::int from pg_class c
+select plan(236 + 18 * (select count(*)::int from pg_class c
   where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p') and (c.relname = 'organizations'
     or exists (select 1 from pg_attribute a where a.attrelid = c.oid and a.attname = 'organization_id' and not a.attisdropped))));
 
@@ -290,6 +290,32 @@ select pg_temp.id('cr_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.i
        v.due::timestamptz, v.due::timestamptz - interval '60 minutes'
 from (values ('a', 'org_a', 'loc_a1', '2030-01-08 09:00-05'), ('b', 'org_b', 'loc_b1', '2030-01-08 09:00-07')) v (k, org, loc, due);
 -- END PHASE 4A ROWS
+
+-- BEGIN PHASE 4B ROWS: byte-identical in every file that uses it (020, 050, 090, 100).
+-- Phase 4b rows: one accident report in each organization (A1 by staff A1, B1 by staff B1), with one witness, its
+-- injury details and one history row, written with the owner's rights (the API roles cannot write these tables).
+-- incident_lookups already has rows: every organization gets the default choices when it is created.
+insert into public.incidents (id, organization_id, location_id, kind, space_id, occurred_at, reported_by_person_id, summary,
+                              client_submission_id, status, status_changed_at)
+select pg_temp.id('inc_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), 'accident', pg_temp.id(v.sp), now() - interval '1 hour',
+       pg_temp.id(v.person), 'Slipped on the deck ' || v.k, pg_temp.id('csid_' || v.k), 'in_review', now()
+from (values ('a', 'org_a', 'loc_a1', 'space_a1', 'p_staff_a1'), ('b', 'org_b', 'loc_b1', 'space_b1', 'p_staff_b1')) v (k, org, loc, sp, person);
+insert into public.incident_parties (organization_id, location_id, incident_id, position, role, name)
+select pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('inc_' || v.k), 1, 'witness', 'Witness ' || v.k
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+insert into public.incident_sensitive_details (organization_id, location_id, incident_id, injured_name, injured_age, is_minor,
+                                               body_parts, injury_types, treatment_level, description)
+select pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('inc_' || v.k), 'Injured ' || v.k, 40, false,
+       '{knee_left}', '{bruise}', 'first_aid', 'Bruised knee ' || v.k
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+insert into public.incident_history (organization_id, location_id, incident_id, kind, from_status, to_status)
+select pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('inc_' || v.k), 'review', 'submitted', 'in_review'
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+-- Run the deferred "an accident has its injury details" check now (it passes), so no trigger event stays pending
+-- (a pending one would make a later TRUNCATE fail with 55006 before the guard triggers could answer).
+set constraints public.incidents_accident_details immediate;
+set constraints public.incidents_accident_details deferred;
+-- END PHASE 4B ROWS
 
 
 -- BEGIN GENERIC HELPERS: byte-identical in every file that uses them (020, 090).
@@ -681,7 +707,16 @@ insert into cases values
   (74, 'save_checklist_assignment',    $$public.save_checklist_assignment(pg_temp.id('org_a'), pg_temp.id('loc_a1'), pg_temp.id('ft_a'), '{1}', '10:00', 30)$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
   (75, 'archive_checklist_assignment', $$public.archive_checklist_assignment(pg_temp.id('ca_a'))$$, '^ERR 42501$', '^$'),
   (76, 'submit_checklist_run',         $$public.submit_checklist_run('{"x":true}', null, pg_temp.id('ft_a'), pg_temp.id('loc_a1'), null, gen_random_uuid())$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
-  (77, 'archive_form_template',        $$public.archive_form_template(pg_temp.id('ft_a'))$$, '^ERR 42501$', '^$');
+  (77, 'archive_form_template',        $$public.archive_form_template(pg_temp.id('ft_a'))$$, '^ERR 42501$', '^$'),
+  -- Phase 4b (20261209000100): incidents and accidents (the Phase 4b rows: accident inc_a at A1, in review)
+  (78, 'save_incident_lookup',         $$public.save_incident_lookup(pg_temp.id('org_a'), 'activity', 'Matrix activity')$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
+  (79, 'reorder_incident_lookups',     $$public.reorder_incident_lookups(pg_temp.id('org_a'), 'severity', array(select k.id from public.incident_lookups k where k.organization_id = pg_temp.id('org_a') and k.kind = 'severity' and k.archived_at is null order by k.sort_order desc))$$, '^ERR 42501$', '^$'),
+  (80, 'archive_incident_lookup',      $$public.archive_incident_lookup((select k.id from public.incident_lookups k where k.organization_id = pg_temp.id('org_a') and k.kind = 'activity' and k.key = 'camp'))$$, '^ERR 42501$', '^$'),
+  (81, 'submit_incident',              $$public.submit_incident(pg_temp.id('loc_a1'), now(), (select k.id from public.incident_lookups k where k.organization_id = pg_temp.id('org_a') and k.kind = 'incident_type' and k.key = 'theft'), (select k.id from public.incident_lookups k where k.organization_id = pg_temp.id('org_a') and k.kind = 'severity' and k.key = 'low'), 'Matrix incident', gen_random_uuid())$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
+  (82, 'submit_accident',              $$public.submit_accident(pg_temp.id('loc_a1'), now(), 'Matrix accident', '{"injured_name":"Matrix","is_minor":false,"body_parts":["hand_left"],"injury_types":["cut"],"treatment_level":"first_aid","description":"Small cut"}', gen_random_uuid())$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
+  (83, 'transition_incident',          $$public.transition_incident(pg_temp.id('inc_a'), 'resolved')$$, '^ERR 42501$', '^$'),
+  (84, 'add_incident_note',            $$public.add_incident_note(pg_temp.id('inc_a'), 'matrix note')$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
+  (85, 'accident_summaries',           $$(select count(*) from public.accident_summaries(pg_temp.id('loc_a1')))$$, '^ERR 42501$', '^[1-9][0-9]*$');
 
 -- Every function a signed-in user can call through /rpc is in the table above (a new one must be added on purpose).
 select is((select coalesce(string_agg(p.proname, ', ' order by p.proname), '') from pg_proc p

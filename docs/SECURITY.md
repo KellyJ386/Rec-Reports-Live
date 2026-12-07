@@ -34,7 +34,7 @@ Same model as RinkReports Pro (see `docs/REUSE_INVENTORY.md`):
 4. Else the highest `role_default_permissions` level among the roles covering the scope; else `none`.
 Overrides can raise or lower. Platform admins always get `admin`. One implementation, `private.person_effective_level(org, person, location, module)`, backs both `effective_permission` (the caller) and `person_effective_permission` (another person), so the two can't drift.
 
-`people_roles` levels: `admin` = manage people, accounts, role assignments and user permissions; `edit` = assign job titles only; `view` = nothing extra in Phase 1. Seeded defaults: admin = `admin` on every module; manager = no `people_roles` admin (`edit`), `audit_log` none, `accidents` none, mostly `admin` on operational modules; staff = `none` on `people_roles`, `audit_log`, `accidents`, `reports`, otherwise `view`/`edit`. Filing an accident by staff must come from the Phase 4 "filer" rule, not from the `accidents` level.
+`people_roles` levels: `admin` = manage people, accounts, role assignments and user permissions; `edit` = assign job titles only; `view` = nothing extra in Phase 1. Seeded defaults: admin = `admin` on every module; manager = no `people_roles` admin (`edit`), `audit_log` none, `accidents` `view` (since `20261209000100`; was none), mostly `admin` on operational modules; staff = `none` on `people_roles`, `audit_log`, `reports`, `accidents` `edit` (since `20261209000100`: report an accident and read your own report, never its injury details), otherwise `view`/`edit`. See "Incidents and accidents".
 
 **Tier rule** (enforced by RLS, so it holds for any client using the user's JWT). A user can create or remove a role assignment, create/change/remove a `user_permissions` row, change or remove an account, or change a person only when:
 - they hold `people_roles` = `admin` in that scope (a location-scoped admin has no org scope, so can never touch org-scope assignments or org-wide overrides, and acts only on people assigned at their location);
@@ -517,6 +517,42 @@ Migration `20261208000200_forms_and_checklists_review_fixes` (000100 is unchange
 
 Not testable in one session (pgTAP runs in one transaction): the concurrent paths of L1 and L3. The tests check the locks in the function bodies and the replay helper directly.
 
+### Incidents and accidents (migration `20261209000100_incidents_and_accidents`)
+
+**Modules** (seeded staff / manager / admin):
+
+| Module | `view` | `edit` | `admin` |
+| --- | --- | --- | --- |
+| `incidents` (edit / admin / admin) | nothing | Report an incident at the location; read your own reports, their people, status changes and reviews, and your own notes; add notes to your own report | Read every incident at the location with all history; move status; add notes |
+| `accidents` (edit / view / admin; was none / none / admin) | `accident_summaries()` only: time, place, status | Report an accident; read your own report's facts and people (never the injury details) and its status history | Everything at the location, including `incident_sensitive_details`; move status; add notes |
+
+Choices (`incident_lookups`) are readable by every member of the organization and managed by an `incidents` admin at organization scope. Published incident forms are readable with `incidents` or `accidents` >= `edit` in scope (`can_read_form_template` / `can_read_form_version` re-created), so a reporter can fill one in without `forms` access.
+
+**Tier consequence.** Staff now hold `accidents` = `edit` and managers only `view`. Under the tier rule (a granter must hold at least what they grant), someone with `people_roles` = `admin` but `accidents` below `edit`, such as a manager given people admin, can no longer grant or replace the staff role or set `accidents` = `edit`. Give such a person an `accidents` override, or have an admin do it.
+
+**RPCs** (security definer, `search_path = ''`, revoked from public and anon, granted to authenticated; each checks sign-in, permission, replay, the write limit, then input):
+
+| RPC | Who | Notes |
+| --- | --- | --- |
+| `save_incident_lookup(p_organization_id, p_kind, p_label, p_sort_order, p_lookup_id)` | `incidents` = `admin` at org scope | Create (null id) or relabel; kind never changes; at most 100 per kind |
+| `reorder_incident_lookups(p_organization_id, p_kind, p_lookup_ids)` | same | List every active choice of the kind once |
+| `archive_incident_lookup(p_lookup_id, p_archived)` | same | Keeps at least one active choice per kind |
+| `submit_incident(p_location_id, p_occurred_at, p_incident_type_id, p_severity_id, p_summary, p_client_submission_id, p_space_id, p_activity_id, p_parties, p_form_version_id, p_answers)` | `incidents` >= `edit` at the location | Type and severity required. Up to 20 people. A repeat with the same submission id by the same person for the same kind and location returns the first id and writes nothing |
+| `submit_accident(p_location_id, p_occurred_at, p_summary, p_details, p_client_submission_id, p_space_id, p_activity_id, p_severity_id, p_parties, p_form_version_id, p_answers)` | `accidents` >= `edit` at the location | `p_details` (the injury) required and validated key by key; severity optional; no type. Same replay rule |
+| `transition_incident(p_incident_id, p_status, p_note)` | the module's `admin` at the location | submitted -> in_review (written as a review), in_review -> resolved, resolved -> archived, resolved -> in_review. Emits `*.reviewed` |
+| `add_incident_note(p_incident_id, p_body)` | the module's `admin`, or the reporter of their own **incident** (not accident) with `incidents` >= `edit` | Not on an archived report. No event |
+| `accident_summaries(p_location_id, p_since, p_before, p_limit)` | `accidents` >= `view` at the location | Returns `incident_id, location_id, space_id, occurred_at, status, submitted_at`; limit 1-500 |
+
+Worker functions, service_role only: `worker_incident_for_event(p_event_id)` (ids, location name and time zone, space name, time and status; no summary, names or details) and `worker_incident_event_recipients(p_event_id)`: `incident.submitted` -> `incidents` admins at the location minus the reporter; `accident.submitted` -> `accidents` admins minus the reporter; `accident.reviewed` -> `accidents` admins minus the actor; `incident.reviewed` -> nobody (workflow rules handle it). The notification handlers are not wired yet.
+
+**Write limits** (per person): `incident_config` 120 / 10 min, `incident_submit` 20 / 10 min, `accident_submit` 10 / 10 min (on top of `incident_submit`), `incident_review` 120 / 10 min, `incident_note` 60 / 10 min. Event caps per location per clock hour: `incident.submitted` 60, `accident.submitted` 30 (buckets `incidents.incident_submitted` / `incidents.accident_submitted`); the report always saves and `events_capped` records a withheld event.
+
+**Error messages** (SQLSTATE 22023 unless noted; no message ever contains a value from the details): `not signed in`, `not allowed` (42501, also for a row in another org or location), `a report needs a submission id`, `that submission id was already used`, `this location is archived`, `a report needs the time it happened`, `the time it happened is in the future`, `the time it happened is more than a year ago`, `a summary needs 1 to 4000 characters`, `unknown space at this location`, `choose a type`, `unknown incident type`, `choose a severity`, `an accident has no incident type`, `unknown severity`, `unknown activity`, `some people are not valid` (DETAIL names the key), `send a form and its answers together`, `unknown incident form at this location`, `some answers are not valid`, `an accident needs the injury details`, `some injury details are not valid` (DETAIL names the key, never the value), `an incident has no injury details`, `invalid status`, `the note is too long`, `nothing to change`, `that change is not allowed` (DETAIL from -> to), `a note needs 1 to 2000 characters`, `this report is archived`, `invalid limit`, `invalid time`, `a label needs 1 to 100 characters`, `invalid order`, `the kind of a choice cannot change`, `this choice is archived`, `a choice with that label already exists`, `invalid kind`, `list every active choice once`, `keep at least one choice`, `at most 100 choices of each kind` (23514, DETAIL `too_many_lookups`). Triggers (23514): `a choice of the wrong kind`, `not an incident form of this location`, `an accident needs its injury details`. Write limits: PT429.
+
+**Restricted data.** `incident_sensitive_details` is readable only by an `accidents` admin at the location (and platform admins); the reporter cannot read it back. It never appears in an event, a notification, a worker function result, an error message or the audit log (all columns redacted and the table is audit-hidden). Party names, phones and emails, summaries, answers and notes are redacted in the audit log.
+
+Tests: `360_incidents` (156), `370_accidents_restricted` (102), `380_incident_events` (48: one `incident.submitted` with a rule makes exactly one task, also after a replay; no rule can name `accident.*`; caps; recipients); 000, 010, 020, 040, 050, 070, 090, 100, 180, 190 and 320 adjusted.
+
 ### Job schedule (migration `20261207000100_background_job_schedule`, ADR-0007)
 
 `private.install_job_schedule()` is security invoker, has `search_path = pg_catalog, pg_temp`, and is revoked from `public`, `anon`, `authenticated` and `service_role`: only the owner (`postgres`, as in the SQL Editor) runs it. The jobs it creates call the cron routes with `Authorization: Bearer <secret>`, read from Supabase Vault at each run, so the secret is never stored in `cron.job` and rotating it is a Vault update plus the same value in Vercel's `CRON_SECRET`. The routes still refuse a missing or short secret (`src/lib/cron/auth.ts`). Tests: `300_job_schedule.test.sql` (grants, refusals, and the five jobs (`rec-reports-checklists` since `20261208000100`) against stand-ins for pg_cron, pg_net and Vault).
@@ -557,7 +593,7 @@ Swaps one assignment for another for the same person in one transaction. Both th
 
 ### Audit log
 
-Append-only, written by a trigger in the same transaction as every change to a Phase 1 table and most Phase 2 changes (exactly what is and is not audited for Phase 2 is listed in `docs/DATA_MODEL.md`; worker bookkeeping on `outbox_events`, `outbox_event_handlers` and `notification_deliveries` is not) (details in `docs/DATA_MODEL.md`). UPDATE, DELETE and TRUNCATE raise for every role, including service_role and the owner. Only the trigger function inserts rows: neither `authenticated` nor `service_role` has INSERT, so no API key can forge an actor or timestamp. The Phase 4 "sensitive record viewed" rows will need a dedicated security-definer writer. Only someone who owns the table (the migration role) could drop or disable that trigger, so a migration that touches `audit_log` triggers needs security review. Reads of Sensitive data are not captured by triggers; Phase 4 must write those audit rows explicitly.
+Append-only, written by a trigger in the same transaction as every change to a Phase 1 table and most Phase 2 changes (exactly what is and is not audited for Phase 2 is listed in `docs/DATA_MODEL.md`; worker bookkeeping on `outbox_events`, `outbox_event_handlers` and `notification_deliveries` is not) (details in `docs/DATA_MODEL.md`). UPDATE, DELETE and TRUNCATE raise for every role, including service_role and the owner. Only the trigger function inserts rows: neither `authenticated` nor `service_role` has INSERT, so no API key can forge an actor or timestamp. The Phase 4 "sensitive record viewed" rows will need a dedicated security-definer writer. Only someone who owns the table (the migration role) could drop or disable that trigger, so a migration that touches `audit_log` triggers needs security review. Reads of Restricted data are not captured by triggers. Open item: `incident_sensitive_details` (since `20261209000100`) is read through a plain RLS SELECT, so its reads are not audited yet; a read RPC that writes the "viewed" row is needed before any real data.
 
 ## Data classes
 
@@ -565,8 +601,8 @@ Append-only, written by a trigger in the same transaction as every change to a P
 | --- | --- | --- |
 | Public | Facility name, space names | Anyone in the org |
 | Internal | Schedules, tasks, notices, forms, checklist answers, module switches | Org members in scope |
-| Restricted | Incident narrative, witness names | `manager` and above in scope, plus the filer |
-| Sensitive | Injury and medical details, accident photos, contact info of injured parties | `admin`, plus managers with the accident-reports grant; every read is audited |
+| Confidential | Incident and accident reports: summary, answers, people involved and witnesses (`incidents`, `incident_parties`), notes (`incident_history`) | The module's `admin` at the location, plus the reporter for their own report |
+| Restricted | Injury and medical details of an accident (`incident_sensitive_details`): the injured person, guardian, body parts, injury types, treatment, staff-injury facts; later accident photos | `accidents` = `admin` at the location (and platform admins) only. Never in events, notifications, errors, logs or the audit log. Reads are not audited yet (open item) |
 
 ## Required controls
 

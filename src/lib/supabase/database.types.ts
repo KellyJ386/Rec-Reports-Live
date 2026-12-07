@@ -558,6 +558,428 @@ export type Database = {
           },
         ]
       }
+      incident_history: {
+        Row: {
+          id: string
+          organization_id: string
+          location_id: string
+          incident_id: string
+          kind: string
+          actor_person_id: string | null
+          from_status: string | null
+          to_status: string | null
+          body: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          location_id: string
+          incident_id: string
+          kind: string
+          actor_person_id?: string | null
+          from_status?: string | null
+          to_status?: string | null
+          body?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          location_id?: string
+          incident_id?: string
+          kind?: string
+          actor_person_id?: string | null
+          from_status?: string | null
+          to_status?: string | null
+          body?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "incident_history_actor_person_id_organization_id_fkey"
+            columns: ["actor_person_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "incident_history_incident_id_organization_id_location_id_fkey"
+            columns: ["incident_id", "organization_id", "location_id"]
+            isOneToOne: false
+            referencedRelation: "incidents"
+            referencedColumns: ["id", "organization_id", "location_id"]
+          },
+          {
+            foreignKeyName: "incident_history_location_id_organization_id_fkey"
+            columns: ["location_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "locations"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "incident_history_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      incident_lookups: {
+        Row: {
+          id: string
+          organization_id: string
+          kind: string
+          key: string
+          label: string
+          sort_order: number
+          archived_at: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          kind: string
+          key: string
+          label: string
+          sort_order?: number
+          archived_at?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          kind?: string
+          key?: string
+          label?: string
+          sort_order?: number
+          archived_at?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "incident_lookups_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      incident_parties: {
+        Row: {
+          id: string
+          organization_id: string
+          location_id: string
+          incident_id: string
+          position: number
+          role: string
+          name: string
+          phone: string | null
+          email: string | null
+          is_minor: boolean
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          location_id: string
+          incident_id: string
+          position: number
+          role: string
+          name: string
+          phone?: string | null
+          email?: string | null
+          is_minor?: boolean
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          location_id?: string
+          incident_id?: string
+          position?: number
+          role?: string
+          name?: string
+          phone?: string | null
+          email?: string | null
+          is_minor?: boolean
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "incident_parties_incident_id_organization_id_location_id_fkey"
+            columns: ["incident_id", "organization_id", "location_id"]
+            isOneToOne: false
+            referencedRelation: "incidents"
+            referencedColumns: ["id", "organization_id", "location_id"]
+          },
+          {
+            foreignKeyName: "incident_parties_location_id_organization_id_fkey"
+            columns: ["location_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "locations"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "incident_parties_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      incident_sensitive_details: {
+        Row: {
+          id: string
+          organization_id: string
+          location_id: string
+          incident_id: string
+          incident_kind: string
+          injured_name: string
+          injured_age: number | null
+          is_minor: boolean
+          guardian_name: string | null
+          guardian_phone: string | null
+          body_parts: string[]
+          injury_types: string[]
+          treatment_level: string
+          ems_called: boolean
+          aed_used: boolean
+          care_refused: boolean
+          description: string
+          is_staff_injury: boolean
+          employee_person_id: string | null
+          reported_to_supervisor_at: string | null
+          lost_time: boolean | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          location_id: string
+          incident_id: string
+          incident_kind?: string
+          injured_name: string
+          injured_age?: number | null
+          is_minor: boolean
+          guardian_name?: string | null
+          guardian_phone?: string | null
+          body_parts: string[]
+          injury_types: string[]
+          treatment_level: string
+          ems_called?: boolean
+          aed_used?: boolean
+          care_refused?: boolean
+          description: string
+          is_staff_injury?: boolean
+          employee_person_id?: string | null
+          reported_to_supervisor_at?: string | null
+          lost_time?: boolean | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          location_id?: string
+          incident_id?: string
+          incident_kind?: string
+          injured_name?: string
+          injured_age?: number | null
+          is_minor?: boolean
+          guardian_name?: string | null
+          guardian_phone?: string | null
+          body_parts?: string[]
+          injury_types?: string[]
+          treatment_level?: string
+          ems_called?: boolean
+          aed_used?: boolean
+          care_refused?: boolean
+          description?: string
+          is_staff_injury?: boolean
+          employee_person_id?: string | null
+          reported_to_supervisor_at?: string | null
+          lost_time?: boolean | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "incident_sensitive_details_employee_person_id_organization_fkey"
+            columns: ["employee_person_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "incident_sensitive_details_incident_id_organization_id_loc_fkey"
+            columns: ["incident_id", "organization_id", "location_id", "incident_kind"]
+            isOneToOne: false
+            referencedRelation: "incidents"
+            referencedColumns: ["id", "organization_id", "location_id", "kind"]
+          },
+          {
+            foreignKeyName: "incident_sensitive_details_location_id_organization_id_fkey"
+            columns: ["location_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "locations"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "incident_sensitive_details_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      incidents: {
+        Row: {
+          id: string
+          organization_id: string
+          location_id: string
+          kind: string
+          space_id: string | null
+          occurred_at: string
+          reported_by_person_id: string
+          incident_type_id: string | null
+          severity_id: string | null
+          activity_id: string | null
+          summary: string
+          form_template_version_id: string | null
+          answers: Json | null
+          status: string
+          status_changed_at: string | null
+          status_changed_by_person_id: string | null
+          client_submission_id: string
+          events_capped: boolean
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          location_id: string
+          kind: string
+          space_id?: string | null
+          occurred_at: string
+          reported_by_person_id: string
+          incident_type_id?: string | null
+          severity_id?: string | null
+          activity_id?: string | null
+          summary: string
+          form_template_version_id?: string | null
+          answers?: Json | null
+          status?: string
+          status_changed_at?: string | null
+          status_changed_by_person_id?: string | null
+          client_submission_id: string
+          events_capped?: boolean
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          location_id?: string
+          kind?: string
+          space_id?: string | null
+          occurred_at?: string
+          reported_by_person_id?: string
+          incident_type_id?: string | null
+          severity_id?: string | null
+          activity_id?: string | null
+          summary?: string
+          form_template_version_id?: string | null
+          answers?: Json | null
+          status?: string
+          status_changed_at?: string | null
+          status_changed_by_person_id?: string | null
+          client_submission_id?: string
+          events_capped?: boolean
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "incidents_activity_id_organization_id_fkey"
+            columns: ["activity_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "incident_lookups"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "incidents_form_template_version_id_organization_id_fkey"
+            columns: ["form_template_version_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "form_template_versions"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "incidents_incident_type_id_organization_id_fkey"
+            columns: ["incident_type_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "incident_lookups"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "incidents_location_id_organization_id_fkey"
+            columns: ["location_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "locations"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "incidents_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "incidents_reported_by_person_id_organization_id_fkey"
+            columns: ["reported_by_person_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "incidents_severity_id_organization_id_fkey"
+            columns: ["severity_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "incident_lookups"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "incidents_space_id_organization_id_location_id_fkey"
+            columns: ["space_id", "organization_id", "location_id"]
+            isOneToOne: false
+            referencedRelation: "spaces"
+            referencedColumns: ["id", "organization_id", "location_id"]
+          },
+          {
+            foreignKeyName: "incidents_status_changed_by_person_id_organization_id_fkey"
+            columns: ["status_changed_by_person_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "organization_id"]
+          },
+        ]
+      }
       job_titles: {
         Row: {
           id: string
@@ -3567,6 +3989,46 @@ export type Database = {
       mark_missed_checklist_runs: {
         Args: never
         Returns: number
+      }
+      save_incident_lookup: {
+        Args: { p_organization_id: string; p_kind: string; p_label: string; p_sort_order?: number | null; p_lookup_id?: string | null }
+        Returns: string
+      }
+      reorder_incident_lookups: {
+        Args: { p_organization_id: string; p_kind: string; p_lookup_ids: string[] }
+        Returns: undefined
+      }
+      archive_incident_lookup: {
+        Args: { p_lookup_id: string; p_archived?: boolean }
+        Returns: undefined
+      }
+      submit_incident: {
+        Args: { p_location_id: string; p_occurred_at: string; p_incident_type_id: string; p_severity_id: string; p_summary: string; p_client_submission_id: string; p_space_id?: string | null; p_activity_id?: string | null; p_parties?: Json; p_form_version_id?: string | null; p_answers?: Json | null }
+        Returns: string
+      }
+      submit_accident: {
+        Args: { p_location_id: string; p_occurred_at: string; p_summary: string; p_details: Json; p_client_submission_id: string; p_space_id?: string | null; p_activity_id?: string | null; p_severity_id?: string | null; p_parties?: Json; p_form_version_id?: string | null; p_answers?: Json | null }
+        Returns: string
+      }
+      transition_incident: {
+        Args: { p_incident_id: string; p_status: string; p_note?: string | null }
+        Returns: undefined
+      }
+      add_incident_note: {
+        Args: { p_incident_id: string; p_body: string }
+        Returns: string
+      }
+      accident_summaries: {
+        Args: { p_location_id: string; p_since?: string | null; p_before?: string | null; p_limit?: number }
+        Returns: { incident_id: string; location_id: string; space_id: string | null; occurred_at: string; status: string; submitted_at: string }[]
+      }
+      worker_incident_for_event: {
+        Args: { p_event_id: string }
+        Returns: { incident_id: string; kind: string; organization_id: string; location_id: string; location_name: string; location_timezone: string; space_id: string | null; space_name: string | null; occurred_at: string; status: string }[]
+      }
+      worker_incident_event_recipients: {
+        Args: { p_event_id: string }
+        Returns: { person_id: string; reason: string }[]
       }
     }
     Enums: {

@@ -293,6 +293,32 @@ select pg_temp.id('cr_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.i
 from (values ('a', 'org_a', 'loc_a1', '2030-01-08 09:00-05'), ('b', 'org_b', 'loc_b1', '2030-01-08 09:00-07')) v (k, org, loc, due);
 -- END PHASE 4A ROWS
 
+-- BEGIN PHASE 4B ROWS: byte-identical in every file that uses it (020, 050, 090, 100).
+-- Phase 4b rows: one accident report in each organization (A1 by staff A1, B1 by staff B1), with one witness, its
+-- injury details and one history row, written with the owner's rights (the API roles cannot write these tables).
+-- incident_lookups already has rows: every organization gets the default choices when it is created.
+insert into public.incidents (id, organization_id, location_id, kind, space_id, occurred_at, reported_by_person_id, summary,
+                              client_submission_id, status, status_changed_at)
+select pg_temp.id('inc_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), 'accident', pg_temp.id(v.sp), now() - interval '1 hour',
+       pg_temp.id(v.person), 'Slipped on the deck ' || v.k, pg_temp.id('csid_' || v.k), 'in_review', now()
+from (values ('a', 'org_a', 'loc_a1', 'space_a1', 'p_staff_a1'), ('b', 'org_b', 'loc_b1', 'space_b1', 'p_staff_b1')) v (k, org, loc, sp, person);
+insert into public.incident_parties (organization_id, location_id, incident_id, position, role, name)
+select pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('inc_' || v.k), 1, 'witness', 'Witness ' || v.k
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+insert into public.incident_sensitive_details (organization_id, location_id, incident_id, injured_name, injured_age, is_minor,
+                                               body_parts, injury_types, treatment_level, description)
+select pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('inc_' || v.k), 'Injured ' || v.k, 40, false,
+       '{knee_left}', '{bruise}', 'first_aid', 'Bruised knee ' || v.k
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+insert into public.incident_history (organization_id, location_id, incident_id, kind, from_status, to_status)
+select pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('inc_' || v.k), 'review', 'submitted', 'in_review'
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+-- Run the deferred "an accident has its injury details" check now (it passes), so no trigger event stays pending
+-- (a pending one would make a later TRUNCATE fail with 55006 before the guard triggers could answer).
+set constraints public.incidents_accident_details immediate;
+set constraints public.incidents_accident_details deferred;
+-- END PHASE 4B ROWS
+
 -- Tables that are private by design: only the person they belong to (sender/recipient/owner) reads them.
 -- No role of the organization (not even an organization admin) and no platform admin can.
 create temp view private_tt as

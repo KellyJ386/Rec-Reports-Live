@@ -300,8 +300,8 @@ select results_eq($$select status, manual_retries from public.outbox_events wher
 -- 4. Audit rows of the person-private tables are hidden from every tenant and platform admin
 -- ===========================================================================
 select is((select array_agg(t order by t) from unnest(private.audit_hidden_tables()) t),
-          array['message_recipients', 'messages', 'notification_deliveries', 'notification_preferences', 'notifications', 'outbox_event_handlers', 'push_subscriptions'],
-          'the hidden audit tables are exactly: messages, message_recipients, notifications, notification_deliveries, push_subscriptions, notification_preferences, outbox_event_handlers');
+          array['incident_sensitive_details', 'message_recipients', 'messages', 'notification_deliveries', 'notification_preferences', 'notifications', 'outbox_event_handlers', 'push_subscriptions'],
+          'the hidden audit tables are exactly: messages, message_recipients, notifications, notification_deliveries, push_subscriptions, notification_preferences, outbox_event_handlers, and incident_sensitive_details (20261209000100)');
 select ok(has_function_privilege('authenticated', 'private.audit_hidden_tables()', 'execute') and not has_function_privilege('anon', 'private.audit_hidden_tables()', 'execute'), 'the list is callable by the policy as the caller, not by anon');
 -- put a row in each hidden table (some through the real functions) and one ordinary audited change
 insert into public.outbox_event_handlers (event_id, handler, organization_id) values (pg_temp.gid('task_ev'), 'tasks', pg_temp.id('org_a'));

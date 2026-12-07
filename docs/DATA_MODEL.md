@@ -208,3 +208,32 @@ Entity `checklist_runs`, `location_id` = the run's. No payload carries answers, 
 | `checklist.item_failed` | `submit_checklist_run`, once per pass_fail field answered fail whose `fail_creates_task` is true, in form order, at most 20 per run and 60 per location per clock hour (over the cap: not emitted, run `events_capped`) | `run_id, template_id, location_id, space_id, item_key, anchor_at (= completed_at)` |
 
 Nothing is emitted for generated or missed runs (`checklist.missed` is not built).
+
+## Phase 4b schema (built)
+
+Migration: `20261209000100_incidents_and_accidents`. Access rules, levels and RPC contracts are in `docs/SECURITY.md` ("Incidents and accidents"). Same conventions as Phase 4a: composite FKs, immutable `id` / `organization_id` / `location_id` (plus the columns listed), server timestamps, `finite_<column>` CHECKs, RLS with SELECT policies only, `zz_audit`. No tenant and no service_role has INSERT, UPDATE or DELETE, and service_role has no SELECT: every write is an RPC, and the worker calls only the two worker functions. There are no drafts: a report is written once, whole; corrections are notes in `incident_history`. Nothing here links to maintenance requests or work orders.
+
+| Table | Scope | Notes that differ from the obvious |
+| --- | --- | --- |
+| `incident_lookups` | org | `kind` incident_type / severity / activity (immutable), `key` (`unique (organization_id, kind, key)`), `label` (1-100, unique among active choices per (org, kind), case-insensitive), `sort_order`, `archived_at`. At most 100 per kind. Seeded with 20 defaults for every organization (backfilled for existing ones; new ones through `tg_organization_bootstrap` calling `private.seed_incident_lookups`). |
+| `incidents` | location | `kind` incident / accident, `space_id`, `occurred_at` (not in the future, at most a year back at submit), `reported_by_person_id`, `incident_type_id` (incidents only, required; CHECKs `incidents_incident_needs_type` / `incidents_accident_has_no_type`), `severity_id` (required for incidents, optional for accidents), `activity_id`, `summary` (1-4000), `form_template_version_id` + `answers` (together; a published incident form of this location or org-wide), `status` submitted / in_review / resolved / archived, `status_changed_at` / `status_changed_by_person_id`, `client_submission_id` NOT NULL (`unique (reported_by_person_id, client_submission_id)`), `events_capped`. Every column but the status ones is immutable. Trigger `incidents_validate` checks the lookup kinds and the form. Deferred constraint trigger `incidents_accident_details`: an accident without its details row fails at commit. |
+| `incident_parties` | location | `incident_id`, `position` 1-20, `role` witness / involved, `name`, `phone`, `email`, `is_minor`. Never the injured person of an accident (that is in the details). Append-only. |
+| `incident_sensitive_details` | location | **Restricted.** Exactly one per accident (`unique (incident_id)`; `incident_kind` is always `accident` and is part of the FK to `incidents`, so an incident cannot have one). `injured_name`, `injured_age`, `is_minor`, `guardian_name` / `guardian_phone`, `body_parts[]`, `injury_types[]`, `treatment_level`, `ems_called`, `aed_used`, `care_refused`, `description` (1-4000), and for a staff injury `is_staff_injury`, `employee_person_id`, `reported_to_supervisor_at`, `lost_time`. CHECKs: a minor needs a guardian name and phone, age agrees with the minor flag (under 18), treatment `ems_called` needs `ems_called`, the employee fields only on a staff injury. Append-only. Allowlists: `private.incident_body_parts()`, `incident_injury_types()`, `incident_treatment_levels()`. |
+| `incident_history` | location | Append-only. `kind` status_change / review / note, `actor_person_id`, `from_status` / `to_status` (status rows only), `body` (<= 2000; required for a note). The first move out of `submitted` is written as `review`. |
+
+**Audit.** Every insert, update and delete of the five tables is audited. Redactions added: `incidents.summary/answers`, `incident_parties.name/phone/email/is_minor`, `incident_history.body`, and all 16 detail columns of `incident_sensitive_details`. Because the audit trigger keeps a null as null (which would show which fields were filled in), `incident_sensitive_details` is also on `private.audit_hidden_tables()`: its audit rows are readable by no tenant, platform admins included.
+
+Seeded defaults changed: `accidents` staff `edit` (was none), manager `view` (was none). `incidents` is edit / admin / admin.
+
+### Outbox event types emitted by Phase 4b (schema_version 1)
+
+`location_id` = the report's. No payload carries a summary, a name, answers or any injury detail.
+
+| Type | Workflow trigger | Entity | Emitted by | Payload |
+| --- | --- | --- | --- | --- |
+| `incident.submitted` | yes | `incidents` | `submit_incident`, once per report, at most 60 per location per clock hour (over the cap: not emitted, `events_capped`) | `incident_id, location_id, space_id, incident_type_id, severity_id, anchor_at (= created_at), status` |
+| `incident.reviewed` | yes | `incident_history` | `transition_incident` on an incident, every status change | same keys; `anchor_at` = the history row's time, `status` = the new status |
+| `accident.submitted` | **no** | `incidents` | `submit_accident`, at most 30 per location per clock hour | `incident_id, location_id` only |
+| `accident.reviewed` | **no** | `incident_history` | `transition_incident` on an accident, every status change | `incident_id, location_id` only |
+
+Accidents never feed the task engine: `accident.*` is not in `private.workflow_trigger_types()`, so no workflow rule can name them. Notes emit nothing.

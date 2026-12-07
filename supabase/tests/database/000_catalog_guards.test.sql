@@ -313,7 +313,13 @@ select is((select coalesce(string_agg(sig, ', ' order by sig), '') from gf
                                  'shift_overrides', 'swap_candidates', 'position_shifts_missing_qualification', 'set_staffing_switches',
                                  -- Phase 4a (module switches, forms, checklists, 20261208000100)
                                  'set_location_module', 'save_form_template', 'save_form_draft', 'publish_form_draft', 'archive_form_template',
-                                 'save_checklist_assignment', 'archive_checklist_assignment', 'submit_checklist_run')),
+                                 'save_checklist_assignment', 'archive_checklist_assignment', 'submit_checklist_run',
+                                 -- Phase 4b (incidents and accidents, 20261209000100): each checks sign-in and the
+                                 -- incidents / accidents level in its body; accident_summaries is the only read
+                                 -- view-level accident readers get (time, place, status)
+                                 'save_incident_lookup', 'reorder_incident_lookups', 'archive_incident_lookup',
+                                 'submit_incident', 'submit_accident', 'transition_incident', 'add_incident_note',
+                                 'accident_summaries')),
   '', 'only the reviewed SECURITY DEFINER functions in public are callable by authenticated through /rpc (add new ones here on purpose)');
 
 select is((select coalesce(string_agg(x, ', '), '') from unnest(array[
@@ -337,7 +343,11 @@ select is((select coalesce(string_agg(x, ', '), '') from unnest(array[
                                  'shift_overrides', 'swap_candidates', 'position_shifts_missing_qualification', 'set_staffing_switches',
              -- Phase 4a (20261208000100)
              'set_location_module', 'save_form_template', 'save_form_draft', 'publish_form_draft', 'archive_form_template',
-             'save_checklist_assignment', 'archive_checklist_assignment', 'submit_checklist_run']) x
+             'save_checklist_assignment', 'archive_checklist_assignment', 'submit_checklist_run',
+             -- Phase 4b (20261209000100)
+             'save_incident_lookup', 'reorder_incident_lookups', 'archive_incident_lookup',
+             'submit_incident', 'submit_accident', 'transition_incident', 'add_incident_note',
+             'accident_summaries']) x
            where not exists (select 1 from gf where gf.nspname = 'public' and gf.proname = x and gf.prosecdef)),
   '', 'the /rpc allowlist has no stale entries');
 
@@ -378,7 +388,9 @@ insert into svc_only values
   -- Phase 3 (20261113000100): the uncovered-shift sweep and the shift worker reads
   ('public', 'emit_uncovered_shift_events'), ('public', 'worker_shift_for_event'), ('public', 'worker_shift_event_recipients'),
   -- Phase 4a (20261208000100): the checklist run generator and the missed-run sweep
-  ('public', 'generate_checklist_runs'), ('public', 'mark_missed_checklist_runs');
+  ('public', 'generate_checklist_runs'), ('public', 'mark_missed_checklist_runs'),
+  -- Phase 4b (20261209000100): the incident/accident worker reads (no summary, names or injury details)
+  ('public', 'worker_incident_for_event'), ('public', 'worker_incident_event_recipients');
 
 select is((select coalesce(string_agg(g.sig, ', ' order by g.sig), '') from gf g
            join svc_only s on s.schema_name = g.nspname and s.proname = g.proname

@@ -5,7 +5,7 @@
 begin;
 -- Needed by `supabase test db` (a no-op if pgTAP is already there, as in scripts/db/test-local.sh).
 create extension if not exists pgtap with schema extensions;
-select plan(320);
+select plan(332);
 
 -- Independent of supabase/seed.sql: clear the mock Phase 2 business rows a seeded database may hold, so counts below see only this file's rows.
 -- Triggers are skipped (replica role) so neither the audit log nor the append-only guards see the cleanup; children go first.
@@ -320,6 +320,32 @@ select pg_temp.id('cr_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.i
 from (values ('a', 'org_a', 'loc_a1', '2030-01-08 09:00-05'), ('b', 'org_b', 'loc_b1', '2030-01-08 09:00-07')) v (k, org, loc, due);
 -- END PHASE 4A ROWS
 
+-- BEGIN PHASE 4B ROWS: byte-identical in every file that uses it (020, 050, 090, 100).
+-- Phase 4b rows: one accident report in each organization (A1 by staff A1, B1 by staff B1), with one witness, its
+-- injury details and one history row, written with the owner's rights (the API roles cannot write these tables).
+-- incident_lookups already has rows: every organization gets the default choices when it is created.
+insert into public.incidents (id, organization_id, location_id, kind, space_id, occurred_at, reported_by_person_id, summary,
+                              client_submission_id, status, status_changed_at)
+select pg_temp.id('inc_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), 'accident', pg_temp.id(v.sp), now() - interval '1 hour',
+       pg_temp.id(v.person), 'Slipped on the deck ' || v.k, pg_temp.id('csid_' || v.k), 'in_review', now()
+from (values ('a', 'org_a', 'loc_a1', 'space_a1', 'p_staff_a1'), ('b', 'org_b', 'loc_b1', 'space_b1', 'p_staff_b1')) v (k, org, loc, sp, person);
+insert into public.incident_parties (organization_id, location_id, incident_id, position, role, name)
+select pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('inc_' || v.k), 1, 'witness', 'Witness ' || v.k
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+insert into public.incident_sensitive_details (organization_id, location_id, incident_id, injured_name, injured_age, is_minor,
+                                               body_parts, injury_types, treatment_level, description)
+select pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('inc_' || v.k), 'Injured ' || v.k, 40, false,
+       '{knee_left}', '{bruise}', 'first_aid', 'Bruised knee ' || v.k
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+insert into public.incident_history (organization_id, location_id, incident_id, kind, from_status, to_status)
+select pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('inc_' || v.k), 'review', 'submitted', 'in_review'
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+-- Run the deferred "an accident has its injury details" check now (it passes), so no trigger event stays pending
+-- (a pending one would make a later TRUNCATE fail with 55006 before the guard triggers could answer).
+set constraints public.incidents_accident_details immediate;
+set constraints public.incidents_accident_details deferred;
+-- END PHASE 4B ROWS
+
 
 create function pg_temp.val(p_expr text) returns text language plpgsql as $$
 declare v text;
@@ -524,7 +550,8 @@ insert into public.outbox_events (id, organization_id, location_id, type, entity
   (pg_temp.id('ev_nt'), pg_temp.id('org_a'), null, 'notice.published', 'notices', pg_temp.id('notice_live_a'), pg_temp.id('ev_nt'), '{}'),
   (pg_temp.id('ev_od'), pg_temp.id('org_a'), pg_temp.id('loc_a1'), 'task.overdue', 'tasks', pg_temp.id('task_a'), pg_temp.id('ev_od'), '{}'),
   (pg_temp.id('ev_ms'), pg_temp.id('org_a'), null, 'message.sent', 'messages', pg_temp.id('msg_a'), pg_temp.id('ev_ms'), jsonb_build_object('message_id', pg_temp.id('msg_a'))),
-  (pg_temp.id('ev_sh'), pg_temp.id('org_a'), pg_temp.id('loc_a1'), 'shift.assigned', 'shifts', pg_temp.id('shift_a1'), pg_temp.id('ev_sh'), jsonb_build_object('shift_id', pg_temp.id('shift_a1'), 'person_id', pg_temp.id('p_staff_a1')));
+  (pg_temp.id('ev_sh'), pg_temp.id('org_a'), pg_temp.id('loc_a1'), 'shift.assigned', 'shifts', pg_temp.id('shift_a1'), pg_temp.id('ev_sh'), jsonb_build_object('shift_id', pg_temp.id('shift_a1'), 'person_id', pg_temp.id('p_staff_a1'))),
+  (pg_temp.id('ev_acc'), pg_temp.id('org_a'), pg_temp.id('loc_a1'), 'accident.submitted', 'incidents', pg_temp.id('inc_a'), pg_temp.id('ev_acc'), jsonb_build_object('incident_id', pg_temp.id('inc_a'), 'location_id', pg_temp.id('loc_a1')));
 insert into public.push_subscriptions (organization_id, person_id, endpoint, p256dh, auth_secret) values (pg_temp.id('org_a'), pg_temp.id('p_staff_a1'), 'https://fcm.googleapis.com/fcm/send/extra', 'BPextraextraextraextra1', 'extraauth1');
 insert into public.notification_deliveries (id, organization_id, notification_id, person_id, channel, status)
 values (pg_temp.id('del_a_push'), pg_temp.id('org_a'), pg_temp.id('notif_a'), pg_temp.id('p_staff_a1'), 'push', 'pending');
@@ -565,7 +592,10 @@ insert into svc_calls values
   (30, 'worker_shift_event_recipients', $$(select count(*) from public.worker_shift_event_recipients(pg_temp.id('ev_sh')))$$, true),
   -- 20261208000100 (checklists)
   (31, 'generate_checklist_runs',       $$public.generate_checklist_runs(24)$$, false),
-  (32, 'mark_missed_checklist_runs',    $$public.mark_missed_checklist_runs()$$, false);
+  (32, 'mark_missed_checklist_runs',    $$public.mark_missed_checklist_runs()$$, false),
+  -- 20261209000100 (incidents and accidents)
+  (33, 'worker_incident_for_event',     $$(select count(*) from public.worker_incident_for_event(pg_temp.id('ev_acc')))$$, true),
+  (34, 'worker_incident_event_recipients', $$(select count(*) from public.worker_incident_event_recipients(pg_temp.id('ev_acc')))$$, true);
 -- every one of them is in the call list (the catalog list minus the two grant-only ones)
 select is((select coalesce(string_agg(p.proname, ', ' order by p.proname), '') from pg_proc p
            where p.pronamespace = 'public'::regnamespace and has_function_privilege('service_role', p.oid, 'execute')
