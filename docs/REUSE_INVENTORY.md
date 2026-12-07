@@ -38,5 +38,5 @@ Verdicts: **Copy pattern** = same design, rewritten to Rec Reports tenancy (`org
 ## Changes this inventory makes to the Rec Reports docs
 
 1. **Roles:** `SECURITY.md` drafted `org_admin` / `facility_manager` / `supervisor`. RRP retired exactly those keys. Use RRP's model instead: `super_admin`, `admin`, `manager`, `staff` + custom roles, permissions as module x level, and job titles for routing.
-2. **Cron cadence:** the outbox drain runs every 5 minutes, matching RRP. That still needs Vercel Pro, which RRP already pays for.
+2. **Cron cadence:** the outbox drain runs every 5 minutes, matching RRP. RRP pays for Vercel Pro; Rec Reports stays on the free plan, so Supabase Cron triggers the jobs (ADR-0007).
 

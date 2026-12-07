@@ -23,7 +23,7 @@ Organization → Location → Space (a resource) → optional sub-space (a lane,
 | organizations | `organizations`, `locations`, `organization_settings` |
 | identity | `people` (business person), `accounts` (maps `auth.users` to a person), `roles`, `role_default_permissions`, `modules`, `role_assignments` (person, role, scope: org / location), `user_permissions` (module x level override), `job_titles`, `person_job_titles`, `platform_admins` |
 | resources | `space_kinds`, `spaces`, `space_hours`, `space_closures` |
-| scheduling | `bookings`, `booking_series`, `booking_task_templates` |
+| scheduling | `bookings`, `booking_space_holds`, `booking_series`, `booking_task_templates` |
 | staffing | `positions`, `qualifications`, `position_qualifications`, `person_qualifications`, `schedules`, `shifts`, `shift_templates`, `shift_template_items`, `availability`, `time_off_requests`, `shift_swaps`, `shift_claims` (built in Phase 3); `coverage_rules` (Phase 5, with the coverage check) |
 | workflows | `outbox_events`, `outbox_event_handlers`, `task_templates`, `workflow_rules`, `tasks`, `task_events` |
 | checklists | `checklist_templates`, `checklist_template_items`, `checklist_runs`, `checklist_responses` |
@@ -33,7 +33,7 @@ Organization → Location → Space (a resource) → optional sub-space (a lane,
 
 Key constraints:
 
-- `bookings`: an exclusion constraint on `(space_id, tstzrange(start_at - setup_buffer, end_at + cleanup_buffer))` for active bookings, so a space can never be double-booked.
+- `booking_space_holds` (ADR-0006): one row per space a booking reserves. Booking a parent space (a whole gym) holds the parent and every active child (each court); booking a child holds only that child. An exclusion constraint on `(space_id, tstzrange(start_at - setup_buffer, end_at + cleanup_buffer, '[)'))` for active holds means no space, whole or divided, can ever be double-booked. `bookings` itself carries no exclusion constraint.
 - `tasks`: `unique (source_event_id, task_template_id)` so a retried event can't create a duplicate task.
 - `incident_sensitive_details` is a separate table with its own stricter RLS. It holds injury and medical details.
 
@@ -171,3 +171,7 @@ Audit redactions added: `positions.name`, `qualifications.name`, `shift_template
 | `shift_swap.requested` / `.accepted` / `.approved` / `.denied` / `.cancelled` | swap and drop RPCs (entity `shift_swaps`) | `swap_id, kind (swap / drop), shift_id, counter_shift_id, location_id, from_person_id, to_person_id, status, auto_approved, actor_person_id` |
 | `shift_claim.requested` / `.approved` / `.denied` / `.cancelled` | claim RPCs; `.denied` also when another claim wins or the shift changes (entity `shift_claims`) | `claim_id, shift_id, location_id, person_id, status, auto_approved, actor_person_id` |
 | `time_off.requested` / `.decided` / `.cancelled` | time off RPCs (entity `time_off_requests`, `location_id` null) | `time_off_id, person_id, starts_on, ends_on, status`; `.decided` adds `decided_by_person_id`; `.cancelled` adds `previous_status` |
+
+## Job schedule (20261207000100, ADR-0007)
+
+No new tables. `private.install_job_schedule()` (owner only; no API role can run it) schedules the four `/api/cron/*` routes with Supabase Cron + pg_net, reading `rec_reports_app_url` and `rec_reports_cron_secret` from Supabase Vault at each run. Run it once in the SQL Editor after turning on `pg_cron` and `pg_net`; it replaces jobs of the same name, so it is safe to repeat.
