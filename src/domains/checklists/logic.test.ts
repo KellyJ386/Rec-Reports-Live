@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import type { FormField } from '@/domains/forms';
 import { buildAnswersSchema } from '@/domains/forms';
-import { answerName, answersFromForm, failedItemLabels, formatRunTime, runTiming } from './logic';
+import {
+  answerName,
+  answersFromForm,
+  canFillIn,
+  failedItemLabels,
+  formatRunTime,
+  runTiming,
+} from './logic';
 
 const NOW = new Date('2026-12-07T15:00:00Z');
 
@@ -19,9 +26,20 @@ describe('runTiming', () => {
     expect(runTiming(run({ opens_at: '2026-12-07T15:00:00Z' }), NOW)).toBe('open');
     expect(runTiming(run({ due_at: '2026-12-07T15:00:00Z' }), NOW)).toBe('open');
   });
-  it('is upcoming before it opens and past due once the time ran out', () => {
+  it('is upcoming before it opens', () => {
     expect(runTiming(run({ opens_at: '2026-12-07T15:00:01Z' }), NOW)).toBe('upcoming');
-    expect(runTiming(run({ due_at: '2026-12-07T14:59:59Z' }), NOW)).toBe('past_due');
+  });
+  it('is late for 60 minutes after the due time, then past due', () => {
+    expect(runTiming(run({ due_at: '2026-12-07T14:59:59Z' }), NOW)).toBe('late');
+    expect(runTiming(run({ due_at: '2026-12-07T14:00:00Z' }), NOW)).toBe('late');
+    expect(runTiming(run({ due_at: '2026-12-07T13:59:59Z' }), NOW)).toBe('past_due');
+  });
+  it('can be filled in when open or late, never otherwise', () => {
+    expect(canFillIn('open')).toBe(true);
+    expect(canFillIn('late')).toBe(true);
+    for (const t of ['upcoming', 'past_due', 'done', 'missed'] as const) {
+      expect(canFillIn(t)).toBe(false);
+    }
   });
   it('follows the status once it is done or missed', () => {
     expect(runTiming(run({ status: 'completed' }), NOW)).toBe('done');

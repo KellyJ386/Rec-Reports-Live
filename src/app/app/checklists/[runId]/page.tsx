@@ -10,7 +10,14 @@ import { FillForm } from '@/experiences/checklists/fill-form';
 import { newSubmissionId } from '@/experiences/checklists/ids';
 import { loadRunLookups, placeName, zoneName } from '@/experiences/checklists/lookups';
 import { firstParam } from '@/lib/paging';
-import { formatRunTime, failedItemLabels, getRun, runTiming } from '@/domains/checklists';
+import {
+  canFillIn,
+  formatRunTime,
+  failedItemLabels,
+  getRun,
+  LATE_MINUTES,
+  runTiming,
+} from '@/domains/checklists';
 
 export const metadata = { title: 'Checklist | Rec Reports' };
 
@@ -55,7 +62,9 @@ export default async function RunPage({
           {saved ? (
             <p role="status">Saved.</p>
           ) : (
-            <p>Done {formatRunTime(run.completed_at, zone)}.</p>
+            <p>
+              {run.completed_late ? 'Late. Done' : 'Done'} {formatRunTime(run.completed_at, zone)}.
+            </p>
           )}
           {failed.length > 0 ? (
             <>
@@ -82,10 +91,17 @@ export default async function RunPage({
         <p>This checklist opens {formatRunTime(run.opens_at, zone)}.</p>
       ) : null}
 
-      {timing === 'open' && !access.checklistsEdit ? (
+      {timing === 'late' ? (
+        <p>
+          Late. It was due {formatRunTime(run.due_at, zone)}. You can still send it for up to{' '}
+          {LATE_MINUTES} minutes after that.
+        </p>
+      ) : null}
+
+      {canFillIn(timing) && !access.checklistsEdit ? (
         <p>You can look at this but not fill it in.</p>
       ) : null}
-      {timing === 'open' && access.checklistsEdit ? (
+      {canFillIn(timing) && access.checklistsEdit ? (
         version ? (
           <FillForm action={submitRunAction} submitLabel="Submit">
             <input type="hidden" name="run_id" value={run.id} />

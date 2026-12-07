@@ -2,11 +2,18 @@
 // conversion of a filled-in form (text from the browser) into typed answers.
 import type { FormField } from '@/domains/forms';
 
-export type RunTiming = 'upcoming' | 'open' | 'past_due' | 'done' | 'missed';
+export type RunTiming = 'upcoming' | 'open' | 'late' | 'past_due' | 'done' | 'missed';
 
 /**
- * Where a run stands now. A run whose due time passed but that the sweep has not marked missed
- * yet is "past_due": it cannot be started any more (the database says "this checklist is closed").
+ * Minutes after its due time a scheduled run can still be sent (it is then saved as late).
+ * Mirrors private.checklist_late_minutes() in 20261208000200.
+ */
+export const LATE_MINUTES = 60;
+
+/**
+ * Where a run stands now. A run past its due time can still be sent for LATE_MINUTES ("late").
+ * After that, until the sweep marks it missed, it is "past_due": it cannot be started any more
+ * (the database says "this checklist is closed").
  */
 export function runTiming(
   run: { status: string; opens_at: string | null; due_at: string | null },
@@ -16,13 +23,23 @@ export function runTiming(
   if (run.status === 'missed') return 'missed';
   const t = now.getTime();
   if (run.opens_at && Date.parse(run.opens_at) > t) return 'upcoming';
-  if (run.due_at && Date.parse(run.due_at) < t) return 'past_due';
+  if (run.due_at) {
+    const due = Date.parse(run.due_at);
+    if (due + LATE_MINUTES * 60_000 < t) return 'past_due';
+    if (due < t) return 'late';
+  }
   return 'open';
+}
+
+/** Can the run be filled in now (open, or within the late window)? */
+export function canFillIn(timing: RunTiming): boolean {
+  return timing === 'open' || timing === 'late';
 }
 
 export const TIMING_LABELS: Record<RunTiming, string> = {
   upcoming: 'Not open yet',
   open: 'Open now',
+  late: 'Late',
   past_due: 'Past due',
   done: 'Done',
   missed: 'Missed',

@@ -11,6 +11,7 @@ import {
 } from '@/experiences/checklists/lookups';
 import { parsePage } from '@/lib/paging';
 import {
+  canFillIn,
   formatRunTime,
   listFinishedRuns,
   listOpenRuns,
@@ -42,19 +43,21 @@ function RunLine({
         {space ? `, ${space}` : ''}
         <br />
         {timing === 'done'
-          ? `Done ${formatRunTime(run.completed_at, zone)}`
-          : timing === 'missed'
-            ? `Missed. It was due ${formatRunTime(run.due_at, zone)}`
-            : timing === 'upcoming'
-              ? `Opens ${formatRunTime(run.opens_at, zone)}, due ${formatRunTime(run.due_at, zone)}`
-              : timing === 'past_due'
-                ? `Past due. It was due ${formatRunTime(run.due_at, zone)}`
-                : `Due ${formatRunTime(run.due_at, zone)}`}
+          ? `${run.completed_late ? 'Late. Done' : 'Done'} ${formatRunTime(run.completed_at, zone)}`
+          : timing === 'late'
+            ? `Late. It was due ${formatRunTime(run.due_at, zone)}`
+            : timing === 'missed'
+              ? `Missed. It was due ${formatRunTime(run.due_at, zone)}`
+              : timing === 'upcoming'
+                ? `Opens ${formatRunTime(run.opens_at, zone)}, due ${formatRunTime(run.due_at, zone)}`
+                : timing === 'past_due'
+                  ? `Past due. It was due ${formatRunTime(run.due_at, zone)}`
+                  : `Due ${formatRunTime(run.due_at, zone)}`}
         {run.failed_keys.length > 0
           ? `. ${run.failed_keys.length} ${run.failed_keys.length === 1 ? 'item' : 'items'} failed`
           : ''}
       </p>
-      {timing === 'open' && canStart ? (
+      {canFillIn(timing) && canStart ? (
         <p>
           <Link href={`/app/checklists/${run.id}`}>Start</Link>
         </p>
@@ -85,7 +88,7 @@ export default async function ChecklistsPage({
   const now = new Date();
   const openRuns = open.ok ? open.data : [];
   const timed = (kind: string) => openRuns.filter((r) => runTiming(r, now) === kind);
-  const openNow = timed('open');
+  const openNow = openRuns.filter((r) => canFillIn(runTiming(r, now)));
   const pastDue = timed('past_due');
   const upcoming = timed('upcoming');
 
@@ -111,7 +114,7 @@ export default async function ChecklistsPage({
       {pastDue.length > 0 ? (
         <>
           <h2>Past due</h2>
-          <p>These ran out of time. They will show as missed shortly.</p>
+          <p>These ran out of time, late window included. They will show as missed shortly.</p>
           <ul>
             {pastDue.map((r) => (
               <RunLine key={r.id} run={r} lookups={lookups} canStart={false} />

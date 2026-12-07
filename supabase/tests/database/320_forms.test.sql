@@ -251,8 +251,8 @@ select is((select string_agg(r.rolname, ',' order by r.rolname) from pg_roles r 
             and has_table_privilege(r.rolname, 'public.' || ft.t, 'insert,update,delete,truncate,references,trigger')), null,
   ft.t || ': no API role has any write privilege') from ft order by ft.t;
 select is((select string_agg(r.rolname, ',' order by r.rolname) from pg_roles r where r.rolname in ('anon', 'authenticated', 'service_role')
-            and has_table_privilege(r.rolname, 'public.' || ft.t, 'select')), 'authenticated,service_role',
-  ft.t || ': readable by authenticated (through RLS) and service_role, never by anon') from ft order by ft.t;
+            and has_table_privilege(r.rolname, 'public.' || ft.t, 'select')), 'authenticated',
+  ft.t || ': readable by authenticated (through RLS) only, never by anon or service_role (20261208000200 L5)') from ft order by ft.t;
 select is((select string_agg(r.key || '=' || d.level, ',' order by r.key) from public.role_default_permissions d join public.roles r on r.id = d.role_id
            where r.organization_id is null and r.key in ('staff', 'manager', 'admin') and d.module_key = 'forms'),
   'admin=admin,manager=view,staff=none', 'forms defaults: staff none, manager view, admin admin (the plan)');

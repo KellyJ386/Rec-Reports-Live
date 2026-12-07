@@ -1,5 +1,6 @@
 // On and off switches for a location's modules. Server component: each row is a small form.
-// A core module is shown as always on, with no switch.
+// A core module is shown as always on, with no switch. Only an organization admin turns a module
+// off (the database refuses anyone else), so others only see the switch to turn one back on.
 import { ActionForm } from './action-form';
 import { setLocationModuleAction } from './actions/modules';
 import { isCoreModule } from '@/domains/organizations';
@@ -8,10 +9,12 @@ export function ModuleSwitches({
   locationId,
   modules,
   disabled,
+  canTurnOff,
 }: {
   locationId: string;
   modules: readonly { key: string; name: string }[];
   disabled: readonly string[];
+  canTurnOff: boolean;
 }) {
   const off = new Set(disabled);
   return (
@@ -24,7 +27,7 @@ export function ModuleSwitches({
             <p>
               {m.name}: {core ? 'always on' : isOff ? 'off' : 'on'}
             </p>
-            {core ? null : (
+            {core || (!isOff && !canTurnOff) ? null : (
               <ActionForm
                 action={setLocationModuleAction}
                 submitLabel={isOff ? `Turn on ${m.name}` : `Turn off ${m.name}`}

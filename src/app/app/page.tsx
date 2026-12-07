@@ -12,7 +12,7 @@ import {
 } from '@/domains/communications';
 import { countMyOpenTasks } from '@/domains/workflows';
 import { formatShiftRange, getMyNextShift } from '@/domains/staffing';
-import { listOpenRuns, runTiming } from '@/domains/checklists';
+import { canFillIn, listOpenRuns, runTiming } from '@/domains/checklists';
 import { switchOrganization } from './actions';
 import { SignOutForm } from './sign-out-form';
 
@@ -56,7 +56,7 @@ export default async function AppHomePage() {
   const openChecklists =
     orgId && staff?.checklists
       ? await listOpenRuns(orgId).then((runs) =>
-          runs.ok ? runs.data.filter((r) => runTiming(r, new Date()) === 'open').length : null,
+          runs.ok ? runs.data.filter((r) => canFillIn(runTiming(r, new Date()))).length : null,
         )
       : null;
   const hasAdmin = admin !== null && Object.values(admin).some(Boolean);

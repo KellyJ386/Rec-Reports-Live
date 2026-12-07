@@ -3,7 +3,7 @@
 begin;
 -- Needed by `supabase test db` (a no-op if pgTAP is already there, as in scripts/db/test-local.sh).
 create extension if not exists pgtap with schema extensions;
-select plan(59);
+select plan(60);
 
 -- Independent of supabase/seed.sql: clear the mock Phase 2 business rows a seeded database may hold, so counts below see only this file's rows.
 -- Triggers are skipped (replica role) so neither the audit log nor the append-only guards see the cleanup; children go first.
@@ -248,8 +248,8 @@ select is((select string_agg(r.rolname, ',' order by r.rolname) from pg_roles r 
             and has_table_privilege(r.rolname, 'public.location_modules', 'insert,update,delete,truncate,references,trigger')), null,
   'location_modules: no API role has any write privilege');
 select is((select string_agg(r.rolname, ',' order by r.rolname) from pg_roles r where r.rolname in ('anon', 'authenticated', 'service_role')
-            and has_table_privilege(r.rolname, 'public.location_modules', 'select')), 'authenticated,service_role',
-  'location_modules: readable by authenticated (through RLS) and service_role, never by anon');
+            and has_table_privilege(r.rolname, 'public.location_modules', 'select')), 'authenticated',
+  'location_modules: readable by authenticated (through RLS) only, never by anon or service_role (20261208000200 L5)');
 select pg_temp.act_as('u_orgadmin_a');
 select is(pg_temp.fd($$insert into public.location_modules (organization_id, location_id, module_key, enabled) values (pg_temp.id('org_a'), pg_temp.id('loc_a1'), 'tasks', false)$$),
   '42501 permission denied for table location_modules', 'an org admin cannot write a switch directly (use set_location_module)');
@@ -290,17 +290,19 @@ select is((select got from sw_got g where g.n = sw.n), sw.expect, 'set_location_
 select is((select count(*) from public.location_modules), 0::bigint, 'no switch row was written by the refused calls');
 
 select pg_temp.act_as('u_locadmin_a1');
-select is(pg_temp.fd($$select public.set_location_module(pg_temp.id('loc_a1'), 'tasks', false)$$), 'ok', 'twin: the location admin of A1 turns tasks off at A1');
+select is(pg_temp.fd($$select public.set_location_module(pg_temp.id('loc_a1'), 'tasks', false)$$), '42501 only an organization admin can turn a module off',
+  'the location admin of A1 cannot turn tasks off at A1 (20261208000200 M2: only an organization admin turns a module off)');
 select is(pg_temp.fd($$select public.set_location_module(pg_temp.id('loc_a1'), 'no_such_module', false)$$), '22023 unknown module', 'an unknown module is refused');
 select is(pg_temp.fd($$select public.set_location_module(pg_temp.id('loc_a1'), 'tasks', null)$$), '22023 choose on or off', 'on or off must be given');
 select is(pg_temp.fd(format('select public.set_location_module(%L, %L, false)', pg_temp.id('loc_a1'), k)), '22023 this module cannot be turned off',
   'the core module ' || k || ' cannot be turned off') from unnest(array['locations_spaces', 'people_roles', 'audit_log']) k;
 select is(pg_temp.fd($$select public.set_location_module(pg_temp.id('loc_a1'), 'audit_log', true)$$), 'ok', 'turning a core module on is fine (a no-op)');
 select pg_temp.act_as('u_orgadmin_a');
+select is(pg_temp.fd($$select public.set_location_module(pg_temp.id('loc_a1'), 'tasks', false)$$), 'ok', 'twin: the org admin turns tasks off at A1');
 select is(pg_temp.fd($$select public.set_location_module(pg_temp.id('loc_a2'), 'checklists', false)$$), 'ok', 'twin: an org admin switches at any location of the organization');
 select pg_temp.act_as('postgres');
 select results_eq($$select location_id, module_key, enabled, updated_by_person_id from public.location_modules where module_key in ('tasks', 'checklists') order by module_key$$,
-  $$values (pg_temp.id('loc_a2'), 'checklists'::text, false, pg_temp.id('p_orgadmin_a')), (pg_temp.id('loc_a1'), 'tasks', false, pg_temp.id('p_locadmin_a1'))$$,
+  $$values (pg_temp.id('loc_a2'), 'checklists'::text, false, pg_temp.id('p_orgadmin_a')), (pg_temp.id('loc_a1'), 'tasks', false, pg_temp.id('p_orgadmin_a'))$$,
   'the switch rows: off, at the right location, with who changed them');
 
 -- ===========================================================================
@@ -333,7 +335,7 @@ select is((select count(*) from public.tasks where id = pg_temp.id('t_a1')), 1::
 
 -- the same call again changes nothing; turning it back on restores access
 create temp table au0 as select count(*) as n from public.audit_log where table_name = 'location_modules';
-select pg_temp.act_as('u_locadmin_a1');
+select pg_temp.act_as('u_orgadmin_a');
 select is(pg_temp.fd($$select public.set_location_module(pg_temp.id('loc_a1'), 'tasks', false)$$), 'ok', 'switching off again is accepted');
 select pg_temp.act_as('postgres');
 select is((select count(*) from public.audit_log where table_name = 'location_modules'), (select n from au0), 'and writes nothing (no audit row)');
@@ -381,12 +383,12 @@ select is(pg_temp.fd($$update public.location_modules set module_key = 'daily_lo
 select is(pg_temp.fd($$update public.location_modules set location_id = pg_temp.id('loc_a2') where location_id = pg_temp.id('loc_a1') and module_key = 'tasks'$$),
   '23514 location_modules.location_id cannot be changed', 'nor its location');
 select is((select count(*) from public.audit_log where table_name = 'location_modules' and actor_person_id = pg_temp.id('p_locadmin_a1')
-           and location_id = pg_temp.id('loc_a1')), 3::bigint, 'each real change is audited with the actor (insert off, insert audit_log on, update back on)');
+           and location_id = pg_temp.id('loc_a1')), 2::bigint, 'each real change is audited with the actor (insert audit_log on, update tasks back on)');
 select pg_temp.fill('module_switch', 'u_orgadmin_a');
 select pg_temp.act_as('u_orgadmin_a');
 select is(pg_temp.fd($$select public.set_location_module(pg_temp.id('loc_a1'), 'daily_log', false)$$), 'PT429 slow down', 'past the module_switch limit: PT429');
 select pg_temp.act_as('u_locadmin_a1');
-select is(pg_temp.fd($$select public.set_location_module(pg_temp.id('loc_a1'), 'daily_log', false)$$), 'ok', 'twin: another person is not limited');
+select is(pg_temp.fd($$select public.set_location_module(pg_temp.id('loc_a1'), 'daily_log', true)$$), 'ok', 'twin: another person is not limited');
 select pg_temp.act_as('postgres');
 
 select * from finish();

@@ -680,7 +680,7 @@ insert into cases values
   (73, 'publish_form_draft',           $$public.publish_form_draft(pg_temp.id('ft_a'))$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
   (74, 'save_checklist_assignment',    $$public.save_checklist_assignment(pg_temp.id('org_a'), pg_temp.id('loc_a1'), pg_temp.id('ft_a'), '{1}', '10:00', 30)$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
   (75, 'archive_checklist_assignment', $$public.archive_checklist_assignment(pg_temp.id('ca_a'))$$, '^ERR 42501$', '^$'),
-  (76, 'submit_checklist_run',         $$public.submit_checklist_run('{"x":true}', null, pg_temp.id('ft_a'), pg_temp.id('loc_a1'))$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
+  (76, 'submit_checklist_run',         $$public.submit_checklist_run('{"x":true}', null, pg_temp.id('ft_a'), pg_temp.id('loc_a1'), null, gen_random_uuid())$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
   (77, 'archive_form_template',        $$public.archive_form_template(pg_temp.id('ft_a'))$$, '^ERR 42501$', '^$');
 
 -- Every function a signed-in user can call through /rpc is in the table above (a new one must be added on purpose).

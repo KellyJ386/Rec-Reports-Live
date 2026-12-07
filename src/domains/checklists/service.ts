@@ -34,13 +34,14 @@ export type RunRow = Pick<
   | 'completed_by_person_id'
   | 'completed_at'
   | 'missed_at'
+  | 'completed_late'
 >;
 export type RunDetail = RunRow & { answers: Record<string, unknown> | null };
 
 const ASSIGNMENT_COLUMNS =
   'id, location_id, template_id, space_id, days_of_week, due_time, window_minutes, job_title_id, archived_at';
 const RUN_COLUMNS =
-  'id, location_id, assignment_id, template_version_id, space_id, due_at, opens_at, status, failed_keys, completed_by_person_id, completed_at, missed_at';
+  'id, location_id, assignment_id, template_version_id, space_id, due_at, opens_at, status, failed_keys, completed_by_person_id, completed_at, missed_at, completed_late';
 
 function done<T>(error: DbErrorLike | null, data: T): Result<T> {
   return error ? failure(error) : ok(data);

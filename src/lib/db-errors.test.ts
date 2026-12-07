@@ -385,3 +385,34 @@ describe('Phase 4a messages (modules, forms, checklists)', () => {
     expect(mapDbError({ code: '42501', message: 'not allowed' })).toBe(DENIED_ERROR);
   });
 });
+
+describe('Phase 4a review fix messages (20261208000200)', () => {
+  it('says only an organization admin turns a module off, ahead of the plain refusal', () => {
+    expect(
+      mapDbError({ code: '42501', message: 'only an organization admin can turn a module off' }),
+    ).toBe('Only an organization admin can turn a module off.');
+  });
+
+  it('names the 300-assignment cap by message and by detail', () => {
+    const a = 'This location already has 300 checklists set up. Archive one first.';
+    expect(
+      mapDbError({ code: '23514', message: 'a location holds at most 300 checklist assignments' }),
+    ).toBe(a);
+    expect(mapDbError({ code: '23514', message: 'x', details: 'too_many_assignments' })).toBe(a);
+  });
+
+  it('asks for a reload when a checklist on the spot comes without a submission id', () => {
+    expect(
+      mapDbError({
+        code: '22023',
+        message: 'a checklist filled in on the spot needs a submission id',
+      }),
+    ).toBe('Reload the page and try again.');
+  });
+
+  it('mentions the 60-minute late window when a checklist is closed', () => {
+    expect(mapDbError({ code: '22023', message: 'this checklist is closed' })).toMatch(
+      /60 minutes/,
+    );
+  });
+});

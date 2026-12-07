@@ -269,8 +269,8 @@ select is((select string_agg(r.rolname, ',' order by r.rolname) from pg_roles r 
             and has_table_privilege(r.rolname, 'public.' || ct.t, 'insert,update,delete,truncate,references,trigger')), null,
   ct.t || ': no API role has any write privilege') from ct order by ct.t;
 select is((select string_agg(r.rolname, ',' order by r.rolname) from pg_roles r where r.rolname in ('anon', 'authenticated', 'service_role')
-            and has_table_privilege(r.rolname, 'public.' || ct.t, 'select')), 'authenticated,service_role',
-  ct.t || ': readable by authenticated (through RLS) and service_role, never by anon') from ct order by ct.t;
+            and has_table_privilege(r.rolname, 'public.' || ct.t, 'select')), 'authenticated',
+  ct.t || ': readable by authenticated (through RLS) only, never by anon or service_role (20261208000200 L5)') from ct order by ct.t;
 select pg_temp.act_as('u_manager_a1');
 select is(pg_temp.fd($$update public.checklist_runs set status = 'completed'$$), '42501 permission denied for table checklist_runs', 'a manager cannot complete a run directly');
 select pg_temp.act_as('service_role');
@@ -351,7 +351,8 @@ select is(pg_temp.fd('select public.mark_missed_checklist_runs()'), '42501 not a
 select pg_temp.act_as('service_role');
 select is(pg_temp.fd('select public.generate_checklist_runs(0)'), '22023 invalid horizon', 'a horizon under 1 hour is refused');
 select is(pg_temp.fd('select public.generate_checklist_runs(169)'), '22023 invalid horizon', 'a horizon over a week is refused');
--- expected: for each assignment, local dates whose local due time falls in (now, now + 48h]
+-- expected: for each assignment, local dates whose local due time falls in (now, now + 48h] (read as the owner: service_role has no table reads)
+select pg_temp.act_as('postgres');
 create temp table expect_runs as
 select a.id as assignment_id, count(*) as n
 from public.checklist_assignments a
@@ -360,6 +361,7 @@ where a.archived_at is null and ((d::date + a.due_time) at time zone 'America/Ne
   and ((d::date + a.due_time) at time zone 'America/New_York') <= now() + interval '48 hours'
 group by a.id;
 grant all on expect_runs to public;
+select pg_temp.act_as('service_role');
 select is(public.generate_checklist_runs(48), (select sum(n)::int from expect_runs), 'the generator makes one run per assignment per local due time in the next 48 hours');
 select is(public.generate_checklist_runs(48), 0, 'run again: nothing new (idempotent)');
 select pg_temp.act_as('postgres');
@@ -387,12 +389,12 @@ select pg_temp.act_as('service_role');
 select cmp_ok(public.generate_checklist_runs(48), '>', 0, 'twin: with checklists back on at A2, its assignment gets runs');
 select pg_temp.act_as('postgres');
 
--- runs at fixed times relative to now (owner-made): cur = open now, fut = opens later, late = due a minute ago
+-- runs at fixed times relative to now (owner-made): cur = open now, fut = opens later, late = due 61 minutes ago (past the 60-minute late window)
 insert into public.checklist_runs (id, organization_id, location_id, assignment_id, template_version_id, space_id, due_at, opens_at) values
   (pg_temp.id('cur'),  pg_temp.id('org_a'), pg_temp.id('loc_a1'), pg_temp.gid('ca'), pg_temp.id('fv_ck'), pg_temp.id('space_a1'), now() + interval '30 minutes', now() - interval '30 minutes'),
   (pg_temp.id('cur2'), pg_temp.id('org_a'), pg_temp.id('loc_a1'), pg_temp.gid('ca'), pg_temp.id('fv_ck'), null, now() + interval '31 minutes', now() - interval '29 minutes'),
   (pg_temp.id('fut'),  pg_temp.id('org_a'), pg_temp.id('loc_a1'), pg_temp.gid('ca'), pg_temp.id('fv_ck'), null, now() + interval '5 hours 1 minute', now() + interval '4 hours 1 minute'),
-  (pg_temp.id('late'), pg_temp.id('org_a'), pg_temp.id('loc_a1'), pg_temp.gid('ca'), pg_temp.id('fv_ck'), null, now() - interval '1 minute', now() - interval '61 minutes'),
+  (pg_temp.id('late'), pg_temp.id('org_a'), pg_temp.id('loc_a1'), pg_temp.gid('ca'), pg_temp.id('fv_ck'), null, now() - interval '61 minutes', now() - interval '121 minutes'),
   (pg_temp.id('old'),  pg_temp.id('org_a'), pg_temp.id('loc_a1'), pg_temp.gid('ca'), pg_temp.id('fv_ck'), null, now() - interval '1 day', now() - interval '25 hours');
 select is(pg_temp.f($$insert into public.checklist_runs (organization_id, location_id, template_version_id) values (pg_temp.id('org_b'), pg_temp.id('loc_b1'), pg_temp.id('fv_ckb'))$$) like '23514%', true,
   'an ad hoc run must be completed when it is written (CHECK)');
@@ -400,7 +402,7 @@ insert into public.checklist_runs (id, organization_id, location_id, template_ve
   (pg_temp.id('crb'), pg_temp.id('org_b'), pg_temp.id('loc_b1'), pg_temp.id('fv_ckb'), 'completed', '{"x":"pass"}', pg_temp.id('p_staff_b1'), now());
 -- the sweep: late and old become missed, nothing else
 select pg_temp.act_as('service_role');
-select is(public.mark_missed_checklist_runs(), 2, 'the sweep marks the two runs whose due time has passed as missed');
+select is(public.mark_missed_checklist_runs(), 2, 'the sweep marks the two runs whose due time plus 60 minutes has passed as missed');
 select is(public.mark_missed_checklist_runs(), 0, 'run again: nothing (idempotent)');
 select pg_temp.act_as('postgres');
 select is((select string_agg(status || ':' || (missed_at is not null), ',' order by due_at) from public.checklist_runs where id in (pg_temp.id('old'), pg_temp.id('late'), pg_temp.id('cur'), pg_temp.id('fut'))),
@@ -451,10 +453,10 @@ select is(pg_temp.fd(format('select public.submit_checklist_run(%L, %L)', '{"dec
   '22023 this checklist was missed', 'a missed run');
 select pg_temp.act_as('postgres');
 insert into public.checklist_runs (id, organization_id, location_id, assignment_id, template_version_id, due_at, opens_at)
-values (pg_temp.id('cur3'), pg_temp.id('org_a'), pg_temp.id('loc_a1'), pg_temp.gid('ca'), pg_temp.id('fv_ck'), now() - interval '1 second', now() - interval '1 hour');
+values (pg_temp.id('cur3'), pg_temp.id('org_a'), pg_temp.id('loc_a1'), pg_temp.gid('ca'), pg_temp.id('fv_ck'), now() - interval '60 minutes 1 second', now() - interval '2 hours');
 select pg_temp.act_as('u_staff_a1');
 select is(pg_temp.fd(format('select public.submit_checklist_run(%L, %L)', '{"deck_clear":"pass","chlorine":2}', pg_temp.id('cur3'))),
-  '22023 this checklist is closed', 'past its due time (not yet swept)');
+  '22023 this checklist is closed', 'past its due time plus the 60-minute late window (not yet swept)');
 -- the real submission
 insert into ids values ('cs1', gen_random_uuid());
 select is(pg_temp.f(format('select public.submit_checklist_run(%L, %L, null, null, null, %L)',
@@ -517,21 +519,21 @@ select is(pg_temp.f(format('select public.submit_checklist_run(%L, null, %L, %L,
   pg_temp.id('ft_ck'), pg_temp.id('loc_a1'), pg_temp.gid('cs2')))::uuid, pg_temp.gid('adhoc'), 'retrying with the same submission id returns the same run');
 select is(pg_temp.fd(format('select public.submit_checklist_run(%L, null, %L, %L, null, %L)', '{"lights":"pass"}',
   pg_temp.id('ft_ckorg'), pg_temp.id('loc_a1'), pg_temp.gid('cs2'))), '22023 that submission id was already used', 'the same id for another form is refused');
-select is(pg_temp.fd(format('select public.submit_checklist_run(%L, null, %L, %L, %L)', '{"deck_clear":"pass","chlorine":4}', pg_temp.id('ft_ck'), pg_temp.id('loc_a1'), pg_temp.id('space_a2'))),
+select is(pg_temp.fd(format('select public.submit_checklist_run(%L, null, %L, %L, %L, gen_random_uuid())', '{"deck_clear":"pass","chlorine":4}', pg_temp.id('ft_ck'), pg_temp.id('loc_a1'), pg_temp.id('space_a2'))),
   '22023 unknown space at this location', 'a space of another location is refused');
-select is(pg_temp.fd(format('select public.submit_checklist_run(%L, null, %L, %L)', '{"what":"x"}', pg_temp.id('ft_inc'), pg_temp.id('loc_a1'))),
+select is(pg_temp.fd(format('select public.submit_checklist_run(%L, null, %L, %L, null, gen_random_uuid())', '{"what":"x"}', pg_temp.id('ft_inc'), pg_temp.id('loc_a1'))),
   '42501 not allowed', 'staff (forms none) cannot use an incident form as a checklist; the refusal does not say it exists');
-select is(pg_temp.fd(format('select public.submit_checklist_run(%L, null, %L, %L)', '{"x":"pass"}', pg_temp.id('ft_ckb'), pg_temp.id('loc_a1'))),
+select is(pg_temp.fd(format('select public.submit_checklist_run(%L, null, %L, %L, null, gen_random_uuid())', '{"x":"pass"}', pg_temp.id('ft_ckb'), pg_temp.id('loc_a1'))),
   '42501 not allowed', 'a form of another organization');
-select is(pg_temp.fd(format('select public.submit_checklist_run(%L, null, %L, %L)', '{}', pg_temp.id('ft_ckdraft'), pg_temp.id('loc_a1'))),
+select is(pg_temp.fd(format('select public.submit_checklist_run(%L, null, %L, %L, null, gen_random_uuid())', '{}', pg_temp.id('ft_ckdraft'), pg_temp.id('loc_a1'))),
   '22023 this checklist is not published yet', 'a checklist with only a draft');
 select pg_temp.act_as('u_staff_a2');
-select is(pg_temp.fd(format('select public.submit_checklist_run(%L, null, %L, %L)', '{"deck_clear":"pass","chlorine":4}', pg_temp.id('ft_ck'), pg_temp.id('loc_a2'))),
+select is(pg_temp.fd(format('select public.submit_checklist_run(%L, null, %L, %L, null, gen_random_uuid())', '{"deck_clear":"pass","chlorine":4}', pg_temp.id('ft_ck'), pg_temp.id('loc_a2'))),
   '42501 not allowed', 'an A1 form cannot be filled in at A2');
-select isnt(pg_temp.f(format('select public.submit_checklist_run(%L, null, %L, %L)', '{"lights":"fail"}', pg_temp.id('ft_ckorg'), pg_temp.id('loc_a2'))), null,
+select isnt(pg_temp.f(format('select public.submit_checklist_run(%L, null, %L, %L, null, gen_random_uuid())', '{"lights":"fail"}', pg_temp.id('ft_ckorg'), pg_temp.id('loc_a2'))), null,
   'twin: the org-wide checklist can be filled in at A2 by staff A2');
 select pg_temp.act_as('u_manager_a1');
-select is(pg_temp.fd(format('select public.submit_checklist_run(%L, null, %L, %L)', '{"what":"x"}', pg_temp.id('ft_inc'), pg_temp.id('loc_a1'))),
+select is(pg_temp.fd(format('select public.submit_checklist_run(%L, null, %L, %L, null, gen_random_uuid())', '{"what":"x"}', pg_temp.id('ft_inc'), pg_temp.id('loc_a1'))),
   '22023 that form is not a checklist', 'a manager (forms view) is told it is not a checklist');
 select pg_temp.act_as('postgres');
 select results_eq(format('select assignment_id, due_at, opens_at, status, template_version_id, space_id, failed_keys from public.checklist_runs where id = %L', pg_temp.gid('adhoc')),
@@ -544,15 +546,15 @@ update public.form_templates set archived_at = null where id = pg_temp.id('ft_ck
 insert into public.form_template_versions (id, organization_id, template_id, version, fields, status, published_at)
 values (pg_temp.id('fv_ckorg2'), pg_temp.id('org_a'), pg_temp.id('ft_ckorg'), 2, '[{"key":"doors","label":"Doors","type":"yes_no","required":true}]', 'published', now());
 select pg_temp.act_as('u_staff_a1');
-insert into ids values ('adhoc2', pg_temp.f(format('select public.submit_checklist_run(%L, null, %L, %L)', '{"doors":true}', pg_temp.id('ft_ckorg'), pg_temp.id('loc_a1')))::uuid);
+insert into ids values ('adhoc2', pg_temp.f(format('select public.submit_checklist_run(%L, null, %L, %L, null, gen_random_uuid())', '{"doors":true}', pg_temp.id('ft_ckorg'), pg_temp.id('loc_a1')))::uuid);
 select pg_temp.act_as('postgres');
 select is((select template_version_id from public.checklist_runs where id = pg_temp.gid('adhoc2')), pg_temp.id('fv_ckorg2'), 'on the spot uses the newest published version');
 update public.form_templates set archived_at = now() where id = pg_temp.id('ft_ckorg');
 select pg_temp.act_as('u_staff_a1');
-select is(pg_temp.fd(format('select public.submit_checklist_run(%L, null, %L, %L)', '{"doors":true}', pg_temp.id('ft_ckorg'), pg_temp.id('loc_a1'))),
+select is(pg_temp.fd(format('select public.submit_checklist_run(%L, null, %L, %L, null, gen_random_uuid())', '{"doors":true}', pg_temp.id('ft_ckorg'), pg_temp.id('loc_a1'))),
   '22023 this form is archived', 'an archived checklist cannot be filled in on the spot');
 -- at most 20 item_failed events per run
-insert into ids values ('many', pg_temp.f(format('select public.submit_checklist_run(%L, null, %L, %L)',
+insert into ids values ('many', pg_temp.f(format('select public.submit_checklist_run(%L, null, %L, %L, null, gen_random_uuid())',
   (select jsonb_object_agg('item_' || i, 'fail') from generate_series(1, 25) i)::text, pg_temp.id('ft_many'), pg_temp.id('loc_a1')))::uuid);
 select pg_temp.act_as('postgres');
 select is((select cardinality(failed_keys) from public.checklist_runs where id = pg_temp.gid('many')), 25, '25 failed items are all recorded on the run');
@@ -608,7 +610,7 @@ select pg_temp.act_as('postgres');
 insert into public.location_modules (organization_id, location_id, module_key, enabled) values (pg_temp.id('org_a'), pg_temp.id('loc_a1'), 'checklists', false);
 select pg_temp.act_as('u_staff_a1');
 select is((select count(*) from public.checklist_runs), 0::bigint, 'checklists off at A1: staff A1 sees no run');
-select is(pg_temp.fd(format('select public.submit_checklist_run(%L, null, %L, %L)', '{"deck_clear":"pass","chlorine":1}', pg_temp.id('ft_ck'), pg_temp.id('loc_a1'))),
+select is(pg_temp.fd(format('select public.submit_checklist_run(%L, null, %L, %L, null, gen_random_uuid())', '{"deck_clear":"pass","chlorine":1}', pg_temp.id('ft_ck'), pg_temp.id('loc_a1'))),
   '42501 not allowed', 'and cannot fill one in');
 select pg_temp.act_as('postgres');
 delete from public.location_modules;
@@ -663,7 +665,7 @@ select is((select count(*) from public.audit_log where table_name = 'checklist_r
 select pg_temp.fill('checklist_submit', 'u_staff_a1');
 select pg_temp.fill('checklist_config', 'u_manager_a1');
 select pg_temp.act_as('u_staff_a1');
-select is(pg_temp.fd(format('select public.submit_checklist_run(%L, null, %L, %L)', '{"deck_clear":"pass","chlorine":1}', pg_temp.id('ft_ck'), pg_temp.id('loc_a1'))),
+select is(pg_temp.fd(format('select public.submit_checklist_run(%L, null, %L, %L, null, gen_random_uuid())', '{"deck_clear":"pass","chlorine":1}', pg_temp.id('ft_ck'), pg_temp.id('loc_a1'))),
   'PT429 slow down', 'past the checklist_submit limit: PT429');
 select is(pg_temp.f(format('select public.submit_checklist_run(%L, null, %L, %L, null, %L)', '{"deck_clear":"pass","chlorine":4}',
   pg_temp.id('ft_ck'), pg_temp.id('loc_a1'), pg_temp.gid('cs2')))::uuid, pg_temp.gid('adhoc'), 'a retry of an earlier submission still answers (it writes nothing, so it is not limited)');

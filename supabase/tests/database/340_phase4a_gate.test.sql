@@ -376,7 +376,7 @@ select is(pg_temp.fp(), (select v from gs where k = 'f1'), 'and no new event or 
 -- Scenario 2: failure and retry of the event
 -- ---------------------------------------------------------------------------
 select pg_temp.act_as('u_staff_a1');
-insert into ids values ('run2', pg_temp.f(format('select public.submit_checklist_run(%L, null, %L, %L)',
+insert into ids values ('run2', pg_temp.f(format('select public.submit_checklist_run(%L, null, %L, %L, null, gen_random_uuid())',
   '{"rail_secure":"fail","floor_dry":"pass","exit_clear":"pass"}', pg_temp.id('ft_gate'), pg_temp.id('loc_a1')))::uuid);
 select pg_temp.act_as('postgres');
 insert into gs select 'e2', id::text from public.outbox_events where type = 'checklist.item_failed' and entity_id = pg_temp.gid('run2');
@@ -399,7 +399,7 @@ select is((select count(*) from public.tasks), 2::bigint, 'two failed checks mar
 -- ---------------------------------------------------------------------------
 insert into gs values ('f3', pg_temp.fp());
 select pg_temp.act_as('u_staff_a1');
-insert into ids values ('run3', pg_temp.f(format('select public.submit_checklist_run(%L, null, %L, %L)',
+insert into ids values ('run3', pg_temp.f(format('select public.submit_checklist_run(%L, null, %L, %L, null, gen_random_uuid())',
   '{"rail_secure":"pass","floor_dry":"fail"}', pg_temp.id('ft_gate'), pg_temp.id('loc_a1')))::uuid);
 select pg_temp.act_as('postgres');
 select is((select failed_keys from public.checklist_runs where id = pg_temp.gid('run3')), '{floor_dry}'::text[], 'floor_dry failed and is recorded on the run');
@@ -414,7 +414,7 @@ select is((select count(*) from public.tasks), 2::bigint, 'and no task (there is
 -- Scenario 4: two failed items marked fail_creates_task: one event and one task each
 -- ---------------------------------------------------------------------------
 select pg_temp.act_as('u_staff_a1');
-insert into ids values ('run4', pg_temp.f(format('select public.submit_checklist_run(%L, null, %L, %L)',
+insert into ids values ('run4', pg_temp.f(format('select public.submit_checklist_run(%L, null, %L, %L, null, gen_random_uuid())',
   '{"rail_secure":"fail","floor_dry":"pass","exit_clear":"fail"}', pg_temp.id('ft_gate'), pg_temp.id('loc_a1')))::uuid);
 select pg_temp.act_as('service_role');
 select pg_temp.run_worker('w8');
@@ -435,7 +435,7 @@ update public.workflow_rules set enabled = true where id = pg_temp.id('rule_b');
 update public.workflow_rules set enabled = false where id = pg_temp.id('rule_fail');
 insert into gs values ('f5', pg_temp.fp());
 select pg_temp.act_as('u_staff_a1');
-insert into ids values ('run5', pg_temp.f(format('select public.submit_checklist_run(%L, null, %L, %L)',
+insert into ids values ('run5', pg_temp.f(format('select public.submit_checklist_run(%L, null, %L, %L, null, gen_random_uuid())',
   '{"rail_secure":"fail","floor_dry":"pass"}', pg_temp.id('ft_gate'), pg_temp.id('loc_a1')))::uuid);
 select pg_temp.act_as('service_role');
 select pg_temp.run_worker('w10');

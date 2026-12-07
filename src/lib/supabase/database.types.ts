@@ -337,6 +337,8 @@ export type Database = {
           completed_at: string | null
           missed_at: string | null
           client_submission_id: string | null
+          completed_late: boolean
+          events_capped: boolean
           created_at: string
           updated_at: string
         }
@@ -356,6 +358,8 @@ export type Database = {
           completed_at?: string | null
           missed_at?: string | null
           client_submission_id?: string | null
+          completed_late?: boolean
+          events_capped?: boolean
           created_at?: string
           updated_at?: string
         }
@@ -375,6 +379,8 @@ export type Database = {
           completed_at?: string | null
           missed_at?: string | null
           client_submission_id?: string | null
+          completed_late?: boolean
+          events_capped?: boolean
           created_at?: string
           updated_at?: string
         }

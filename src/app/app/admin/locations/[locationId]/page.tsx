@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { requireAdmin } from '@/lib/auth';
-import { requireAdminArea } from '@/experiences/admin/access';
+import { hasPermission, requireAdminArea } from '@/experiences/admin/access';
 import { ActionForm } from '@/experiences/admin/action-form';
 import {
   archiveLocationAction,
@@ -29,9 +29,11 @@ export default async function LocationPage({
   if (!result.ok) return <ErrorMessage message={result.message} />;
   const location = result.data;
   if (!location) notFound();
-  const [modules, disabled] = await Promise.all([
+  const [modules, disabled, canTurnOff] = await Promise.all([
     listModules(),
     listDisabledModules(orgId, locationId),
+    // Only an organization-scope admin turns a module off; a location admin turns one back on.
+    hasPermission(orgId, null, 'locations_spaces', 'admin'),
   ]);
 
   return (
@@ -58,11 +60,17 @@ export default async function LocationPage({
       <p>
         Turn a module off to hide it at this location. Its data is kept, and comes back when you
         turn it on. People, locations and the audit log are always on.
+        {canTurnOff ? null : ' Only an organization admin can turn a module off.'}
       </p>
       {!modules.ok ? <ErrorMessage message={modules.message} /> : null}
       {!disabled.ok ? <ErrorMessage message={disabled.message} /> : null}
       {modules.ok && disabled.ok ? (
-        <ModuleSwitches locationId={location.id} modules={modules.data} disabled={disabled.data} />
+        <ModuleSwitches
+          locationId={location.id}
+          modules={modules.data}
+          disabled={disabled.data}
+          canTurnOff={canTurnOff}
+        />
       ) : null}
 
       {access.isOrgAdmin ? (

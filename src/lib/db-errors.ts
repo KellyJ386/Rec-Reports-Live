@@ -49,6 +49,17 @@ const TRIGGER_MESSAGES: ReadonlyArray<readonly [string, string]> = [
     'A checklist that was submitted or missed cannot be changed.',
   ],
   ['this module cannot be turned off', 'That module is always on.'],
+  // Phase 4a review fixes (20261208000200). The first is a 42501, so it comes before the
+  // plain "not allowed" mapping.
+  [
+    'only an organization admin can turn a module off',
+    'Only an organization admin can turn a module off.',
+  ],
+  [
+    'a location holds at most 300 checklist assignments',
+    'This location already has 300 checklists set up. Archive one first.',
+  ],
+  ['a checklist filled in on the spot needs a submission id', 'Reload the page and try again.'],
   ['unknown module', 'That module could not be found.'],
   ['choose on or off', 'Choose on or off.'],
   ['a form with that name already exists', 'A form with that name already exists.'],
@@ -71,7 +82,10 @@ const TRIGGER_MESSAGES: ReadonlyArray<readonly [string, string]> = [
     'Choose a scheduled checklist or a checklist form.',
   ],
   ['this checklist is not open yet', 'This checklist is not open yet.'],
-  ['this checklist is closed', 'This checklist is closed. Its time ran out.'],
+  [
+    'this checklist is closed',
+    'This checklist is closed. It can be sent up to 60 minutes late, and that time ran out.',
+  ],
   ['this checklist was missed', 'This checklist was missed, so it cannot be filled in.'],
   ['this checklist is already done', 'This checklist is already done.'],
   ['some answers are not valid', 'Some answers are not valid. Check them and try again.'],
@@ -289,6 +303,7 @@ const RULE_DETAIL_TEXT: Readonly<Record<string, string>> = {
   unavailable: 'You cannot take this shift.',
   too_many_shifts: 'That week already has the most shifts it can hold (2000). Remove some first.',
   has_shifts: 'That person has shifts on those days. Give those shifts to someone else first.',
+  too_many_assignments: 'This location already has 300 checklists set up. Archive one first.',
 };
 
 export function mapDbError(

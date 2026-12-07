@@ -21,7 +21,8 @@ export async function setLocationModuleAction(
   const orgId = await activeOrgId();
   const locationId = guid(formData, 'location_id');
   if (!locationId) return bad(formData, BAD_ID);
-  // The database allows an organization admin or a locations_spaces admin at this location.
+  // The database allows an organization admin or a locations_spaces admin at this location, and
+  // only the organization admin may turn a module off.
   await requireModulePermission(orgId, locationId, 'locations_spaces', 'admin');
   const choice = str(formData, 'enabled');
   const parsed = locationModuleSchema.safeParse({
