@@ -219,3 +219,59 @@ export async function setLocationModule(input: LocationModuleInput): Promise<Res
   });
   return error ? failure(error) : ok(null);
 }
+
+/**
+ * What needs attention at one location, for the admin home. One RPC (`admin_attention`) that
+ * counts rows of several domains for the caller; each count is null when the caller lacks the
+ * level to see it. It lives here because it is about a location and it never reads another
+ * domain's tables from this code: the database does the counting. Counts only, never text.
+ */
+export type AdminAttention = {
+  overdue_tasks: number | null;
+  uncovered_shifts_48h: number | null;
+  missed_checklists_today: number | null;
+  open_checklists_now: number | null;
+  incidents_waiting: number | null;
+  accidents_waiting: number | null;
+  pending_time_off: number | null;
+  pending_swaps_and_claims: number | null;
+  handoffs_unread_by_me: number | null;
+  over_capacity_today: number | null;
+};
+
+export async function getAdminAttention(locationId: string): Promise<Result<AdminAttention>> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc('admin_attention', { p_location_id: locationId });
+  if (error) return failure(error);
+  const row = data?.[0];
+  if (!row) return ok(emptyAttention());
+  // bigint counts arrive as numbers; anything else is treated as "not visible".
+  const num = (v: unknown) => (typeof v === 'number' ? v : null);
+  return ok({
+    overdue_tasks: num(row.overdue_tasks),
+    uncovered_shifts_48h: num(row.uncovered_shifts_48h),
+    missed_checklists_today: num(row.missed_checklists_today),
+    open_checklists_now: num(row.open_checklists_now),
+    incidents_waiting: num(row.incidents_waiting),
+    accidents_waiting: num(row.accidents_waiting),
+    pending_time_off: num(row.pending_time_off),
+    pending_swaps_and_claims: num(row.pending_swaps_and_claims),
+    handoffs_unread_by_me: num(row.handoffs_unread_by_me),
+    over_capacity_today: num(row.over_capacity_today),
+  });
+}
+
+export function emptyAttention(): AdminAttention {
+  return {
+    overdue_tasks: null,
+    uncovered_shifts_48h: null,
+    missed_checklists_today: null,
+    open_checklists_now: null,
+    incidents_waiting: null,
+    accidents_waiting: null,
+    pending_time_off: null,
+    pending_swaps_and_claims: null,
+    handoffs_unread_by_me: null,
+    over_capacity_today: null,
+  };
+}

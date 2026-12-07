@@ -51,6 +51,10 @@ export type AdminAccess = {
   canAccidents: boolean;
   /** incidents = admin at organization scope (the choices on the report forms). */
   canIncidentChoices: boolean;
+  /** daily_log = admin at organization scope (the log categories). */
+  canLogCategories: boolean;
+  /** headcounts = admin somewhere (counting points). */
+  canHeadcountPoints: boolean;
 };
 
 const hasRole = cache(async (orgId: string, locationId: string | null, role: string) => {
@@ -120,6 +124,8 @@ export const getAdminAccess = cache(async (orgId: string): Promise<AdminAccess> 
     canIncidents,
     canAccidents,
     canIncidentChoices,
+    canLogCategories,
+    canHeadcountPoints,
   ] = await Promise.all([
     hasRole(orgId, null, 'admin'),
     Promise.all(locations.map((id) => hasRole(orgId, id, 'admin'))).then((r) => r.some(Boolean)),
@@ -139,6 +145,8 @@ export const getAdminAccess = cache(async (orgId: string): Promise<AdminAccess> 
     permissionAnywhere(orgId, 'incidents', 'admin'),
     permissionAnywhere(orgId, 'accidents', 'view'),
     hasPermission(orgId, null, 'incidents', 'admin'),
+    hasPermission(orgId, null, 'daily_log', 'admin'),
+    permissionAnywhere(orgId, 'headcounts', 'admin'),
   ]);
   return {
     isOrgAdmin,
@@ -158,6 +166,8 @@ export const getAdminAccess = cache(async (orgId: string): Promise<AdminAccess> 
     canIncidents,
     canAccidents,
     canIncidentChoices,
+    canLogCategories,
+    canHeadcountPoints,
   };
 });
 

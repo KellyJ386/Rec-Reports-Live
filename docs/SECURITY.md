@@ -602,7 +602,7 @@ Worker functions, **service_role only** (each refuses a JWT with a `sub`; each j
 | `worker_handoff_recipients(p_event_id)` | `handoff.posted` | Active, non-archived members with `daily_log` >= `view` at the location, the author excluded: people with a scheduled shift of a published schedule at the location starting between now and now + 12 hours (`next_shift`), plus `daily_log` admins there (`daily_log_admin`). One row per person (`next_shift` wins) |
 | `worker_over_capacity_recipients(p_event_id)` | `headcount.over_capacity` | Active members on a scheduled shift of a published schedule at the location right now with `headcounts` = `admin` there (`manager_on_shift`); when there is none, every `headcounts` admin at the location (`headcounts_admin`). The person who entered the count is excluded |
 
-Neither event is a workflow trigger (see `docs/DATA_MODEL.md`). The notification handlers are not wired yet.
+Neither event is a workflow trigger (see `docs/DATA_MODEL.md`). The notification handlers are wired (`src/domains/daily-log/worker`, `src/domains/headcounts/worker`): fixed generic titles (the over-capacity one adds the count and capacity from the payload), no body, no names.
 
 **Write limits** (per person): `daily_log_config` 120 / 10 min, `daily_log_post` 60 / 10 min, `handoff_post` 6 / hour (handoffs, on top of `daily_log_post`), `handoff_read` 300 / 10 min (first read only), `headcount_config` 120 / 10 min, `headcount_record` 60 / 10 min, `starter_apply` 10 / hour. Event caps (silent; the row saves with `events_capped = true`): `handoff.posted` 20 per location per clock hour; `headcount.over_capacity` 2 per person and 4 per space per clock hour. The person cap is checked first, so one person cannot use up a space's alerts.
 

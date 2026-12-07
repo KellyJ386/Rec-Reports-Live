@@ -6,6 +6,7 @@
 export * from './schemas';
 export * from './logic';
 export {
+  applyStarterChecklists,
   archiveFormTemplate,
   getFormTemplate,
   getFormVersionsByIds,

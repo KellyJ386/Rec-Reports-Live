@@ -1,12 +1,27 @@
 import Link from 'next/link';
 import { getLocationsWithPermission, requireAdminArea } from '@/experiences/admin/access';
 import { ActionForm } from '@/experiences/admin/action-form';
-import { createFormAction } from '@/experiences/admin/actions/forms';
+import { applyStartersAction, createFormAction } from '@/experiences/admin/actions/forms';
 import { ArchivedMark, ErrorMessage, ViewOnlyNote } from '@/experiences/admin/ui';
-import { FORM_KINDS, formKindLabel, listFormTemplates } from '@/domains/forms';
+import {
+  FORM_KINDS,
+  STARTER_KEYS,
+  STARTER_LABELS,
+  formKindLabel,
+  listFormTemplates,
+} from '@/domains/forms';
 import { listAllLocations } from '@/domains/organizations';
 
 export const metadata = { title: 'Forms | Rec Reports' };
+
+/** " (already added at 2 locations)" when this starter exists somewhere. */
+function addedAt(
+  forms: { starter_key: string | null; location_id: string | null }[],
+  key: string,
+): string {
+  const n = forms.filter((f) => f.starter_key === key).length;
+  return n > 0 ? ` (already added at ${n} ${n === 1 ? 'location' : 'locations'})` : '';
+}
 
 export default async function FormsPage() {
   const { orgId } = await requireAdminArea('canForms');
@@ -77,6 +92,41 @@ export default async function FormsPage() {
               </select>
             </label>
           </p>
+        </ActionForm>
+      ) : (
+        <ViewOnlyNote />
+      )}
+
+      <h2>Starter checklists</h2>
+      <p>
+        Start from a ready-made checklist. They are added as drafts for one location. Open each one,
+        change what you need, then publish it.
+      </p>
+      {places.ok && places.data.length > 0 ? (
+        <ActionForm action={applyStartersAction} submitLabel="Add starter checklists">
+          <p>
+            <label>
+              Location{' '}
+              <select name="location_id" required defaultValue={places.data[0]?.id}>
+                {places.data.map((l) => (
+                  <option key={l.id} value={l.id}>
+                    {l.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </p>
+          <fieldset>
+            <legend>Which ones</legend>
+            {STARTER_KEYS.map((k) => (
+              <p key={k}>
+                <label>
+                  <input type="checkbox" name="keys" value={k} /> {STARTER_LABELS[k]}
+                  {addedAt(forms.data, k)}
+                </label>
+              </p>
+            ))}
+          </fieldset>
         </ActionForm>
       ) : (
         <ViewOnlyNote />

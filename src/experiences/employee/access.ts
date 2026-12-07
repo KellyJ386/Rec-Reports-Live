@@ -32,6 +32,14 @@ export type StaffAccess = {
   accidentsEdit: boolean;
   /** Either of the two: sees "Report". */
   report: boolean;
+  /** daily_log >= view somewhere: sees "Log". */
+  log: boolean;
+  /** daily_log >= edit somewhere: may add to the log and post a handoff. */
+  logEdit: boolean;
+  /** headcounts >= view somewhere: sees "Headcounts". */
+  headcounts: boolean;
+  /** headcounts >= edit somewhere: may enter a count. */
+  headcountsEdit: boolean;
 };
 
 export const getStaffAccess = cache(async (orgId: string): Promise<StaffAccess> => {
@@ -45,6 +53,10 @@ export const getStaffAccess = cache(async (orgId: string): Promise<StaffAccess> 
     checklistsEdit,
     incidentsEdit,
     accidentsEdit,
+    log,
+    logEdit,
+    headcounts,
+    headcountsEdit,
   ] = await Promise.all([
     permissionAnywhere(orgId, 'tasks', 'view'),
     permissionAnywhere(orgId, 'tasks', 'edit'),
@@ -55,6 +67,10 @@ export const getStaffAccess = cache(async (orgId: string): Promise<StaffAccess> 
     permissionAnywhere(orgId, 'checklists', 'edit'),
     permissionAnywhere(orgId, 'incidents', 'edit'),
     permissionAnywhere(orgId, 'accidents', 'edit'),
+    permissionAnywhere(orgId, 'daily_log', 'view'),
+    permissionAnywhere(orgId, 'daily_log', 'edit'),
+    permissionAnywhere(orgId, 'headcounts', 'view'),
+    permissionAnywhere(orgId, 'headcounts', 'edit'),
   ]);
   return {
     tasks,
@@ -67,6 +83,10 @@ export const getStaffAccess = cache(async (orgId: string): Promise<StaffAccess> 
     incidentsEdit,
     accidentsEdit,
     report: incidentsEdit || accidentsEdit,
+    log,
+    logEdit,
+    headcounts,
+    headcountsEdit,
   };
 });
 

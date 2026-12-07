@@ -113,6 +113,16 @@ export default async function AdminLayout({ children }: { children: React.ReactN
                 <Link href="/app/admin/incident-choices">Report choices</Link>
               </li>
             ) : null}
+            {access.canLogCategories ? (
+              <li>
+                <Link href="/app/admin/log-categories">Log categories</Link>
+              </li>
+            ) : null}
+            {access.canHeadcountPoints ? (
+              <li>
+                <Link href="/app/admin/headcount-points">Counting points</Link>
+              </li>
+            ) : null}
             {access.canAudit ? (
               <li>
                 <Link href="/app/admin/jobs">Failed jobs</Link>

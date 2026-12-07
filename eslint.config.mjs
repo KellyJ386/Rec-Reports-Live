@@ -13,6 +13,8 @@ const domains = [
   'forms',
   'checklists',
   'incidents',
+  'daily-log',
+  'headcounts',
 ];
 
 const deepDomainImport = (message) => ({

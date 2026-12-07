@@ -497,6 +497,56 @@ describe('Phase 4b messages (incidents and accidents)', () => {
     expect(mapDbError({ code: '22023', message: 'the note is too long' })).toMatch(/500/);
   });
 
+  it('maps every Phase 4c refusal to a plain sentence (20261210000100)', () => {
+    const texts = [
+      'a correction points at an earlier entry of this location',
+      'an entry needs a submission id',
+      'a count needs a submission id',
+      'choose a category',
+      'unknown category',
+      'this category is archived',
+      'a category with that label already exists',
+      'at most 50 categories',
+      'keep at least one category',
+      'an entry needs 1 to 2000 characters',
+      'unknown entry at this location',
+      'that entry is not a handoff',
+      'times are 1 to 24 different times of day',
+      'the space of a counting point cannot change',
+      'this counting point is archived',
+      'a counting point with that label already exists',
+      'a location holds at most 100 counting points',
+      'unknown counting point at this location',
+      'that counting point belongs to another space',
+      'a count is a whole number from 0 to 100000',
+      'the count time is in the future',
+      'the count time is more than 7 days ago',
+      'a note can have at most 500 characters',
+      'choose starter checklists from the list',
+      'daily_log_entries is append-only (update blocked)',
+      'form_templates.starter_key cannot be changed',
+    ];
+    for (const message of texts) {
+      const out = mapDbError({ code: '22023', message });
+      expect(out, message).not.toBe(GENERIC_ERROR);
+      expect(out, message).not.toBe('A value is not in the right format.');
+      expect(out, message).not.toBe('One of the values is not allowed.');
+    }
+    expect(
+      mapDbError({ code: '42501', message: 'daily_log_entries is append-only (update blocked)' }),
+    ).toMatch(/Add a new one/);
+    expect(mapDbError({ code: '23514', message: 'x', details: 'too_many_categories' })).toMatch(
+      /50/,
+    );
+    expect(mapDbError({ code: '23514', message: 'x', details: 'too_many_points' })).toMatch(/100/);
+    expect(mapDbError({ code: '22023', message: 'this location is archived' })).toMatch(
+      /nothing can be added/,
+    );
+    expect(mapDbError({ code: '22023', message: 'unknown space at this location' })).toMatch(
+      /space/,
+    );
+  });
+
   it('still maps the write limit and a refusal to see the row', () => {
     expect(mapDbError({ code: 'PT429', message: 'x' })).toBe(TOO_FAST_ERROR);
     expect(mapDbError({ code: '42501', message: 'not allowed' })).toBe(DENIED_ERROR);

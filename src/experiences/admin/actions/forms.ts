@@ -6,6 +6,7 @@ import { requireModulePermission } from '@/lib/auth';
 import { toInt } from '@/lib/text';
 import {
   EMPTY_FIELD_ROW,
+  applyStarterChecklists,
   archiveFormTemplate,
   describeFieldsProblem,
   fieldsFromRows,
@@ -18,6 +19,7 @@ import {
   publishFormDraft,
   saveFormDraft,
   saveFormTemplate,
+  starterApplySchema,
   type FieldRow,
 } from '@/domains/forms';
 import {
@@ -166,4 +168,28 @@ export async function archiveFormAction(
   const result = await archiveFormTemplate(parsed.data.template_id, parsed.data.archived);
   if (result.ok) revalidatePath(FORMS, 'layout');
   return fromResult(formData, result, archived ? 'Archived.' : 'Restored.');
+}
+
+/** Add starter checklists to a location as drafts to review and publish. */
+export async function applyStartersAction(
+  _previous: AdminFormState,
+  formData: FormData,
+): Promise<AdminFormState> {
+  const orgId = await activeOrgId();
+  const locationId = guid(formData, 'location_id');
+  if (!locationId) return bad(formData, 'Choose a location.');
+  await requireModulePermission(orgId, locationId, 'forms', 'admin');
+  // Only keys from the list; the schema refuses anything else.
+  const keys = formData.getAll('keys').filter((k): k is string => typeof k === 'string');
+  const parsed = starterApplySchema.safeParse({ location_id: locationId, keys });
+  if (!parsed.success) return zodProblem(formData, parsed.error);
+  const result = await applyStarterChecklists(parsed.data);
+  if (!result.ok) return bad(formData, result.message);
+  revalidatePath(FORMS);
+  const made = result.data.length;
+  return good(
+    made === 0
+      ? 'Those starter checklists were already added at this location.'
+      : `Added ${made} draft ${made === 1 ? 'checklist' : 'checklists'}. Open each one under Forms, review it and publish it.`,
+  );
 }

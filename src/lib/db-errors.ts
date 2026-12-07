@@ -43,7 +43,7 @@ const TRIGGER_MESSAGES: ReadonlyArray<readonly [string, string]> = [
   // report, and none of these sentences repeats one. They come first because a few share a
   // shorter older fragment ("this location is archived", "that change is not allowed").
   ['a report needs a submission id', 'Reload the page and try again.'],
-  ['this location is archived', 'This location is archived, so nothing can be reported there.'],
+  ['this location is archived', 'This location is archived, so nothing can be added there.'],
   ['a report needs the time it happened', 'Enter the time it happened.'],
   ['the time it happened is in the future', 'The time it happened cannot be in the future.'],
   [
@@ -90,6 +90,50 @@ const TRIGGER_MESSAGES: ReadonlyArray<readonly [string, string]> = [
   ['keep at least one choice', 'Keep at least one choice in each list.'],
   ['at most 100 choices of each kind', 'There are already 100 choices in that list. Archive one.'],
   ['a choice of the wrong kind', 'That choice belongs to a different list.'],
+  // Phase 4c (20261210000100): daily log, headcounts, starter checklists. None of these texts
+  // repeats an entry, a note or a name. The append-only text is a 42501, so it comes before the
+  // plain "not allowed" mapping; the first one is a trigger text with a longer fragment.
+  [
+    'a correction points at an earlier entry of this location',
+    'A correction must point at an earlier entry of this location.',
+  ],
+  ['is append-only', 'Entries and counts cannot be changed or removed. Add a new one instead.'],
+  ['starter_key cannot be changed', 'A starter checklist cannot change its kind of starter.'],
+  ['an entry needs a submission id', 'Reload the page and try again.'],
+  ['a count needs a submission id', 'Reload the page and try again.'],
+  ['choose a category', 'Choose a category.'],
+  ['unknown category', 'That category is not available.'],
+  ['this category is archived', 'This category is archived. Restore it first.'],
+  ['a category with that label already exists', 'A category with that name already exists.'],
+  ['at most 50 categories', 'There are already 50 categories. Archive one first.'],
+  ['keep at least one category', 'Keep at least one category.'],
+  ['an entry needs 1 to 2000 characters', 'An entry needs 1 to 2000 characters.'],
+  ['unknown entry at this location', 'That entry is not at this location.'],
+  ['that entry is not a handoff', 'That entry is not a handoff.'],
+  [
+    'times are 1 to 24 different times of day',
+    'Enter 1 to 24 different times, like 09:00, or leave it blank for any time.',
+  ],
+  ['the space of a counting point cannot change', 'The space of a counting point cannot change.'],
+  ['this counting point is archived', 'This counting point is archived. Restore it first.'],
+  [
+    'a counting point with that label already exists',
+    'A counting point with that name already exists.',
+  ],
+  [
+    'a location holds at most 100 counting points',
+    'This location already has 100 counting points. Archive one first.',
+  ],
+  ['unknown counting point at this location', 'That counting point is not at this location.'],
+  ['that counting point belongs to another space', 'That counting point belongs to another space.'],
+  ['a count is a whole number from 0 to 100000', 'A count is a whole number from 0 to 100000.'],
+  ['the count time is in the future', 'The count time cannot be in the future.'],
+  ['the count time is more than 7 days ago', 'The count time is more than 7 days ago.'],
+  ['a note can have at most 500 characters', 'A note can have at most 500 characters.'],
+  [
+    'choose starter checklists from the list',
+    'Choose one or more starter checklists from the list.',
+  ],
   // Staff scheduling texts that contain a shorter older fragment ("cannot be changed", "note is
   // too long") come first.
   // Phase 4a (20261208000100): modules, forms and checklists. The two trigger texts contain
@@ -356,6 +400,8 @@ const RULE_DETAIL_TEXT: Readonly<Record<string, string>> = {
   has_shifts: 'That person has shifts on those days. Give those shifts to someone else first.',
   too_many_assignments: 'This location already has 300 checklists set up. Archive one first.',
   too_many_lookups: 'There are already 100 choices in that list. Archive one.',
+  too_many_categories: 'There are already 50 categories. Archive one first.',
+  too_many_points: 'This location already has 100 counting points. Archive one first.',
 };
 
 export function mapDbError(

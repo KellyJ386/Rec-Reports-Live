@@ -7,6 +7,8 @@
 export * from './schemas';
 export {
   createLocation,
+  emptyAttention,
+  getAdminAttention,
   getLocation,
   getOrganization,
   getOrganizationSettings,
@@ -22,6 +24,7 @@ export {
   updateStaffingSwitches,
 } from './service';
 export type {
+  AdminAttention,
   Location,
   OrganizationSettings,
   OrganizationSummary,

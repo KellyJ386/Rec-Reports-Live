@@ -268,3 +268,38 @@ export function failedKeys(
     .filter((f) => f.type === 'pass_fail' && answers[f.key] === 'fail')
     .map((f) => f.key);
 }
+
+/** private.starter_checklist_keys(): the starter checklists apply_starter_checklists knows. */
+export const STARTER_KEYS = [
+  'pool_opening',
+  'pool_closing',
+  'gym_opening',
+  'gym_closing',
+  'fitness_floor_walk',
+  'building_close',
+] as const;
+export type StarterKey = (typeof STARTER_KEYS)[number];
+
+/** private.starter_checklist_name: the names the database gives the drafts. */
+export const STARTER_LABELS: Record<StarterKey, string> = {
+  pool_opening: 'Pool opening',
+  pool_closing: 'Pool closing',
+  gym_opening: 'Gym opening',
+  gym_closing: 'Gym closing',
+  fitness_floor_walk: 'Fitness floor walk',
+  building_close: 'Building close',
+};
+
+/** apply_starter_checklists: 1 to 6 different keys from the list, for one location. */
+export const starterApplySchema = z.strictObject({
+  location_id: z.guid('Choose a location'),
+  keys: z
+    .array(
+      z.enum(STARTER_KEYS, 'Choose starter checklists from the list'),
+      'Choose starter checklists from the list',
+    )
+    .min(1, 'Choose at least one starter checklist')
+    .max(STARTER_KEYS.length, 'Choose starter checklists from the list')
+    .refine((k) => new Set(k).size === k.length, 'Choose starter checklists from the list'),
+});
+export type StarterApply = z.infer<typeof starterApplySchema>;

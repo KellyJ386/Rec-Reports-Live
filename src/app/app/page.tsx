@@ -134,6 +134,16 @@ export default async function AppHomePage() {
                 <Link href="/app/report">Report</Link>: an incident or an accident
               </li>
             ) : null}
+            {staff.log ? (
+              <li>
+                <Link href="/app/log">Log</Link>: today&apos;s log and handoffs
+              </li>
+            ) : null}
+            {staff.headcounts ? (
+              <li>
+                <Link href="/app/headcounts">Headcounts</Link>: count people in a space
+              </li>
+            ) : null}
             {staff.comms ? (
               <li>
                 <Link href="/app/notices">Notices</Link>

@@ -11,11 +11,12 @@ import {
   type FormDraftSave,
   type FormField,
   type FormTemplateSave,
+  type StarterApply,
 } from './schemas';
 
 export type FormTemplateRow = Pick<
   Tables<'form_templates'>,
-  'id' | 'organization_id' | 'location_id' | 'kind' | 'name' | 'archived_at'
+  'id' | 'organization_id' | 'location_id' | 'kind' | 'name' | 'archived_at' | 'starter_key'
 >;
 export type FormVersionRow = Pick<
   Tables<'form_template_versions'>,
@@ -25,7 +26,7 @@ export type FormVersionRow = Pick<
 /** A version with the name and kind of its form (what a run or report needs to show). */
 export type FormVersionSummary = FormVersionRow & { template_name: string; template_kind: string };
 
-const TEMPLATE_COLUMNS = 'id, organization_id, location_id, kind, name, archived_at';
+const TEMPLATE_COLUMNS = 'id, organization_id, location_id, kind, name, archived_at, starter_key';
 const VERSION_COLUMNS = 'id, template_id, version, status, published_at, fields';
 
 function done<T>(error: DbErrorLike | null, data: T): Result<T> {
@@ -195,4 +196,17 @@ export async function archiveFormTemplate(
     p_archived: archived,
   });
   return done(error, null);
+}
+
+/**
+ * Adds starter checklists to a location as DRAFTS (nothing is published). A key already applied
+ * at the location is skipped, so a repeat is safe. Returns the ids of the forms this call made.
+ */
+export async function applyStarterChecklists(input: StarterApply): Promise<Result<string[]>> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc('apply_starter_checklists', {
+    p_location_id: input.location_id,
+    p_keys: input.keys,
+  });
+  return done(error, (data ?? []) as string[]);
 }
