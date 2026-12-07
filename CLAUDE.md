@@ -59,6 +59,8 @@ Built (Phases 1 and 2): scaffold and CI, tenancy and access schema with RLS, aud
 
 Built (Phase 3): staff scheduling. Positions, qualifications, weekly schedules with draft and publish, shifts, shift templates, availability, time off, swaps, drops and open shift claims, with staff and admin screens and an uncovered-shift sweep. See `docs/SECURITY.md` ("Staff scheduling" and "Review fixes (20261113000200)").
 
+Built (Phase 4a): module switches per location (only an organization admin can turn one off), the form builder with versioned published forms, checklist assignments and runs with a 15-minute generator and missed sweep (`/api/cron/checklists`), late submissions up to 60 minutes after the due time, and `checklist.item_failed` events that workflow rules turn into corrective tasks. See `docs/SECURITY.md` ("Phase 4a" and its review fixes) and `docs/plans/phase-4.md`.
+
 GitHub CI runs the app checks and the pgTAP suite on a Supabase stack. The 15 Phase 1 to 3 migrations and the mock seed are loaded on the hosted Supabase project (Dec 7, 2026). The Vercel project is not configured yet, so real sign-in, MFA, invites, email, push and the job schedule are untested ground.
 
 Design decisions since Phase 3: divided spaces in bookings (ADR-0006, `booking_space_holds`, before Phase 5) and background jobs on the free Vercel plan (ADR-0007: Supabase Cron calls `/api/cron/*`; `vercel.json` keeps only daily backups, because the free plan refuses anything more frequent). Equipment and maintenance is built before the pilot, in Phase 5 (Kelly, Dec 7, 2026).
@@ -67,7 +69,7 @@ Open items:
 
 - Retention for the audit log (required by `docs/SECURITY.md` before any real data).
 - Never add a `vercel.json` cron that runs more than once a day: the project is on the free plan and the deployment would fail (ADR-0007). Frequent jobs go through `private.install_job_schedule()`.
-- Revoke `service_role` direct reads on tables now that the worker uses the `worker_*` functions.
+- Revoke `service_role` direct reads on tables now that the worker uses the `worker_*` functions (done for the Phase 4a tables; Phase 1 to 3 tables still open).
 - Hosted Supabase Auth settings must be set by hand to match `supabase/config.toml`: sign-ups off, 12-character passwords, the exact redirect URL, Auth rate limits, 15-minute JWT, email templates.
 - Writes can be refused with SQLSTATE `PT429` (per-person write limits). Map it through `src/lib/db-errors.ts`.
 - Private messages and their metadata are hidden from every admin, platform admins included. Keep message content out of the outbox, notifications and the audit log.
