@@ -1,6 +1,6 @@
 # ADR-0003: Transactional outbox and idempotent jobs
 
-Status: Accepted (Nov 10, 2026)
+Status: Accepted (Nov 10, 2026). Worker schedule amended by ADR-0007 (Dec 7, 2026).
 
 ## Context
 Bookings, checklists, and incidents must reliably create tasks and notifications. Firing these inline is fragile: a crash in the middle loses work, and a retry duplicates it.

@@ -453,6 +453,10 @@ New private helpers (not granted): `private.assignee_not_member`, `private.prech
 
 Known limits of Phase 3: losing an assignment or a qualification, or archiving a person, does not unassign their future shifts (the rules apply when someone is put on a shift); availability is not enforced; audit rows of `availability` and `time_off_requests` (dates and status, reason redacted) are readable by `audit_log` viewers, who are not necessarily `availability_time_off` admins (add both tables to `private.audit_hidden_tables()` if that is not acceptable).
 
+### Job schedule (migration `20261207000100_background_job_schedule`, ADR-0007)
+
+`private.install_job_schedule()` is security invoker, has `search_path = pg_catalog, pg_temp`, and is revoked from `public`, `anon`, `authenticated` and `service_role`: only the owner (`postgres`, as in the SQL Editor) runs it. The jobs it creates call the cron routes with `Authorization: Bearer <secret>`, read from Supabase Vault at each run, so the secret is never stored in `cron.job` and rotating it is a Vault update plus the same value in Vercel's `CRON_SECRET`. The routes still refuse a missing or short secret (`src/lib/cron/auth.ts`). Tests: `300_job_schedule.test.sql` (grants, refusals, and the four jobs against stand-ins for pg_cron, pg_net and Vault).
+
 ### People RPCs (migration `20261111000500_people_rpcs`)
 
 Both are `security definer`, `set search_path = ''`, take identity from `auth.uid()` only, raise `42501` (insufficient_privilege) when refused, and are granted to `authenticated` and `service_role` (not anon). Their writes go through the normal triggers, so the audit log records the real caller (`actor_role = authenticated`, the caller's user and person ids).

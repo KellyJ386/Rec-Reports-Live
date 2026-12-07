@@ -44,7 +44,7 @@ supabase/
 
 Pilot event types include `booking.confirmed`, `booking.rescheduled`, `booking.cancelled`, `shift.uncovered`, `checklist.item_failed`, `checklist.completed`, `incident.submitted`, `incident.reviewed`, `task.overdue`, and `notice.published`.
 
-Worker runtime: a Vercel Cron route (`withCronRoute` + `CRON_SECRET`, as in RinkReports Pro) that drains the outbox every 5 minutes for the pilot. If the pilot needs lower latency, a Supabase queue with an edge-function worker replaces it. Either way the handlers stay the same.
+Worker runtime: `/api/cron/*` routes (`withCronRoute` + `CRON_SECRET`, as in RinkReports Pro). On the free Vercel plan, Supabase Cron (`pg_cron` + `pg_net`) calls them every 5 or 15 minutes, and `vercel.json` keeps one daily backup run of each (ADR-0007). If the pilot needs lower latency, a Supabase queue with an edge-function worker replaces it. Either way the handlers stay the same.
 
 ## Offline
 
