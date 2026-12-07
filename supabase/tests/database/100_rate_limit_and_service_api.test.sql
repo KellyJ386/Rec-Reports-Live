@@ -5,7 +5,7 @@
 begin;
 -- Needed by `supabase test db` (a no-op if pgTAP is already there, as in scripts/db/test-local.sh).
 create extension if not exists pgtap with schema extensions;
-select plan(310);
+select plan(320);
 
 -- Independent of supabase/seed.sql: clear the mock Phase 2 business rows a seeded database may hold, so counts below see only this file's rows.
 -- Triggers are skipped (replica role) so neither the audit log nor the append-only guards see the cleanup; children go first.
@@ -252,7 +252,7 @@ select pg_temp.id(v.org), pg_temp.id(v.person), 'email', false from (values ('or
 
 -- END PHASE 2 ROWS
 
--- BEGIN PHASE 3 ROWS: byte-identical in every file that uses it (020, 050, 090, 100).
+-- BEGIN PHASE 3 ROWS: byte-identical in every file that uses it (020, 050, 090, 100, 230).
 -- Phase 3 rows: one row in each of the 12 staffing tables, in both organizations, written with the
 -- owner's rights (the API roles cannot write these tables; every write is an RPC). Far-future fixed week
 -- (Monday 2030-01-07). Org A at A1: staff A1 holds a published shift and asked to drop it, and asked for the
@@ -297,6 +297,28 @@ select pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('shift_' || v.k || '2'),
 from (values ('a', 'org_a', 'loc_a1', 'p_staff_a1'), ('b', 'org_b', 'loc_b1', 'p_staff_b1')) v (k, org, loc, person);
 
 -- END PHASE 3 ROWS
+
+-- BEGIN PHASE 4A ROWS: byte-identical in every file that uses it (020, 050, 090, 100).
+-- Phase 4a rows: one row in each of the 5 module-switch, form and checklist tables, in both organizations, written
+-- with the owner's rights (the API roles cannot write these tables). The switch row says "on", so it changes no access.
+-- Org A at A1: a published checklist form, a daily assignment and one open run in a far-future week; org B at B1 the same.
+insert into public.location_modules (organization_id, location_id, module_key, enabled)
+select pg_temp.id(v.org), pg_temp.id(v.loc), 'daily_log', true from (values ('org_a', 'loc_a1'), ('org_b', 'loc_b1')) v (org, loc);
+insert into public.form_templates (id, organization_id, location_id, kind, name)
+select pg_temp.id('ft_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), 'checklist', 'Checklist ' || v.k
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+insert into public.form_template_versions (id, organization_id, template_id, version, fields, status, published_at)
+select pg_temp.id('fv_' || v.k), pg_temp.id(v.org), pg_temp.id('ft_' || v.k), 1,
+       '[{"key":"deck_clear","label":"Deck clear","type":"pass_fail","fail_creates_task":true}]'::jsonb, 'published', now()
+from (values ('a', 'org_a'), ('b', 'org_b')) v (k, org);
+insert into public.checklist_assignments (id, organization_id, location_id, template_id, days_of_week, due_time, window_minutes)
+select pg_temp.id('ca_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('ft_' || v.k), '{1,2,3,4,5,6,7}', time '09:00', 60
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+insert into public.checklist_runs (id, organization_id, location_id, assignment_id, template_version_id, due_at, opens_at)
+select pg_temp.id('cr_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('ca_' || v.k), pg_temp.id('fv_' || v.k),
+       v.due::timestamptz, v.due::timestamptz - interval '60 minutes'
+from (values ('a', 'org_a', 'loc_a1', '2030-01-08 09:00-05'), ('b', 'org_b', 'loc_b1', '2030-01-08 09:00-07')) v (k, org, loc, due);
+-- END PHASE 4A ROWS
 
 
 create function pg_temp.val(p_expr text) returns text language plpgsql as $$
@@ -540,7 +562,10 @@ insert into svc_calls values
   -- 20261113000100 (staff scheduling)
   (28, 'emit_uncovered_shift_events',   $$public.emit_uncovered_shift_events(interval '1 minute', 10)$$, false),
   (29, 'worker_shift_for_event',        $$(select count(*) from public.worker_shift_for_event(pg_temp.id('ev_sh')))$$, true),
-  (30, 'worker_shift_event_recipients', $$(select count(*) from public.worker_shift_event_recipients(pg_temp.id('ev_sh')))$$, true);
+  (30, 'worker_shift_event_recipients', $$(select count(*) from public.worker_shift_event_recipients(pg_temp.id('ev_sh')))$$, true),
+  -- 20261208000100 (checklists)
+  (31, 'generate_checklist_runs',       $$public.generate_checklist_runs(24)$$, false),
+  (32, 'mark_missed_checklist_runs',    $$public.mark_missed_checklist_runs()$$, false);
 -- every one of them is in the call list (the catalog list minus the two grant-only ones)
 select is((select coalesce(string_agg(p.proname, ', ' order by p.proname), '') from pg_proc p
            where p.pronamespace = 'public'::regnamespace and has_function_privilege('service_role', p.oid, 'execute')

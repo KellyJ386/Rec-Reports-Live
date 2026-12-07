@@ -229,6 +229,329 @@ export type Database = {
           },
         ]
       }
+      checklist_assignments: {
+        Row: {
+          id: string
+          organization_id: string
+          location_id: string
+          template_id: string
+          space_id: string | null
+          days_of_week: number[]
+          due_time: string
+          window_minutes: number
+          job_title_id: string | null
+          archived_at: string | null
+          created_by_person_id: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          location_id: string
+          template_id: string
+          space_id?: string | null
+          days_of_week: number[]
+          due_time: string
+          window_minutes: number
+          job_title_id?: string | null
+          archived_at?: string | null
+          created_by_person_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          location_id?: string
+          template_id?: string
+          space_id?: string | null
+          days_of_week?: number[]
+          due_time?: string
+          window_minutes?: number
+          job_title_id?: string | null
+          archived_at?: string | null
+          created_by_person_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "checklist_assignments_created_by_person_id_organization_id_fkey"
+            columns: ["created_by_person_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "checklist_assignments_job_title_id_organization_id_fkey"
+            columns: ["job_title_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "job_titles"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "checklist_assignments_location_id_organization_id_fkey"
+            columns: ["location_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "locations"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "checklist_assignments_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "checklist_assignments_space_id_organization_id_location_id_fkey"
+            columns: ["space_id", "organization_id", "location_id"]
+            isOneToOne: false
+            referencedRelation: "spaces"
+            referencedColumns: ["id", "organization_id", "location_id"]
+          },
+          {
+            foreignKeyName: "checklist_assignments_template_id_organization_id_fkey"
+            columns: ["template_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "form_templates"
+            referencedColumns: ["id", "organization_id"]
+          },
+        ]
+      }
+      checklist_runs: {
+        Row: {
+          id: string
+          organization_id: string
+          location_id: string
+          assignment_id: string | null
+          template_version_id: string
+          space_id: string | null
+          due_at: string | null
+          opens_at: string | null
+          status: string
+          answers: Json | null
+          failed_keys: string[]
+          completed_by_person_id: string | null
+          completed_at: string | null
+          missed_at: string | null
+          client_submission_id: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          location_id: string
+          assignment_id?: string | null
+          template_version_id: string
+          space_id?: string | null
+          due_at?: string | null
+          opens_at?: string | null
+          status?: string
+          answers?: Json | null
+          failed_keys?: string[]
+          completed_by_person_id?: string | null
+          completed_at?: string | null
+          missed_at?: string | null
+          client_submission_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          location_id?: string
+          assignment_id?: string | null
+          template_version_id?: string
+          space_id?: string | null
+          due_at?: string | null
+          opens_at?: string | null
+          status?: string
+          answers?: Json | null
+          failed_keys?: string[]
+          completed_by_person_id?: string | null
+          completed_at?: string | null
+          missed_at?: string | null
+          client_submission_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "checklist_runs_assignment_id_organization_id_location_id_fkey"
+            columns: ["assignment_id", "organization_id", "location_id"]
+            isOneToOne: false
+            referencedRelation: "checklist_assignments"
+            referencedColumns: ["id", "organization_id", "location_id"]
+          },
+          {
+            foreignKeyName: "checklist_runs_completed_by_person_id_organization_id_fkey"
+            columns: ["completed_by_person_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "checklist_runs_location_id_organization_id_fkey"
+            columns: ["location_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "locations"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "checklist_runs_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "checklist_runs_space_id_organization_id_location_id_fkey"
+            columns: ["space_id", "organization_id", "location_id"]
+            isOneToOne: false
+            referencedRelation: "spaces"
+            referencedColumns: ["id", "organization_id", "location_id"]
+          },
+          {
+            foreignKeyName: "checklist_runs_template_version_id_organization_id_fkey"
+            columns: ["template_version_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "form_template_versions"
+            referencedColumns: ["id", "organization_id"]
+          },
+        ]
+      }
+      form_template_versions: {
+        Row: {
+          id: string
+          organization_id: string
+          template_id: string
+          version: number
+          fields: Json
+          status: string
+          published_at: string | null
+          published_by_person_id: string | null
+          created_by_person_id: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          template_id: string
+          version: number
+          fields?: Json
+          status?: string
+          published_at?: string | null
+          published_by_person_id?: string | null
+          created_by_person_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          template_id?: string
+          version?: number
+          fields?: Json
+          status?: string
+          published_at?: string | null
+          published_by_person_id?: string | null
+          created_by_person_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "form_template_versions_created_by_person_id_organization_i_fkey"
+            columns: ["created_by_person_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "form_template_versions_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "form_template_versions_published_by_person_id_organization_fkey"
+            columns: ["published_by_person_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "form_template_versions_template_id_organization_id_fkey"
+            columns: ["template_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "form_templates"
+            referencedColumns: ["id", "organization_id"]
+          },
+        ]
+      }
+      form_templates: {
+        Row: {
+          id: string
+          organization_id: string
+          location_id: string | null
+          kind: string
+          name: string
+          archived_at: string | null
+          created_by_person_id: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          location_id?: string | null
+          kind: string
+          name: string
+          archived_at?: string | null
+          created_by_person_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          location_id?: string | null
+          kind?: string
+          name?: string
+          archived_at?: string | null
+          created_by_person_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "form_templates_created_by_person_id_organization_id_fkey"
+            columns: ["created_by_person_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "form_templates_location_id_organization_id_fkey"
+            columns: ["location_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "locations"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "form_templates_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       job_titles: {
         Row: {
           id: string
@@ -261,6 +584,68 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "organizations"
             referencedColumns: ["id"]
+          },
+        ]
+      }
+      location_modules: {
+        Row: {
+          id: string
+          organization_id: string
+          location_id: string
+          module_key: string
+          enabled: boolean
+          updated_by_person_id: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          location_id: string
+          module_key: string
+          enabled: boolean
+          updated_by_person_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          location_id?: string
+          module_key?: string
+          enabled?: boolean
+          updated_by_person_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "location_modules_location_id_organization_id_fkey"
+            columns: ["location_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "locations"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "location_modules_module_key_fkey"
+            columns: ["module_key"]
+            isOneToOne: false
+            referencedRelation: "modules"
+            referencedColumns: ["key"]
+          },
+          {
+            foreignKeyName: "location_modules_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "location_modules_updated_by_person_id_organization_id_fkey"
+            columns: ["updated_by_person_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "organization_id"]
           },
         ]
       }
@@ -3136,6 +3521,46 @@ export type Database = {
       set_staffing_switches: {
         Args: { p_organization_id: string; p_auto_approve_swaps?: boolean | null; p_first_come_open_shifts?: boolean | null }
         Returns: undefined
+      }
+      set_location_module: {
+        Args: { p_location_id: string; p_module_key: string; p_enabled: boolean }
+        Returns: undefined
+      }
+      save_form_template: {
+        Args: { p_organization_id: string; p_location_id: string | null; p_kind: string | null; p_name: string; p_template_id?: string | null }
+        Returns: string
+      }
+      save_form_draft: {
+        Args: { p_template_id: string; p_fields: Json }
+        Returns: string
+      }
+      publish_form_draft: {
+        Args: { p_template_id: string }
+        Returns: string
+      }
+      archive_form_template: {
+        Args: { p_template_id: string; p_archived?: boolean }
+        Returns: undefined
+      }
+      save_checklist_assignment: {
+        Args: { p_organization_id: string; p_location_id: string; p_template_id: string; p_days_of_week: number[]; p_due_time: string; p_window_minutes: number; p_space_id?: string | null; p_job_title_id?: string | null; p_assignment_id?: string | null }
+        Returns: string
+      }
+      archive_checklist_assignment: {
+        Args: { p_assignment_id: string; p_archived?: boolean }
+        Returns: undefined
+      }
+      submit_checklist_run: {
+        Args: { p_answers: Json; p_run_id?: string | null; p_template_id?: string | null; p_location_id?: string | null; p_space_id?: string | null; p_client_submission_id?: string | null }
+        Returns: string
+      }
+      generate_checklist_runs: {
+        Args: { p_horizon_hours?: number }
+        Returns: number
+      }
+      mark_missed_checklist_runs: {
+        Args: never
+        Returns: number
       }
     }
     Enums: {

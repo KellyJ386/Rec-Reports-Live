@@ -294,11 +294,13 @@ grant execute on function pg_temp.hits(text), pg_temp.new_window(text) to public
 
 -- the table of limits itself
 select results_eq($$select action, max_hits, window_seconds from private.write_limits() order by action$$,
-  $$values ('availability_edit'::text, 60, 600), ('message_send', 30, 600), ('notice_critical', 5, 86400), ('notice_publish', 20, 3600),
+  $$values ('availability_edit'::text, 60, 600), ('checklist_config', 120, 600), ('checklist_submit', 120, 600),
+           ('form_edit', 120, 600), ('form_publish', 30, 3600), ('message_send', 30, 600), ('module_switch', 30, 600),
+           ('notice_critical', 5, 86400), ('notice_publish', 20, 3600),
            ('push_save', 10, 3600), ('schedule_publish', 20, 3600), ('shift_decide', 120, 600), ('shift_edit', 300, 600),
            ('shift_exchange', 30, 600), ('staffing_config', 120, 600), ('task_comment', 60, 600), ('task_create', 60, 600),
            ('task_transition', 120, 600), ('time_off_decide', 120, 600), ('time_off_request', 20, 3600)$$,
-  'the write limits are exactly: task_create 60/10 min, task_comment 60/10 min, task_transition 120/10 min, message_send 30/10 min, notice_publish 20/h, notice_critical 5/day, push_save 10/h, and the eight staffing limits (staffing_config 120/10 min, shift_edit 300/10 min, schedule_publish 20/h, shift_exchange 30/10 min, shift_decide 120/10 min, availability_edit 60/10 min, time_off_request 20/h, time_off_decide 120/10 min)');
+  'the write limits are exactly: task_create 60/10 min, task_comment 60/10 min, task_transition 120/10 min, message_send 30/10 min, notice_publish 20/h, notice_critical 5/day, push_save 10/h, and the eight staffing limits (staffing_config 120/10 min, shift_edit 300/10 min, schedule_publish 20/h, shift_exchange 30/10 min, shift_decide 120/10 min, availability_edit 60/10 min, time_off_request 20/h, time_off_decide 120/10 min), and the five Phase 4a limits (module_switch 30/10 min, form_edit 120/10 min, form_publish 30/h, checklist_config 120/10 min, checklist_submit 120/10 min)');
 select pg_temp.act_as('u_manager_a1');
 select is(pg_temp.try('select private.write_limits()'), '42501', 'the limits table is not readable by users');
 select is(pg_temp.try($$select private.enforce_write_limit('task_create')$$), '42501', 'nor can a user call the limiter directly');

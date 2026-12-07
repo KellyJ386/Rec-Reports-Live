@@ -74,6 +74,10 @@ Consequences: an org admin (90) can create and remove location admins (80) but n
 | `availability`, `time_off_requests` (reason included) | The person, plus `availability_time_off` = `admin` over that person. Nobody else |
 | `shift_swaps` | The two parties, plus `shift_swaps` = `admin` at the location |
 | `shift_claims` | The claimant, plus `shift_swaps` = `admin` at the location |
+| `location_modules` | Anyone who reaches the location (`location_id in auth_location_ids()`) (Phase 4a) |
+| `form_templates` | `forms` >= `view` in the form's scope (an org-wide form: `forms` >= `view` at org scope or at any location of the org). A checklist form also with `checklists` >= `view` in its scope (`private.can_read_form_template`) |
+| `form_template_versions` | Same as the form; drafts only with the `forms` rule, a checklist reader sees published versions only (`private.can_read_form_version`) |
+| `checklist_assignments`, `checklist_runs` (answers included) | `checklists` >= `view` at the location |
 
 **Writes.**
 
@@ -106,6 +110,7 @@ Consequences: an org admin (90) can create and remove location admins (80) but n
 | `push_subscriptions` | `save_push_subscription` (own) | same; `disable_push_subscription` (service_role) | own rows (`delete_push_subscription` or by id) |
 | `notification_preferences` | own rows | own rows, `enabled` only | own rows |
 | All Phase 3 (`staffing`) tables | RPCs only (see "Staff scheduling") | RPCs only | RPCs only (a draft shift, a template item, an availability window, a person qualification) |
+| `location_modules`, `form_templates`, `form_template_versions`, `checklist_assignments`, `checklist_runs` (Phase 4a) | RPCs only (see "Module switches, forms and checklists"); no role, service_role included, has INSERT, UPDATE or DELETE | RPCs only | RPCs only (runs not yet open are deleted when their assignment changes) |
 
 Platform admins pass every policy through the helpers (support needs no service-role key). A location-scoped admin can't insert into `people` directly. Onboarding goes through `create_person_with_assignment`, which is the only way to attach a first assignment to a person the caller can't already see, and only to the person that same call creates.
 
@@ -263,6 +268,11 @@ Policy style: wrap argument-free helpers in a subselect (`organization_id in (se
 | `availability_edit` | 60 / 10 min | `add_availability`, `remove_availability` |
 | `time_off_request` | 20 / hour | `request_time_off`, `cancel_time_off` |
 | `time_off_decide` | 120 / 10 min | `decide_time_off` |
+| `module_switch` | 30 / 10 min | `set_location_module` (Phase 4a) |
+| `form_edit` | 120 / 10 min | `save_form_template`, `save_form_draft`, `archive_form_template` |
+| `form_publish` | 30 / hour | `publish_form_draft` |
+| `checklist_config` | 120 / 10 min | `save_checklist_assignment`, `archive_checklist_assignment` |
+| `checklist_submit` | 120 / 10 min | `submit_checklist_run` |
 
 Other limits: event causation depth 3 (`private.outbox_max_causation_depth()`); 20 enabled workflow rules per organization per event type (`private.max_enabled_rules_per_event_type()`); 10 push subscriptions per person, oldest replaced (`private.max_push_subscriptions_per_person()`); 3 manual retries per dead event (`private.outbox_max_manual_retries()`); unchanged: outbox 8 attempts, deliveries 5, batches 1-500, overdue sweep 1-5000, `create_notifications` 1-10000 people.
 
@@ -453,9 +463,45 @@ New private helpers (not granted): `private.assignee_not_member`, `private.prech
 
 Known limits of Phase 3: losing an assignment or a qualification, or archiving a person, does not unassign their future shifts (the rules apply when someone is put on a shift); availability is not enforced; audit rows of `availability` and `time_off_requests` (dates and status, reason redacted) are readable by `audit_log` viewers, who are not necessarily `availability_time_off` admins (add both tables to `private.audit_hidden_tables()` if that is not acceptable).
 
+### Module switches, forms and checklists (migration `20261208000100_forms_and_checklists`)
+
+**Module switch.** `location_modules` turns a module off at one location (no row = on). `private.person_effective_level` (the one core behind `effective_permission`, `has_permission`, `person_effective_permission` and so every policy) returns `none` for a location-scoped check when the module is off there; platform admins are not affected (they keep `admin`). Org-scope checks (`location_id` null) ignore switches. The core modules `locations_spaces`, `people_roles` and `audit_log` cannot be turned off (CHECK plus RPC). The generator skips locations where `checklists` is off.
+
+**Modules** (seeded staff / manager / admin):
+
+| Module | `view` | `edit` | `admin` |
+| --- | --- | --- | --- |
+| `forms` (none / view / admin; was view / admin / admin) | Read forms in scope and their drafts | nothing extra | Create, rename, archive forms; save and publish drafts (org-wide forms need org scope) |
+| `checklists` (edit / admin / admin) | Assignments and runs at the location; published checklist forms in scope | Also fill in checklists (scheduled or on the spot) | Also create, change and archive assignments |
+
+**RPCs** (security definer, `search_path = ''`, revoked from public and anon, granted to authenticated; each checks sign-in, permission, then input, then the write limit):
+
+| RPC | Who | Notes |
+| --- | --- | --- |
+| `set_location_module(p_location_id, p_module_key, p_enabled)` | `locations_spaces` = `admin` at the location | Upsert; core modules refused |
+| `save_form_template(p_organization_id, p_location_id, p_kind, p_name, p_template_id)` | `forms` = `admin` in scope | Create (null id) or rename; kind and location never change |
+| `save_form_draft(p_template_id, p_fields)` | `forms` = `admin` in the form's scope | Creates or replaces the one draft; fields validated by `private.validate_form_fields` |
+| `publish_form_draft(p_template_id)` | same | Draft becomes the next published version; frozen after |
+| `archive_form_template(p_template_id, p_archived)` | same | Archived forms take no drafts, assignments or runs |
+| `save_checklist_assignment(p_organization_id, p_location_id, p_template_id, p_days_of_week, p_due_time, p_window_minutes, p_space_id, p_job_title_id, p_assignment_id)` | `checklists` = `admin` at the location | The form must be a published checklist, org-wide or at that location. A change deletes runs not yet open |
+| `archive_checklist_assignment(p_assignment_id, p_archived)` | same | Archiving deletes runs not yet open |
+| `submit_checklist_run(p_answers, p_run_id, p_template_id, p_location_id, p_space_id, p_client_submission_id)` | `checklists` >= `edit` at the location | Either a run id (open, between `opens_at` and `due_at`) or a form + location (on the spot, newest published version). Answers validated by `private.validate_form_answers`. A repeat with the same `client_submission_id` returns the first run id and writes nothing |
+
+Worker functions, service_role only (not in `/rpc` for anyone else): `generate_checklist_runs(p_horizon_hours default 24)` (1-168) and `mark_missed_checklist_runs()`. Both return the number of rows written and are safe to run twice. Called by `/api/cron/checklists` (not built yet).
+
+**Error messages** (SQLSTATE 22023 unless noted; the app shows them as written): `not signed in`, `not allowed` (42501; also for a row in another org or location, so it never confirms the row exists), `unknown module`, `choose on or off`, `this module cannot be turned off`, `invalid kind`, `a name needs 1 to 100 characters`, `a form with that name already exists`, `the kind of a form cannot change`, `the location of a form cannot change`, `this form is archived`, `invalid form fields`, `a form needs at least one field`, `there is no draft to publish`, `that form is not a checklist`, `publish the checklist first`, `this checklist is not published yet`, `invalid days`, `a checklist needs a due time`, `the window is 15 minutes to 24 hours`, `unknown space at this location`, `unknown job title`, `unknown checklist at this location`, `the location of an assignment cannot change`, `this assignment is archived`, `choose a scheduled checklist or a checklist form`, `this checklist is not open yet`, `this checklist is closed`, `this checklist was missed`, `this checklist is already done`, `some answers are not valid`, `that submission id was already used`, `invalid horizon`. Write limits: PT429. Triggers: `a published form cannot be changed`, `a submitted or missed checklist cannot be changed` (23514, every role).
+
+**Events** (`checklist.completed`, `checklist.item_failed`; payloads in `docs/DATA_MODEL.md`) carry ids, counts, keys and times only: never answers, labels or form names. `checklist.item_failed` is capped at 20 per run. Workflow rules on either type create tasks through the existing handler, one per event and rule (gate test `340_phase4a_gate`).
+
+**Audit.** All five tables are audited; `form_templates.name`, `form_template_versions.fields` and `checklist_runs.answers` are redacted.
+
+**Helpers** (security definer, `search_path = ''`): `private.module_enabled_at`, `private.can_read_form_template`, `private.can_read_form_version` (authenticated and service_role, used by policies); the validators `private.form_fields_problem`, `validate_form_fields`, `form_answers_problem`, `validate_form_answers` are immutable and granted to no API role.
+
+Tests: `310_module_switches`, `320_forms`, `330_checklists`, `340_phase4a_gate` (allow and deny for every table and RPC, org B isolation, write limits, replays).
+
 ### Job schedule (migration `20261207000100_background_job_schedule`, ADR-0007)
 
-`private.install_job_schedule()` is security invoker, has `search_path = pg_catalog, pg_temp`, and is revoked from `public`, `anon`, `authenticated` and `service_role`: only the owner (`postgres`, as in the SQL Editor) runs it. The jobs it creates call the cron routes with `Authorization: Bearer <secret>`, read from Supabase Vault at each run, so the secret is never stored in `cron.job` and rotating it is a Vault update plus the same value in Vercel's `CRON_SECRET`. The routes still refuse a missing or short secret (`src/lib/cron/auth.ts`). Tests: `300_job_schedule.test.sql` (grants, refusals, and the four jobs against stand-ins for pg_cron, pg_net and Vault).
+`private.install_job_schedule()` is security invoker, has `search_path = pg_catalog, pg_temp`, and is revoked from `public`, `anon`, `authenticated` and `service_role`: only the owner (`postgres`, as in the SQL Editor) runs it. The jobs it creates call the cron routes with `Authorization: Bearer <secret>`, read from Supabase Vault at each run, so the secret is never stored in `cron.job` and rotating it is a Vault update plus the same value in Vercel's `CRON_SECRET`. The routes still refuse a missing or short secret (`src/lib/cron/auth.ts`). Tests: `300_job_schedule.test.sql` (grants, refusals, and the five jobs (`rec-reports-checklists` since `20261208000100`) against stand-ins for pg_cron, pg_net and Vault).
 
 ### People RPCs (migration `20261111000500_people_rpcs`)
 
@@ -500,7 +546,7 @@ Append-only, written by a trigger in the same transaction as every change to a P
 | Class | Examples | Who can read |
 | --- | --- | --- |
 | Public | Facility name, space names | Anyone in the org |
-| Internal | Schedules, tasks, notices, checklists | Org members in scope |
+| Internal | Schedules, tasks, notices, forms, checklist answers, module switches | Org members in scope |
 | Restricted | Incident narrative, witness names | `manager` and above in scope, plus the filer |
 | Sensitive | Injury and medical details, accident photos, contact info of injured parties | `admin`, plus managers with the accident-reports grant; every read is audited |
 

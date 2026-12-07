@@ -5,7 +5,7 @@
 begin;
 -- Needed by `supabase test db` (a no-op if pgTAP is already there, as in scripts/db/test-local.sh).
 create extension if not exists pgtap with schema extensions;
-select plan(204 + 18 * (select count(*)::int from pg_class c
+select plan(220 + 18 * (select count(*)::int from pg_class c
   where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p') and (c.relname = 'organizations'
     or exists (select 1 from pg_attribute a where a.attrelid = c.oid and a.attname = 'organization_id' and not a.attisdropped))));
 
@@ -223,7 +223,7 @@ select pg_temp.id(v.org), pg_temp.id(v.person), 'email', false from (values ('or
 
 -- END PHASE 2 ROWS
 
--- BEGIN PHASE 3 ROWS: byte-identical in every file that uses it (020, 050, 090, 100).
+-- BEGIN PHASE 3 ROWS: byte-identical in every file that uses it (020, 050, 090, 100, 230).
 -- Phase 3 rows: one row in each of the 12 staffing tables, in both organizations, written with the
 -- owner's rights (the API roles cannot write these tables; every write is an RPC). Far-future fixed week
 -- (Monday 2030-01-07). Org A at A1: staff A1 holds a published shift and asked to drop it, and asked for the
@@ -268,6 +268,28 @@ select pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('shift_' || v.k || '2'),
 from (values ('a', 'org_a', 'loc_a1', 'p_staff_a1'), ('b', 'org_b', 'loc_b1', 'p_staff_b1')) v (k, org, loc, person);
 
 -- END PHASE 3 ROWS
+
+-- BEGIN PHASE 4A ROWS: byte-identical in every file that uses it (020, 050, 090, 100).
+-- Phase 4a rows: one row in each of the 5 module-switch, form and checklist tables, in both organizations, written
+-- with the owner's rights (the API roles cannot write these tables). The switch row says "on", so it changes no access.
+-- Org A at A1: a published checklist form, a daily assignment and one open run in a far-future week; org B at B1 the same.
+insert into public.location_modules (organization_id, location_id, module_key, enabled)
+select pg_temp.id(v.org), pg_temp.id(v.loc), 'daily_log', true from (values ('org_a', 'loc_a1'), ('org_b', 'loc_b1')) v (org, loc);
+insert into public.form_templates (id, organization_id, location_id, kind, name)
+select pg_temp.id('ft_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), 'checklist', 'Checklist ' || v.k
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+insert into public.form_template_versions (id, organization_id, template_id, version, fields, status, published_at)
+select pg_temp.id('fv_' || v.k), pg_temp.id(v.org), pg_temp.id('ft_' || v.k), 1,
+       '[{"key":"deck_clear","label":"Deck clear","type":"pass_fail","fail_creates_task":true}]'::jsonb, 'published', now()
+from (values ('a', 'org_a'), ('b', 'org_b')) v (k, org);
+insert into public.checklist_assignments (id, organization_id, location_id, template_id, days_of_week, due_time, window_minutes)
+select pg_temp.id('ca_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('ft_' || v.k), '{1,2,3,4,5,6,7}', time '09:00', 60
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+insert into public.checklist_runs (id, organization_id, location_id, assignment_id, template_version_id, due_at, opens_at)
+select pg_temp.id('cr_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('ca_' || v.k), pg_temp.id('fv_' || v.k),
+       v.due::timestamptz, v.due::timestamptz - interval '60 minutes'
+from (values ('a', 'org_a', 'loc_a1', '2030-01-08 09:00-05'), ('b', 'org_b', 'loc_b1', '2030-01-08 09:00-07')) v (k, org, loc, due);
+-- END PHASE 4A ROWS
 
 
 -- BEGIN GENERIC HELPERS: byte-identical in every file that uses them (020, 090).
@@ -650,7 +672,16 @@ insert into cases values
   (67, 'swap_candidates',              $$(select count(*) from public.swap_candidates(pg_temp.id('sm_x')))$$, '^ERR 42501$', '^[0-9]+$'),
   (68, 'position_shifts_missing_qualification', $$public.position_shifts_missing_qualification(pg_temp.id('pos_m'))$$, '^ERR 42501$', '^[0-9]+$'),
   (69, 'set_staffing_switches',        $$public.set_staffing_switches(pg_temp.id('org_a'), null, null)$$, '^ERR 42501$', '^$'),
-  (65, 'decide_time_off',              $$public.decide_time_off((select id from public.time_off_requests where person_id = pg_temp.id('p_staff_a1')), true)$$, '^ERR 42501$', '^$');
+  (65, 'decide_time_off',              $$public.decide_time_off((select id from public.time_off_requests where person_id = pg_temp.id('p_staff_a1')), true)$$, '^ERR 42501$', '^$'),
+  -- Phase 4a (20261208000100): module switches, forms, checklists (the Phase 4a rows: form ft_a, assignment ca_a at A1)
+  (70, 'set_location_module',          $$public.set_location_module(pg_temp.id('loc_a2'), 'daily_log', false)$$, '^ERR 42501$', '^$'),
+  (71, 'save_form_template',           $$public.save_form_template(pg_temp.id('org_a'), null, 'checklist', 'Matrix form')$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
+  (72, 'save_form_draft',              $$public.save_form_draft(pg_temp.id('ft_a'), '[{"key":"x","label":"X","type":"yes_no"}]')$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
+  (73, 'publish_form_draft',           $$public.publish_form_draft(pg_temp.id('ft_a'))$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
+  (74, 'save_checklist_assignment',    $$public.save_checklist_assignment(pg_temp.id('org_a'), pg_temp.id('loc_a1'), pg_temp.id('ft_a'), '{1}', '10:00', 30)$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
+  (75, 'archive_checklist_assignment', $$public.archive_checklist_assignment(pg_temp.id('ca_a'))$$, '^ERR 42501$', '^$'),
+  (76, 'submit_checklist_run',         $$public.submit_checklist_run('{"x":true}', null, pg_temp.id('ft_a'), pg_temp.id('loc_a1'))$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
+  (77, 'archive_form_template',        $$public.archive_form_template(pg_temp.id('ft_a'))$$, '^ERR 42501$', '^$');
 
 -- Every function a signed-in user can call through /rpc is in the table above (a new one must be added on purpose).
 select is((select coalesce(string_agg(p.proname, ', ' order by p.proname), '') from pg_proc p

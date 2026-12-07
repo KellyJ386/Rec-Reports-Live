@@ -26,7 +26,7 @@ Organization → Location → Space (a resource) → optional sub-space (a lane,
 | scheduling | `bookings`, `booking_space_holds`, `booking_series`, `booking_task_templates` |
 | staffing | `positions`, `qualifications`, `position_qualifications`, `person_qualifications`, `schedules`, `shifts`, `shift_templates`, `shift_template_items`, `availability`, `time_off_requests`, `shift_swaps`, `shift_claims` (built in Phase 3); `coverage_rules` (Phase 5, with the coverage check) |
 | workflows | `outbox_events`, `outbox_event_handlers`, `task_templates`, `workflow_rules`, `tasks`, `task_events` |
-| checklists | `checklist_templates`, `checklist_template_items`, `checklist_runs`, `checklist_responses` |
+| forms, checklists | `form_templates`, `form_template_versions`, `checklist_assignments`, `checklist_runs` (built in Phase 4a; answers live on the run); `location_modules` (module switches) |
 | incidents | `incident_forms`, `incidents`, `incident_parties`, `incident_sensitive_details`, `incident_history`, `incident_reviews` |
 | communications | `messages`, `message_recipients`, `notices`, `notice_audiences`, `acknowledgments`, `shift_handoffs` (not built yet), `notifications`, `notification_deliveries`, `push_subscriptions`, `notification_preferences` |
 | audit | `audit_log` |
@@ -174,4 +174,37 @@ Audit redactions added: `positions.name`, `qualifications.name`, `shift_template
 
 ## Job schedule (20261207000100, ADR-0007)
 
-No new tables. `private.install_job_schedule()` (owner only; no API role can run it) schedules the four `/api/cron/*` routes with Supabase Cron + pg_net, reading `rec_reports_app_url` and `rec_reports_cron_secret` from Supabase Vault at each run. Run it once in the SQL Editor after turning on `pg_cron` and `pg_net`; it replaces jobs of the same name, so it is safe to repeat.
+No new tables. `private.install_job_schedule()` (owner only; no API role can run it) schedules the `/api/cron/*` routes (five since `20261208000100`: `rec-reports-checklists`, every 15 minutes at minute 4, calls `/api/cron/checklists`) with Supabase Cron + pg_net, reading `rec_reports_app_url` and `rec_reports_cron_secret` from Supabase Vault at each run. Run it once in the SQL Editor after turning on `pg_cron` and `pg_net`; it replaces jobs of the same name, so it is safe to repeat.
+
+## Phase 4a schema (built)
+
+Migration: `20261208000100_forms_and_checklists` (module switches, forms, checklists). Access rules, levels and RPC contracts are in `docs/SECURITY.md` ("Module switches, forms and checklists"). Same conventions as Phase 3: composite FKs, immutable `id` / `organization_id` / `location_id` (plus the columns listed), server timestamps, `finite_<column>` CHECKs, RLS with SELECT policies only, `zz_audit`. No tenant and no service_role has INSERT, UPDATE or DELETE: every write is an RPC.
+
+| Table | Scope | Notes that differ from the obvious |
+| --- | --- | --- |
+| `location_modules` | location | `module_key` (FK `modules`), `enabled`, `updated_by_person_id`. `unique (location_id, module_key)`; no row = on. CHECK `location_modules_core_always_on`: `locations_spaces`, `people_roles`, `audit_log` can never be off. `location_id` and `module_key` immutable. Written by `set_location_module`. |
+| `form_templates` | org or location (`location_id` null = every location) | `kind` checklist / incident / daily_log (immutable), `name` (1-100, unique among active forms per (org, location, kind), case-insensitive), `archived_at`, `created_by_person_id`. |
+| `form_template_versions` | org (no `location_id`: the form's scope decides reads) | `template_id`, `version` 1..n (`unique (template_id, version)`), `fields jsonb`, `status` draft / published, `published_at` iff published, `published_by_person_id`. **One draft per form** (partial unique index). A published row is frozen for every role (trigger `form_template_versions_frozen`). CHECK: a draft may be `[]`; otherwise `private.validate_form_fields(fields)`. |
+| `checklist_assignments` | location | `template_id` (a checklist form, org-wide or at this location; org-or-location parent like `positions`), optional `space_id` (FK pinned to the location), `days_of_week smallint[]` (ISO 1-7, distinct), `due_time` (local wall time), `window_minutes` 15-1440 (the run opens this long before it is due), optional `job_title_id` (routing only), `archived_at`. |
+| `checklist_runs` | location | `assignment_id` (null = filled in on the spot), `template_version_id` (the exact version), `space_id`, `due_at` / `opens_at` (scheduled runs only; `opens_at = due_at - window`), `status` open / completed / missed, `answers jsonb` (iff completed, <= 256 kB), `failed_keys text[]` (pass_fail keys answered fail, form order), `completed_by_person_id`, `completed_at`, `missed_at` (iff missed), `client_submission_id` (`unique (completed_by_person_id, client_submission_id)`). `unique (assignment_id, due_at)`. An ad hoc run is written completed. A completed or missed run is frozen for every role (trigger `checklist_runs_frozen`). |
+
+**Form fields** (`private.form_fields_problem` / `validate_form_fields`): an array of 1-200 objects (<= 256 kB) with `key` (`^[a-z][a-z0-9_]{0,62}$`, unique), `label` (1-200), `type` (`text`, `long_text`, `number`, `yes_no`, `pass_fail`, `choice`, `multi_choice`, `date`, `time`), optional `required` (boolean), `options` (choice types only, required there, 1-50 distinct strings of 1-200), `min` / `max` (number only), `help` (<= 500), `fail_creates_task` (pass_fail only, boolean). Nothing else. **Answers** (`private.form_answers_problem` / `validate_form_answers`): an object keyed by field key; unknown keys refused; a required field needs an answer (null, `""` and `[]` count as none); text <= 4000; number within min/max; yes_no boolean; pass_fail `"pass"` / `"fail"`; choice one option; multi_choice distinct options; date `YYYY-MM-DD`; time `HH:MM[:SS]`. The app's zod schemas must mirror both.
+
+**Scheduling.** `generate_checklist_runs(p_horizon_hours)` makes a run for each local date in the location's time zone whose `date + due_time` (converted with `at time zone`, so the local clock time holds across DST; a time that does not exist on a spring-forward day lands an hour later) falls in `(now, now + horizon]`, for active assignments of active, published checklist forms at active locations with `checklists` on. It uses the newest published version at that moment. `mark_missed_checklist_runs()` marks open runs past `due_at` as missed. Both are idempotent. Changing an assignment's form, space, days, time or window, or archiving it, deletes its runs that have not opened yet (`opens_at > now()`); open, done and missed runs stay.
+
+Seeded defaults changed: `forms` staff `none` (was view), manager `view` (was admin); `checklists` unchanged (edit / admin / admin).
+
+Audit redactions added: `form_templates.name`, `form_template_versions.fields`, `checklist_runs.answers`. Every insert, update and delete of the five tables is audited (the generator's inserts and the sweep's updates too).
+
+The catalog guard's location-pairing allowlist has one more entry: `checklist_assignments.template_id -> form_templates` (org-or-location parent; `save_checklist_assignment` enforces "org-wide or this location").
+
+### Outbox event types emitted by Phase 4a (schema_version 1)
+
+Entity `checklist_runs`, `location_id` = the run's. No payload carries answers, labels or names. Both types were already in `private.workflow_trigger_types()`.
+
+| Type | Emitted by | Payload |
+| --- | --- | --- |
+| `checklist.completed` | `submit_checklist_run`, once per run | `run_id, template_id, template_version_id, assignment_id (null = on the spot), location_id, space_id, due_at (null on the spot), anchor_at (= completed_at), failed_count, completed_by_person_id` |
+| `checklist.item_failed` | `submit_checklist_run`, once per pass_fail field answered fail whose `fail_creates_task` is true, in form order, at most 20 per run | `run_id, template_id, location_id, space_id, item_key, anchor_at (= completed_at)` |
+
+Nothing is emitted for generated or missed runs (`checklist.missed` is not built).
