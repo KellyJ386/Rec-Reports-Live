@@ -230,3 +230,32 @@ describe('registry', () => {
       for (const h of list) expect(h.name).toMatch(/^[a-z][a-z0-9_.:-]{0,99}$/);
   });
 });
+
+describe('checklist events', () => {
+  it('are rule triggers, so a failed item or a finished checklist is never dead-lettered as unknown', () => {
+    const db = new InMemoryDb();
+    const registry = buildHandlerRegistry({ workflows: db, tasks: db, notifier: db });
+    for (const type of ['checklist.item_failed', 'checklist.completed']) {
+      expect(RULE_EVENT_TYPES).toContain(type);
+      expect((registry.get(type) ?? []).map((h) => h.name)).toEqual(['workflow_rules']);
+    }
+  });
+
+  it('one failed-item event makes exactly one task per rule, also when the event is retried', async () => {
+    const db = new InMemoryDb();
+    db.rules.push(
+      { id: 'r1', templateId: 't1', eventType: 'checklist.item_failed', enabled: true },
+      { id: 'r2', templateId: 't2', eventType: 'checklist.completed', enabled: true },
+    );
+    // Two failed items in one run are two events: two tasks. A retry of either adds none.
+    const first = db.emit('checklist.item_failed', 'run1', { item_key: 'floor' }, 'checklist_runs');
+    const second = db.emit('checklist.item_failed', 'run1', { item_key: 'rail' }, 'checklist_runs');
+    const h = createRulesHandler(db);
+    for (const id of [first, second, first, second]) await h.run(asEvent(db, id), NO_DEADLINE);
+    expect(db.tasksByKey.size).toBe(2);
+    const done = db.emit('checklist.completed', 'run1', {}, 'checklist_runs');
+    await h.run(asEvent(db, done), NO_DEADLINE);
+    await h.run(asEvent(db, done), NO_DEADLINE);
+    expect(db.tasksByKey.size).toBe(3);
+  });
+});

@@ -330,3 +330,58 @@ describe('mapDbError: staff scheduling review fixes', () => {
     expect(mapDbError({ code: '23514', message: 'x', details: 'too_many_shifts' })).toBe(a);
   });
 });
+
+describe('Phase 4a messages (modules, forms, checklists)', () => {
+  const texts = [
+    'unknown module',
+    'choose on or off',
+    'this module cannot be turned off',
+    'a form with that name already exists',
+    'the kind of a form cannot change',
+    'the location of a form cannot change',
+    'this form is archived',
+    'invalid form fields',
+    'a form needs at least one field',
+    'there is no draft to publish',
+    'that form is not a checklist',
+    'publish the checklist first',
+    'this checklist is not published yet',
+    'a checklist needs a due time',
+    'the window is 15 minutes to 24 hours',
+    'unknown checklist at this location',
+    'the location of an assignment cannot change',
+    'this assignment is archived',
+    'choose a scheduled checklist or a checklist form',
+    'this checklist is not open yet',
+    'this checklist is closed',
+    'this checklist was missed',
+    'this checklist is already done',
+    'some answers are not valid',
+    'that submission id was already used',
+  ];
+
+  it('gives every refusal text its own plain sentence, never the generic one', () => {
+    const seen = new Set<string>();
+    for (const message of texts) {
+      const out = mapDbError({ code: '22023', message });
+      expect(out, message).not.toBe(GENERIC_ERROR);
+      expect(out, message).not.toBe('A value is not in the right format.');
+      seen.add(out);
+    }
+    expect(seen.size).toBe(texts.length);
+  });
+
+  it('puts the trigger texts ahead of the general "cannot be changed" sentence', () => {
+    expect(mapDbError({ code: '23514', message: 'a published form cannot be changed' })).toMatch(
+      /published form/,
+    );
+    expect(
+      mapDbError({ code: '23514', message: 'a submitted or missed checklist cannot be changed' }),
+    ).toMatch(/submitted or missed/);
+  });
+
+  it('still maps the write limit and a refusal to see the row', () => {
+    expect(mapDbError({ code: 'PT429', message: 'slow down' })).toBe(TOO_FAST_ERROR);
+    expect(mapDbError({ code: '42501', message: 'not allowed' })).toBe(DENIED_ERROR);
+  });
+});

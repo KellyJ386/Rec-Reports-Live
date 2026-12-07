@@ -41,6 +41,44 @@ export const NO_CHANGE_ERROR =
 const TRIGGER_MESSAGES: ReadonlyArray<readonly [string, string]> = [
   // Staff scheduling texts that contain a shorter older fragment ("cannot be changed", "note is
   // too long") come first.
+  // Phase 4a (20261208000100): modules, forms and checklists. The two trigger texts contain
+  // "cannot be changed", so they come before the general fragment further down.
+  ['a published form cannot be changed', 'A published form cannot be changed. Edit a new draft.'],
+  [
+    'a submitted or missed checklist cannot be changed',
+    'A checklist that was submitted or missed cannot be changed.',
+  ],
+  ['this module cannot be turned off', 'That module is always on.'],
+  ['unknown module', 'That module could not be found.'],
+  ['choose on or off', 'Choose on or off.'],
+  ['a form with that name already exists', 'A form with that name already exists.'],
+  ['the kind of a form cannot change', 'The kind of a form cannot change.'],
+  ['the location of a form cannot change', 'The place of a form cannot change.'],
+  ['this form is archived', 'This form is archived. Restore it first.'],
+  ['invalid form fields', 'The form fields are not valid.'],
+  ['a form needs at least one field', 'A form needs at least one field.'],
+  ['there is no draft to publish', 'There is no draft to publish. Save the fields first.'],
+  ['that form is not a checklist', 'That form is not a checklist.'],
+  ['publish the checklist first', 'Publish the checklist first.'],
+  ['this checklist is not published yet', 'This checklist is not published yet.'],
+  ['a checklist needs a due time', 'Enter the time it is due.'],
+  ['the window is 15 minutes to 24 hours', 'The window is 15 minutes to 24 hours.'],
+  ['unknown checklist at this location', 'That checklist is not available at this location.'],
+  ['the location of an assignment cannot change', 'The location of an assignment cannot change.'],
+  ['this assignment is archived', 'This assignment is archived. Restore it first.'],
+  [
+    'choose a scheduled checklist or a checklist form',
+    'Choose a scheduled checklist or a checklist form.',
+  ],
+  ['this checklist is not open yet', 'This checklist is not open yet.'],
+  ['this checklist is closed', 'This checklist is closed. Its time ran out.'],
+  ['this checklist was missed', 'This checklist was missed, so it cannot be filled in.'],
+  ['this checklist is already done', 'This checklist is already done.'],
+  ['some answers are not valid', 'Some answers are not valid. Check them and try again.'],
+  [
+    'that submission id was already used',
+    'That was already sent. Reload the page to see the result.',
+  ],
   ['a cancelled shift cannot be', 'A cancelled shift cannot be changed.'],
   ['the note is too long', 'That note is too long. Keep it under 500 characters.'],
   ['the reason is too long', 'That reason is too long. Keep it under 500 characters.'],

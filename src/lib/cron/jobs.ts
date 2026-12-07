@@ -24,7 +24,9 @@ import {
   deliverNotifications,
 } from '@/domains/communications';
 import { createStaffingHandlers, createStaffingPort } from '@/domains/staffing';
+import { createChecklistPort, runChecklistSweep } from '@/domains/checklists';
 import {
+  CHECKLIST_HORIZON_HOURS,
   DELIVERY_BATCH_SIZE,
   HARD_BUDGET_MS,
   LOCK_SECONDS,
@@ -108,4 +110,13 @@ export async function runUncoveredShifts(): Promise<CronSummary> {
   const emitted =
     await createStaffingPort(createAdminClient()).emitUncovered(UNCOVERED_WITHIN_HOURS);
   return { emitted };
+}
+
+/** Makes the checklist runs due in the next day, then marks runs that ran out of time as missed. */
+export async function runChecklists(): Promise<CronSummary> {
+  const { generated, missed } = await runChecklistSweep(
+    createChecklistPort(createAdminClient()),
+    CHECKLIST_HORIZON_HOURS,
+  );
+  return { generated, missed };
 }

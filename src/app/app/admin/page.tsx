@@ -97,6 +97,17 @@ export default async function AdminIndexPage() {
             copy onto a schedule
           </li>
         ) : null}
+        {access.canForms ? (
+          <li>
+            <Link href="/app/admin/forms">Forms</Link>: the questions on checklists and reports
+          </li>
+        ) : null}
+        {access.canChecklists ? (
+          <li>
+            <Link href="/app/admin/checklists">Checklist schedule</Link>: which checklist is due,
+            where, when and on which days
+          </li>
+        ) : null}
         {access.canAudit ? (
           <li>
             <Link href="/app/admin/jobs">Failed jobs</Link>: notices, tasks and messages that did

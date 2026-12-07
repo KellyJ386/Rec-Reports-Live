@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  CORE_MODULE_KEYS,
+  isCoreModule,
   locationCreateSchema,
+  locationModuleSchema,
   locationUpdateSchema,
   organizationSettingsUpdateSchema,
   organizationUpdateSchema,
@@ -90,5 +93,60 @@ describe('organizationSettingsUpdateSchema', () => {
 
   it('rejects a non-object settings value through the record check', () => {
     expect(organizationSettingsUpdateSchema.safeParse({ settings: 'nope' }).success).toBe(false);
+  });
+});
+
+describe('locationModuleSchema', () => {
+  const LOC = '00000000-0000-4000-8000-000000000002';
+  it('accepts turning a module on or off', () => {
+    expect(
+      locationModuleSchema.safeParse({ location_id: LOC, module_key: 'checklists', enabled: false })
+        .success,
+    ).toBe(true);
+    expect(
+      locationModuleSchema.safeParse({ location_id: LOC, module_key: 'forms', enabled: true })
+        .success,
+    ).toBe(true);
+  });
+  it('never turns a core module off, but may turn it on', () => {
+    expect(CORE_MODULE_KEYS).toEqual(['locations_spaces', 'people_roles', 'audit_log']);
+    for (const key of CORE_MODULE_KEYS) {
+      expect(isCoreModule(key)).toBe(true);
+      expect(
+        locationModuleSchema.safeParse({ location_id: LOC, module_key: key, enabled: false })
+          .success,
+      ).toBe(false);
+      expect(
+        locationModuleSchema.safeParse({ location_id: LOC, module_key: key, enabled: true })
+          .success,
+      ).toBe(true);
+    }
+    expect(isCoreModule('checklists')).toBe(false);
+  });
+  it('refuses a bad key, a missing choice and unknown fields', () => {
+    for (const module_key of ['', 'Forms', 'a-b', '1a', 'x'.repeat(41)]) {
+      expect(
+        locationModuleSchema.safeParse({ location_id: LOC, module_key, enabled: true }).success,
+      ).toBe(false);
+    }
+    expect(locationModuleSchema.safeParse({ location_id: LOC, module_key: 'forms' }).success).toBe(
+      false,
+    );
+    expect(
+      locationModuleSchema.safeParse({ location_id: LOC, module_key: 'forms', enabled: 'on' })
+        .success,
+    ).toBe(false);
+    expect(
+      locationModuleSchema.safeParse({ location_id: 'x', module_key: 'forms', enabled: true })
+        .success,
+    ).toBe(false);
+    expect(
+      locationModuleSchema.safeParse({
+        location_id: LOC,
+        module_key: 'forms',
+        enabled: true,
+        organization_id: LOC,
+      }).success,
+    ).toBe(false);
   });
 });

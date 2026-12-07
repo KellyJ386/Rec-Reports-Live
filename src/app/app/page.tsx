@@ -12,6 +12,7 @@ import {
 } from '@/domains/communications';
 import { countMyOpenTasks } from '@/domains/workflows';
 import { formatShiftRange, getMyNextShift } from '@/domains/staffing';
+import { listOpenRuns, runTiming } from '@/domains/checklists';
 import { switchOrganization } from './actions';
 import { SignOutForm } from './sign-out-form';
 
@@ -51,6 +52,12 @@ export default async function AppHomePage() {
   const nextShiftZone =
     nextShift && nextShift.ok && nextShift.data
       ? (await getLocationMap(orgId as string)).get(nextShift.data.location_id)
+      : null;
+  const openChecklists =
+    orgId && staff?.checklists
+      ? await listOpenRuns(orgId).then((runs) =>
+          runs.ok ? runs.data.filter((r) => runTiming(r, new Date()) === 'open').length : null,
+        )
       : null;
   const hasAdmin = admin !== null && Object.values(admin).some(Boolean);
 
@@ -114,6 +121,12 @@ export default async function AppHomePage() {
                 {openTasks && openTasks.ok
                   ? `: ${openTasks.data} open ${openTasks.data === 1 ? 'task' : 'tasks'}`
                   : ''}
+              </li>
+            ) : null}
+            {staff.checklists ? (
+              <li>
+                <Link href="/app/checklists">Checklists</Link>
+                {typeof openChecklists === 'number' ? `: ${openChecklists} open now` : ''}
               </li>
             ) : null}
             {staff.comms ? (

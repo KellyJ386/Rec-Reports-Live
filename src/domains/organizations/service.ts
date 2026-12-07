@@ -7,6 +7,7 @@ import { failure, ok, requireChanged, type Result } from '@/lib/db-errors';
 import { fetchAllRows, fetchClampedPage, type Paged } from '@/lib/paging';
 import type {
   LocationCreate,
+  LocationModuleInput,
   LocationUpdate,
   OrganizationSettingsUpdate,
   OrganizationUpdate,
@@ -185,6 +186,36 @@ export async function updateStaffingSwitches(
     p_organization_id: orgId,
     p_auto_approve_swaps: switches.auto_approve_swaps,
     p_first_come_open_shifts: switches.first_come_open_shifts,
+  });
+  return error ? failure(error) : ok(null);
+}
+
+/** Modules turned off at a location. No row means on, so only the rows that say off matter. */
+export async function listDisabledModules(
+  orgId: string,
+  locationId: string,
+): Promise<Result<string[]>> {
+  const supabase = await createClient();
+  const rows = await fetchAllRows<{ module_key: string }>((from, to) =>
+    supabase
+      .from('location_modules')
+      .select('module_key')
+      .eq('organization_id', orgId)
+      .eq('location_id', locationId)
+      .eq('enabled', false)
+      .order('module_key')
+      .range(from, to),
+  );
+  return rows.ok ? ok(rows.data.map((r) => r.module_key)) : rows;
+}
+
+/** Turns a module on or off at one location. Turning one off hides its data and refuses writes; it deletes nothing. */
+export async function setLocationModule(input: LocationModuleInput): Promise<Result<null>> {
+  const supabase = await createClient();
+  const { error } = await supabase.rpc('set_location_module', {
+    p_location_id: input.location_id,
+    p_module_key: input.module_key,
+    p_enabled: input.enabled,
   });
   return error ? failure(error) : ok(null);
 }
