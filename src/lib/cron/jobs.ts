@@ -24,7 +24,12 @@ import {
   deliverNotifications,
 } from '@/domains/communications';
 import { createStaffingHandlers, createStaffingPort } from '@/domains/staffing';
+import { createIncidentHandlers, createIncidentPort } from '@/domains/incidents';
+import { createHandoffHandlers, createHandoffPort } from '@/domains/daily-log';
+import { createOverCapacityHandlers, createOverCapacityPort } from '@/domains/headcounts';
+import { createChecklistPort, runChecklistSweep } from '@/domains/checklists';
 import {
+  CHECKLIST_HORIZON_HOURS,
   DELIVERY_BATCH_SIZE,
   HARD_BUDGET_MS,
   LOCK_SECONDS,
@@ -54,6 +59,9 @@ export async function runDrainOutbox(): Promise<CronSummary> {
       { type: 'notice.published', handler: createNoticeNotifyHandler({ notices, notifier }) },
       { type: 'message.sent', handler: createMessageNotifyHandler({ notifier }) },
       ...createStaffingHandlers({ staffing: createStaffingPort(client), notifier }),
+      ...createIncidentHandlers({ incidents: createIncidentPort(client), notifier }),
+      ...createHandoffHandlers({ handoffs: createHandoffPort(client), notifier }),
+      ...createOverCapacityHandlers({ counts: createOverCapacityPort(client), notifier }),
     ],
   });
   const summary = await drainOutbox(createOutboxPort(client), registry, {
@@ -108,4 +116,13 @@ export async function runUncoveredShifts(): Promise<CronSummary> {
   const emitted =
     await createStaffingPort(createAdminClient()).emitUncovered(UNCOVERED_WITHIN_HOURS);
   return { emitted };
+}
+
+/** Makes the checklist runs due in the next day, then marks runs that ran out of time as missed. */
+export async function runChecklists(): Promise<CronSummary> {
+  const { generated, missed } = await runChecklistSweep(
+    createChecklistPort(createAdminClient()),
+    CHECKLIST_HORIZON_HOURS,
+  );
+  return { generated, missed };
 }

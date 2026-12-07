@@ -34,6 +34,11 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   async headers() {
     return [
+      ...['/app/admin/accidents', '/app/accidents', '/app/incidents'].map((base) => ({
+        // Injury details (Restricted): never stored by a browser or a shared cache.
+        source: `${base}/:path*`,
+        headers: [{ key: 'Cache-Control', value: 'no-store, max-age=0' }],
+      })),
       {
         source: '/:path*',
         headers: [

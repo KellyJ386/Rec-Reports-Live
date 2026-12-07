@@ -5,7 +5,7 @@
 begin;
 -- Needed by `supabase test db` (a no-op if pgTAP is already there, as in scripts/db/test-local.sh).
 create extension if not exists pgtap with schema extensions;
-select plan(204 + 18 * (select count(*)::int from pg_class c
+select plan(258 + 18 * (select count(*)::int from pg_class c
   where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p') and (c.relname = 'organizations'
     or exists (select 1 from pg_attribute a where a.attrelid = c.oid and a.attname = 'organization_id' and not a.attisdropped))));
 
@@ -223,7 +223,7 @@ select pg_temp.id(v.org), pg_temp.id(v.person), 'email', false from (values ('or
 
 -- END PHASE 2 ROWS
 
--- BEGIN PHASE 3 ROWS: byte-identical in every file that uses it (020, 050, 090, 100).
+-- BEGIN PHASE 3 ROWS: byte-identical in every file that uses it (020, 050, 090, 100, 230).
 -- Phase 3 rows: one row in each of the 12 staffing tables, in both organizations, written with the
 -- owner's rights (the API roles cannot write these tables; every write is an RPC). Far-future fixed week
 -- (Monday 2030-01-07). Org A at A1: staff A1 holds a published shift and asked to drop it, and asked for the
@@ -268,6 +268,77 @@ select pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('shift_' || v.k || '2'),
 from (values ('a', 'org_a', 'loc_a1', 'p_staff_a1'), ('b', 'org_b', 'loc_b1', 'p_staff_b1')) v (k, org, loc, person);
 
 -- END PHASE 3 ROWS
+
+-- BEGIN PHASE 4A ROWS: byte-identical in every file that uses it (020, 050, 090, 100).
+-- Phase 4a rows: one row in each of the 5 module-switch, form and checklist tables, in both organizations, written
+-- with the owner's rights (the API roles cannot write these tables). The switch row says "on", so it changes no access.
+-- Org A at A1: a published checklist form, a daily assignment and one open run in a far-future week; org B at B1 the same.
+insert into public.location_modules (organization_id, location_id, module_key, enabled)
+select pg_temp.id(v.org), pg_temp.id(v.loc), 'daily_log', true from (values ('org_a', 'loc_a1'), ('org_b', 'loc_b1')) v (org, loc);
+insert into public.form_templates (id, organization_id, location_id, kind, name)
+select pg_temp.id('ft_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), 'checklist', 'Checklist ' || v.k
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+insert into public.form_template_versions (id, organization_id, template_id, version, fields, status, published_at)
+select pg_temp.id('fv_' || v.k), pg_temp.id(v.org), pg_temp.id('ft_' || v.k), 1,
+       '[{"key":"deck_clear","label":"Deck clear","type":"pass_fail","fail_creates_task":true}]'::jsonb, 'published', now()
+from (values ('a', 'org_a'), ('b', 'org_b')) v (k, org);
+insert into public.checklist_assignments (id, organization_id, location_id, template_id, days_of_week, due_time, window_minutes)
+select pg_temp.id('ca_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('ft_' || v.k), '{1,2,3,4,5,6,7}', time '09:00', 60
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+insert into public.checklist_runs (id, organization_id, location_id, assignment_id, template_version_id, due_at, opens_at)
+select pg_temp.id('cr_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('ca_' || v.k), pg_temp.id('fv_' || v.k),
+       v.due::timestamptz, v.due::timestamptz - interval '60 minutes'
+from (values ('a', 'org_a', 'loc_a1', '2030-01-08 09:00-05'), ('b', 'org_b', 'loc_b1', '2030-01-08 09:00-07')) v (k, org, loc, due);
+-- END PHASE 4A ROWS
+
+-- BEGIN PHASE 4B ROWS: byte-identical in every file that uses it (020, 050, 090, 100).
+-- Phase 4b rows: one accident report in each organization (A1 by staff A1, B1 by staff B1), with one witness, its
+-- injury details and one history row, written with the owner's rights (the API roles cannot write these tables).
+-- incident_lookups already has rows: every organization gets the default choices when it is created.
+insert into public.incidents (id, organization_id, location_id, kind, space_id, occurred_at, reported_by_person_id, summary,
+                              client_submission_id, status, status_changed_at)
+select pg_temp.id('inc_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), 'accident', pg_temp.id(v.sp), now() - interval '1 hour',
+       pg_temp.id(v.person), 'Slipped on the deck ' || v.k, pg_temp.id('csid_' || v.k), 'in_review', now()
+from (values ('a', 'org_a', 'loc_a1', 'space_a1', 'p_staff_a1'), ('b', 'org_b', 'loc_b1', 'space_b1', 'p_staff_b1')) v (k, org, loc, sp, person);
+insert into public.incident_parties (organization_id, location_id, incident_id, position, role, name)
+select pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('inc_' || v.k), 1, 'witness', 'Witness ' || v.k
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+insert into public.incident_sensitive_details (organization_id, location_id, incident_id, injured_name, injured_age, is_minor,
+                                               body_parts, injury_types, treatment_level, description)
+select pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('inc_' || v.k), 'Injured ' || v.k, 40, false,
+       '{knee_left}', '{bruise}', 'first_aid', 'Bruised knee ' || v.k
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+insert into public.incident_history (organization_id, location_id, incident_id, kind, from_status, to_status)
+select pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('inc_' || v.k), 'review', 'submitted', 'in_review'
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+-- Run the deferred "an accident has its injury details" check now (it passes), so no trigger event stays pending
+-- (a pending one would make a later TRUNCATE fail with 55006 before the guard triggers could answer).
+set constraints public.incidents_accident_details immediate;
+set constraints public.incidents_accident_details deferred;
+-- END PHASE 4B ROWS
+
+-- BEGIN PHASE 4C ROWS: byte-identical in every file that uses it (020, 050, 090, 100).
+-- Phase 4c rows: in each organization (A1 by staff A1, B1 by staff B1) one handoff entry in the daily log, one read of it
+-- by the organization admin, one counting point and one headcount, written with the owner's rights (the API roles cannot
+-- write these tables). daily_log_categories already has rows: every organization gets the default categories.
+insert into public.daily_log_entries (id, organization_id, location_id, business_date, space_id, author_person_id, category_id,
+                                      body, is_handoff, client_submission_id)
+select pg_temp.id('dle_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), current_date, pg_temp.id(v.sp), pg_temp.id(v.person),
+       (select c.id from public.daily_log_categories c where c.organization_id = pg_temp.id(v.org) and c.key = 'general'),
+       'Handoff note ' || v.k, true, pg_temp.id('dle_csid_' || v.k)
+from (values ('a', 'org_a', 'loc_a1', 'space_a1', 'p_staff_a1'), ('b', 'org_b', 'loc_b1', 'space_b1', 'p_staff_b1')) v (k, org, loc, sp, person);
+insert into public.daily_log_reads (organization_id, location_id, entry_id, person_id)
+select pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('dle_' || v.k), pg_temp.id(v.person)
+from (values ('a', 'org_a', 'loc_a1', 'p_orgadmin_a'), ('b', 'org_b', 'loc_b1', 'p_orgadmin_b')) v (k, org, loc, person);
+insert into public.headcount_points (id, organization_id, location_id, space_id, label)
+select pg_temp.id('hcp_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id(v.sp), 'Deck ' || v.k
+from (values ('a', 'org_a', 'loc_a1', 'space_a1'), ('b', 'org_b', 'loc_b1', 'space_b1')) v (k, org, loc, sp);
+insert into public.headcounts (organization_id, location_id, space_id, point_id, counted_at, count, entered_by_person_id,
+                               client_submission_id)
+select pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id(v.sp), pg_temp.id('hcp_' || v.k), now(), 12, pg_temp.id(v.person),
+       pg_temp.id('hc_csid_' || v.k)
+from (values ('a', 'org_a', 'loc_a1', 'space_a1', 'p_staff_a1'), ('b', 'org_b', 'loc_b1', 'space_b1', 'p_staff_b1')) v (k, org, loc, sp, person);
+-- END PHASE 4C ROWS
 
 
 -- BEGIN GENERIC HELPERS: byte-identical in every file that uses them (020, 090).
@@ -446,7 +517,7 @@ select cmp_ok(pg_temp.cnt(t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_a')
 
 -- Org admin A at aal1: nothing readable, nothing writable.
 select pg_temp.act_as('u_orgadmin_a', 'aal1');
-select is(pg_temp.cnt(t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_a'))), 0::bigint, 'org admin A at aal1 reads no org A rows in ' || t.relname) from pg_temp.tt t order by t.relname;
+select cmp_ok(pg_temp.cnt(t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_a'))), '<=', 0::bigint, 'org admin A at aal1 reads no org A rows in ' || t.relname) from pg_temp.tt t order by t.relname;
 select is(pg_temp.try_insert(t.relname, pg_temp.id('org_a')), '42501', 'org admin A at aal1 cannot insert into ' || t.relname) from pg_temp.tt t order by t.relname;
 select cmp_ok(pg_temp.upd(t.relname, pg_temp.id('org_a')), '<=', 0::bigint, 'org admin A at aal1 updates nothing in ' || t.relname) from pg_temp.tt t order by t.relname;
 select cmp_ok(pg_temp.affected(format('delete from public.%I where %s', t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_a')))), '<=', 0::bigint,
@@ -454,7 +525,7 @@ select cmp_ok(pg_temp.affected(format('delete from public.%I where %s', t.relnam
 
 -- Location admin A1 at aal1.
 select pg_temp.act_as('u_locadmin_a1', 'aal1');
-select is(pg_temp.cnt(t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_a'))), 0::bigint, 'location admin A1 at aal1 reads no org A rows in ' || t.relname) from pg_temp.tt t order by t.relname;
+select cmp_ok(pg_temp.cnt(t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_a'))), '<=', 0::bigint, 'location admin A1 at aal1 reads no org A rows in ' || t.relname) from pg_temp.tt t order by t.relname;
 select is(pg_temp.try_insert(t.relname, pg_temp.id('org_a')), '42501', 'location admin A1 at aal1 cannot insert into ' || t.relname) from pg_temp.tt t order by t.relname;
 select cmp_ok(pg_temp.upd(t.relname, pg_temp.id('org_a')), '<=', 0::bigint, 'location admin A1 at aal1 updates nothing in ' || t.relname) from pg_temp.tt t order by t.relname;
 select cmp_ok(pg_temp.affected(format('delete from public.%I where %s', t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_a')))), '<=', 0::bigint,
@@ -462,7 +533,7 @@ select cmp_ok(pg_temp.affected(format('delete from public.%I where %s', t.relnam
 
 -- Platform admin at aal1.
 select pg_temp.act_as('u_platform', 'aal1');
-select is(pg_temp.cnt(t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_a'))), 0::bigint, 'platform admin at aal1 reads no org A rows in ' || t.relname) from pg_temp.tt t order by t.relname;
+select cmp_ok(pg_temp.cnt(t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_a'))), '<=', 0::bigint, 'platform admin at aal1 reads no org A rows in ' || t.relname) from pg_temp.tt t order by t.relname;
 select is(pg_temp.try_insert(t.relname, pg_temp.id('org_a')), '42501', 'platform admin at aal1 cannot insert into ' || t.relname) from pg_temp.tt t order by t.relname;
 select cmp_ok(pg_temp.upd(t.relname, pg_temp.id('org_a')), '<=', 0::bigint, 'platform admin at aal1 updates nothing in ' || t.relname) from pg_temp.tt t order by t.relname;
 select cmp_ok(pg_temp.affected(format('delete from public.%I where %s', t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_a')))), '<=', 0::bigint,
@@ -470,7 +541,7 @@ select cmp_ok(pg_temp.affected(format('delete from public.%I where %s', t.relnam
 
 -- No aal claim at all behaves the same (reads and inserts).
 select pg_temp.act_as('u_orgadmin_a', 'none');
-select is(pg_temp.cnt(t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_a'))), 0::bigint, 'org admin A with no aal claim reads no org A rows in ' || t.relname) from pg_temp.tt t order by t.relname;
+select cmp_ok(pg_temp.cnt(t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_a'))), '<=', 0::bigint, 'org admin A with no aal claim reads no org A rows in ' || t.relname) from pg_temp.tt t order by t.relname;
 select is(pg_temp.try_insert(t.relname, pg_temp.id('org_a')), '42501', 'org admin A with no aal claim cannot insert into ' || t.relname) from pg_temp.tt t order by t.relname;
 
 -- Managers and staff are unaffected: the same rows at aal1 as at aal2.
@@ -650,7 +721,40 @@ insert into cases values
   (67, 'swap_candidates',              $$(select count(*) from public.swap_candidates(pg_temp.id('sm_x')))$$, '^ERR 42501$', '^[0-9]+$'),
   (68, 'position_shifts_missing_qualification', $$public.position_shifts_missing_qualification(pg_temp.id('pos_m'))$$, '^ERR 42501$', '^[0-9]+$'),
   (69, 'set_staffing_switches',        $$public.set_staffing_switches(pg_temp.id('org_a'), null, null)$$, '^ERR 42501$', '^$'),
-  (65, 'decide_time_off',              $$public.decide_time_off((select id from public.time_off_requests where person_id = pg_temp.id('p_staff_a1')), true)$$, '^ERR 42501$', '^$');
+  (65, 'decide_time_off',              $$public.decide_time_off((select id from public.time_off_requests where person_id = pg_temp.id('p_staff_a1')), true)$$, '^ERR 42501$', '^$'),
+  -- Phase 4a (20261208000100): module switches, forms, checklists (the Phase 4a rows: form ft_a, assignment ca_a at A1)
+  (70, 'set_location_module',          $$public.set_location_module(pg_temp.id('loc_a2'), 'daily_log', false)$$, '^ERR 42501$', '^$'),
+  (71, 'save_form_template',           $$public.save_form_template(pg_temp.id('org_a'), null, 'checklist', 'Matrix form')$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
+  (72, 'save_form_draft',              $$public.save_form_draft(pg_temp.id('ft_a'), '[{"key":"x","label":"X","type":"yes_no"}]')$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
+  (73, 'publish_form_draft',           $$public.publish_form_draft(pg_temp.id('ft_a'))$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
+  (74, 'save_checklist_assignment',    $$public.save_checklist_assignment(pg_temp.id('org_a'), pg_temp.id('loc_a1'), pg_temp.id('ft_a'), '{1}', '10:00', 30)$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
+  (75, 'archive_checklist_assignment', $$public.archive_checklist_assignment(pg_temp.id('ca_a'))$$, '^ERR 42501$', '^$'),
+  (76, 'submit_checklist_run',         $$public.submit_checklist_run('{"x":true}', null, pg_temp.id('ft_a'), pg_temp.id('loc_a1'), null, gen_random_uuid())$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
+  (77, 'archive_form_template',        $$public.archive_form_template(pg_temp.id('ft_a'))$$, '^ERR 42501$', '^$'),
+  -- Phase 4b (20261209000100): incidents and accidents (the Phase 4b rows: accident inc_a at A1, in review)
+  (78, 'save_incident_lookup',         $$public.save_incident_lookup(pg_temp.id('org_a'), 'activity', 'Matrix activity')$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
+  (79, 'reorder_incident_lookups',     $$public.reorder_incident_lookups(pg_temp.id('org_a'), 'severity', array(select k.id from public.incident_lookups k where k.organization_id = pg_temp.id('org_a') and k.kind = 'severity' and k.archived_at is null order by k.sort_order desc))$$, '^ERR 42501$', '^$'),
+  (80, 'archive_incident_lookup',      $$public.archive_incident_lookup((select k.id from public.incident_lookups k where k.organization_id = pg_temp.id('org_a') and k.kind = 'activity' and k.key = 'camp'))$$, '^ERR 42501$', '^$'),
+  (81, 'submit_incident',              $$public.submit_incident(pg_temp.id('loc_a1'), now(), (select k.id from public.incident_lookups k where k.organization_id = pg_temp.id('org_a') and k.kind = 'incident_type' and k.key = 'theft'), (select k.id from public.incident_lookups k where k.organization_id = pg_temp.id('org_a') and k.kind = 'severity' and k.key = 'low'), 'Matrix incident', gen_random_uuid())$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
+  (82, 'submit_accident',              $$public.submit_accident(pg_temp.id('loc_a1'), now(), 'Matrix accident', '{"injured_name":"Matrix","is_minor":false,"body_parts":["hand_left"],"injury_types":["cut"],"treatment_level":"first_aid","description":"Small cut"}', gen_random_uuid())$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
+  (83, 'transition_incident',          $$public.transition_incident(pg_temp.id('inc_a'), 'resolved')$$, '^ERR 42501$', '^$'),
+  (84, 'add_incident_note',            $$public.add_incident_note(pg_temp.id('inc_a'), 'matrix note')$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
+  (85, 'accident_summaries',           $$(select count(*) from public.accident_summaries(pg_temp.id('loc_a1')))$$, '^ERR 42501$', '^[1-9][0-9]*$'),
+  -- Phase 4b review fixes (20261209000200): the audited read of injury details (accidents admin at aal2 only)
+  (86, 'get_accident_details',         $$(select count(*) from public.get_accident_details(pg_temp.id('inc_a')))$$, '^ERR 42501$', '^1$'),
+  -- Phase 4c (20261210000100): daily log, headcounts, admin home, starter checklists (the Phase 4c rows: handoff dle_a and
+  -- counting point hcp_a at A1)
+  (87, 'save_daily_log_category',      $$public.save_daily_log_category(pg_temp.id('org_a'), 'Matrix category')$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
+  (88, 'archive_daily_log_category',   $$public.archive_daily_log_category((select c.id from public.daily_log_categories c where c.organization_id = pg_temp.id('org_a') and c.key = 'guest'))$$, '^ERR 42501$', '^$'),
+  (89, 'post_daily_log_entry',         $$public.post_daily_log_entry(pg_temp.id('loc_a1'), (select c.id from public.daily_log_categories c where c.organization_id = pg_temp.id('org_a') and c.key = 'general'), 'Matrix entry', gen_random_uuid())$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
+  (90, 'mark_handoff_read',            $$public.mark_handoff_read(pg_temp.id('dle_a'))$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
+  (91, 'save_headcount_point',         $$public.save_headcount_point(pg_temp.id('loc_a1'), pg_temp.id('space_a1'), 'Matrix point')$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
+  (92, 'archive_headcount_point',      $$public.archive_headcount_point(pg_temp.id('hcp_a'))$$, '^ERR 42501$', '^$'),
+  (93, 'record_headcount',             $$public.record_headcount(pg_temp.id('loc_a1'), pg_temp.id('space_a1'), 5, gen_random_uuid())$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
+  (94, 'admin_attention',              $$(select count(*) from public.admin_attention(pg_temp.id('loc_a1')))$$, '^ERR 42501$', '^1$'),
+  (95, 'apply_starter_checklists',     $$public.apply_starter_checklists(pg_temp.id('loc_a1'), '{gym_opening}')::text$$, '^ERR 42501$', '^[{][0-9a-f-]{36}[}]$'),
+  -- Phase 4c review fixes (20261210000200)
+  (96, 'reorder_daily_log_categories', $$public.reorder_daily_log_categories(pg_temp.id('org_a'), array(select c.id from public.daily_log_categories c where c.organization_id = pg_temp.id('org_a') and c.archived_at is null order by c.sort_order desc, c.id))$$, '^ERR 42501$', '^$');
 
 -- Every function a signed-in user can call through /rpc is in the table above (a new one must be added on purpose).
 select is((select coalesce(string_agg(p.proname, ', ' order by p.proname), '') from pg_proc p

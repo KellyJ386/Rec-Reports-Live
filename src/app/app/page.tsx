@@ -12,6 +12,7 @@ import {
 } from '@/domains/communications';
 import { countMyOpenTasks } from '@/domains/workflows';
 import { formatShiftRange, getMyNextShift } from '@/domains/staffing';
+import { canFillIn, listOpenRuns, runTiming } from '@/domains/checklists';
 import { switchOrganization } from './actions';
 import { SignOutForm } from './sign-out-form';
 
@@ -51,6 +52,12 @@ export default async function AppHomePage() {
   const nextShiftZone =
     nextShift && nextShift.ok && nextShift.data
       ? (await getLocationMap(orgId as string)).get(nextShift.data.location_id)
+      : null;
+  const openChecklists =
+    orgId && staff?.checklists
+      ? await listOpenRuns(orgId).then((runs) =>
+          runs.ok ? runs.data.filter((r) => canFillIn(runTiming(r, new Date()))).length : null,
+        )
       : null;
   const hasAdmin = admin !== null && Object.values(admin).some(Boolean);
 
@@ -114,6 +121,27 @@ export default async function AppHomePage() {
                 {openTasks && openTasks.ok
                   ? `: ${openTasks.data} open ${openTasks.data === 1 ? 'task' : 'tasks'}`
                   : ''}
+              </li>
+            ) : null}
+            {staff.checklists ? (
+              <li>
+                <Link href="/app/checklists">Checklists</Link>
+                {typeof openChecklists === 'number' ? `: ${openChecklists} open now` : ''}
+              </li>
+            ) : null}
+            {staff.report ? (
+              <li>
+                <Link href="/app/report">Report</Link>: an incident or an accident
+              </li>
+            ) : null}
+            {staff.log ? (
+              <li>
+                <Link href="/app/log">Log</Link>: today&apos;s log and handoffs
+              </li>
+            ) : null}
+            {staff.headcounts ? (
+              <li>
+                <Link href="/app/headcounts">Headcounts</Link>: count people in a space
               </li>
             ) : null}
             {staff.comms ? (

@@ -13,7 +13,7 @@ import {
   mapDbError,
   GENERIC_ERROR,
 } from '@/lib/db-errors';
-import { fetchAllRows, fetchClampedPage, type Paged } from '@/lib/paging';
+import { PAGE_SIZE, fetchAllRows, fetchClampedPage, type Paged } from '@/lib/paging';
 import { assignRuleOf, type AssignRule } from './logic';
 import type {
   AvailabilityInput,
@@ -633,21 +633,28 @@ export async function listMyTimeOff(
 }
 
 /** Time off waiting for a decision, for people in the caller's scope (RLS limits the rows). */
+/**
+ * Pending time off in the organization, one page at a time. With `personIds`, only the requests of
+ * those people (a location's people, for ?location=); an empty list gives an empty page.
+ */
 export async function listPendingTimeOff(
   orgId: string,
   page: number,
+  personIds?: readonly string[],
 ): Promise<Result<Paged<TimeOffRow>>> {
+  if (personIds && personIds.length === 0) {
+    return ok({ rows: [], page: 1, total: 0, pageSize: PAGE_SIZE });
+  }
   const supabase = await createClient();
-  return fetchClampedPage(page, (from, to) =>
-    supabase
+  return fetchClampedPage(page, (from, to) => {
+    let q = supabase
       .from('time_off_requests')
       .select('id, person_id, starts_on, ends_on, reason, status, decided_at', { count: 'exact' })
       .eq('organization_id', orgId)
-      .eq('status', 'pending')
-      .order('starts_on')
-      .order('id')
-      .range(from, to),
-  );
+      .eq('status', 'pending');
+    if (personIds) q = q.in('person_id', [...personIds]);
+    return q.order('starts_on').order('id').range(from, to);
+  });
 }
 
 export async function requestTimeOff(input: TimeOffRequestInput): Promise<Result<string>> {
@@ -701,21 +708,22 @@ export async function listMySwaps(
 }
 
 /** Swaps and drops waiting on a manager at the locations the caller may decide for (RLS limits the rows). */
+/** Drops and accepted swaps waiting for a decision; with `locationId`, at that location only. */
 export async function listSwapsAwaitingDecision(
   orgId: string,
   page: number,
+  locationId?: string,
 ): Promise<Result<Paged<SwapRow>>> {
   const supabase = await createClient();
-  return fetchClampedPage(page, (from, to) =>
-    supabase
+  return fetchClampedPage(page, (from, to) => {
+    let q = supabase
       .from('shift_swaps')
       .select(SWAP_COLUMNS, { count: 'exact' })
       .eq('organization_id', orgId)
-      .or('and(kind.eq.drop,status.eq.requested),and(kind.eq.swap,status.eq.accepted)')
-      .order('created_at')
-      .order('id')
-      .range(from, to),
-  );
+      .or('and(kind.eq.drop,status.eq.requested),and(kind.eq.swap,status.eq.accepted)');
+    if (locationId) q = q.eq('location_id', locationId);
+    return q.order('created_at').order('id').range(from, to);
+  });
 }
 
 export async function listMyClaims(
@@ -736,21 +744,22 @@ export async function listMyClaims(
   );
 }
 
+/** Open shift claims waiting for a decision; with `locationId`, at that location only. */
 export async function listClaimsAwaitingDecision(
   orgId: string,
   page: number,
+  locationId?: string,
 ): Promise<Result<Paged<ClaimRow>>> {
   const supabase = await createClient();
-  return fetchClampedPage(page, (from, to) =>
-    supabase
+  return fetchClampedPage(page, (from, to) => {
+    let q = supabase
       .from('shift_claims')
       .select('id, location_id, shift_id, person_id, status, created_at', { count: 'exact' })
       .eq('organization_id', orgId)
-      .eq('status', 'requested')
-      .order('created_at')
-      .order('id')
-      .range(from, to),
-  );
+      .eq('status', 'requested');
+    if (locationId) q = q.eq('location_id', locationId);
+    return q.order('created_at').order('id').range(from, to);
+  });
 }
 
 /** Open shifts the caller can claim right now (the database checks every rule for them). */

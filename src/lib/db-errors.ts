@@ -39,8 +39,162 @@ export const NO_CHANGE_ERROR =
 
 // Trigger messages raised by our migrations, matched by a lowercase fragment.
 const TRIGGER_MESSAGES: ReadonlyArray<readonly [string, string]> = [
+  // Phase 4b (20261209000100): incidents and accidents. No text here ever holds a value from a
+  // report, and none of these sentences repeats one. They come first because a few share a
+  // shorter older fragment ("this location is archived", "that change is not allowed").
+  ['a report needs a submission id', 'Reload the page and try again.'],
+  ['this location is archived', 'This location is archived, so nothing can be added there.'],
+  ['a report needs the time it happened', 'Enter the time it happened.'],
+  ['the time it happened is in the future', 'The time it happened cannot be in the future.'],
+  [
+    'the time it happened is more than a year ago',
+    'The time it happened is more than a year ago. Check the date.',
+  ],
+  ['a summary needs 1 to 4000 characters', 'Describe what happened in 1 to 4000 characters.'],
+  ['choose a type', 'Choose a type.'],
+  ['choose a severity', 'Choose how serious it was.'],
+  ['an accident has no incident type', 'An accident report has no incident type.'],
+  ['unknown incident type', 'That type is not available.'],
+  ['unknown severity', 'That level is not available.'],
+  ['unknown activity', 'That activity is not available.'],
+  [
+    'some people are not valid',
+    'Check the people you listed. Each needs a name, and phone and email must be real.',
+  ],
+  ['send a form and its answers together', 'Send the form and its answers together.'],
+  ['unknown incident form at this location', 'That form is not available at this location.'],
+  ['not an incident form of this location', 'That form is not available at this location.'],
+  ['an accident needs the injury details', 'An accident report needs the injury details.'],
+  ['an accident needs its injury details', 'An accident report needs the injury details.'],
+  ['some injury details are not valid', 'Check the injury details and try again.'],
+  ['an incident has no injury details', 'An incident report has no injury details.'],
+  ['invalid status', 'Pick a status from the list.'],
+  // Phase 4b review fixes (20261209000200): transition_incident's own texts.
+  ['the report already has that status', 'It already has that status. Reload the page.'],
+  ['a note can have at most 2,000 characters', 'A note can have at most 2,000 characters.'],
+  [
+    'an accident status change has no note',
+    'An accident status change has no note. Add a note below instead.',
+  ],
+  ['that change is not allowed', 'That status change is not allowed.'],
+  ['a note needs 1 to 2000 characters', 'A note needs 1 to 2000 characters.'],
+  ['this report is archived', 'This report is archived. It cannot be changed.'],
+  ['invalid limit', 'That is not a valid number of rows.'],
+  ['invalid time', 'That time is not valid.'],
+  ['a label needs 1 to 100 characters', 'A label needs 1 to 100 characters.'],
+  ['invalid order', 'The order is not valid. Reload the page and try again.'],
+  ['the kind of a choice cannot change', 'The kind of a choice cannot change.'],
+  ['this choice is archived', 'This choice is archived. Restore it first.'],
+  ['a choice with that label already exists', 'A choice with that label already exists.'],
+  ['list every active choice once', 'The order is out of date. Reload the page and try again.'],
+  ['keep at least one choice', 'Keep at least one choice in each list.'],
+  ['at most 100 choices of each kind', 'There are already 100 choices in that list. Archive one.'],
+  ['a choice of the wrong kind', 'That choice belongs to a different list.'],
+  // Phase 4c (20261210000100): daily log, headcounts, starter checklists. None of these texts
+  // repeats an entry, a note or a name. The append-only text is a 42501, so it comes before the
+  // plain "not allowed" mapping; the first one is a trigger text with a longer fragment.
+  [
+    'a correction points at an earlier entry of this location',
+    'A correction must point at an earlier entry of this location.',
+  ],
+  ['is append-only', 'Entries and counts cannot be changed or removed. Add a new one instead.'],
+  // Phase 4c review fixes (20261210000200). The first is a 42501, so it comes before the plain
+  // "not allowed" mapping.
+  [
+    'only the author or a log admin can correct an entry',
+    'Only the person who wrote an entry, or a log admin, can correct it.',
+  ],
+  ['list every active category once', 'The order is out of date. Reload the page and try again.'],
+  ['starter_key cannot be changed', 'A starter checklist cannot change its kind of starter.'],
+  ['an entry needs a submission id', 'Reload the page and try again.'],
+  ['a count needs a submission id', 'Reload the page and try again.'],
+  ['choose a category', 'Choose a category.'],
+  ['unknown category', 'That category is not available.'],
+  ['this category is archived', 'This category is archived. Restore it first.'],
+  ['a category with that label already exists', 'A category with that name already exists.'],
+  ['at most 50 categories', 'There are already 50 categories. Archive one first.'],
+  ['keep at least one category', 'Keep at least one category.'],
+  ['an entry needs 1 to 2000 characters', 'An entry needs 1 to 2000 characters.'],
+  ['unknown entry at this location', 'That entry is not at this location.'],
+  ['that entry is not a handoff', 'That entry is not a handoff.'],
+  [
+    'times are 1 to 24 different times of day',
+    'Enter 1 to 24 different times, like 09:00, or leave it blank for any time.',
+  ],
+  ['the space of a counting point cannot change', 'The space of a counting point cannot change.'],
+  ['this counting point is archived', 'This counting point is archived. Restore it first.'],
+  [
+    'a counting point with that label already exists',
+    'A counting point with that name already exists.',
+  ],
+  [
+    'a location holds at most 100 counting points',
+    'This location already has 100 counting points. Archive one first.',
+  ],
+  ['unknown counting point at this location', 'That counting point is not at this location.'],
+  ['that counting point belongs to another space', 'That counting point belongs to another space.'],
+  ['a count is a whole number from 0 to 100000', 'A count is a whole number from 0 to 100000.'],
+  ['the count time is in the future', 'The count time cannot be in the future.'],
+  ['the count time is more than 7 days ago', 'The count time is more than 7 days ago.'],
+  ['a note can have at most 500 characters', 'A note can have at most 500 characters.'],
+  [
+    'choose starter checklists from the list',
+    'Choose one or more starter checklists from the list.',
+  ],
   // Staff scheduling texts that contain a shorter older fragment ("cannot be changed", "note is
   // too long") come first.
+  // Phase 4a (20261208000100): modules, forms and checklists. The two trigger texts contain
+  // "cannot be changed", so they come before the general fragment further down.
+  ['a published form cannot be changed', 'A published form cannot be changed. Edit a new draft.'],
+  [
+    'a submitted or missed checklist cannot be changed',
+    'A checklist that was submitted or missed cannot be changed.',
+  ],
+  ['this module cannot be turned off', 'That module is always on.'],
+  // Phase 4a review fixes (20261208000200). The first is a 42501, so it comes before the
+  // plain "not allowed" mapping.
+  [
+    'only an organization admin can turn a module off',
+    'Only an organization admin can turn a module off.',
+  ],
+  [
+    'a location holds at most 300 checklist assignments',
+    'This location already has 300 checklists set up. Archive one first.',
+  ],
+  ['a checklist filled in on the spot needs a submission id', 'Reload the page and try again.'],
+  ['unknown module', 'That module could not be found.'],
+  ['choose on or off', 'Choose on or off.'],
+  ['a form with that name already exists', 'A form with that name already exists.'],
+  ['the kind of a form cannot change', 'The kind of a form cannot change.'],
+  ['the location of a form cannot change', 'The place of a form cannot change.'],
+  ['this form is archived', 'This form is archived. Restore it first.'],
+  ['invalid form fields', 'The form fields are not valid.'],
+  ['a form needs at least one field', 'A form needs at least one field.'],
+  ['there is no draft to publish', 'There is no draft to publish. Save the fields first.'],
+  ['that form is not a checklist', 'That form is not a checklist.'],
+  ['publish the checklist first', 'Publish the checklist first.'],
+  ['this checklist is not published yet', 'This checklist is not published yet.'],
+  ['a checklist needs a due time', 'Enter the time it is due.'],
+  ['the window is 15 minutes to 24 hours', 'The window is 15 minutes to 24 hours.'],
+  ['unknown checklist at this location', 'That checklist is not available at this location.'],
+  ['the location of an assignment cannot change', 'The location of an assignment cannot change.'],
+  ['this assignment is archived', 'This assignment is archived. Restore it first.'],
+  [
+    'choose a scheduled checklist or a checklist form',
+    'Choose a scheduled checklist or a checklist form.',
+  ],
+  ['this checklist is not open yet', 'This checklist is not open yet.'],
+  [
+    'this checklist is closed',
+    'This checklist is closed. It can be sent up to 60 minutes late, and that time ran out.',
+  ],
+  ['this checklist was missed', 'This checklist was missed, so it cannot be filled in.'],
+  ['this checklist is already done', 'This checklist is already done.'],
+  ['some answers are not valid', 'Some answers are not valid. Check them and try again.'],
+  [
+    'that submission id was already used',
+    'That was already sent. Reload the page to see the result.',
+  ],
   ['a cancelled shift cannot be', 'A cancelled shift cannot be changed.'],
   ['the note is too long', 'That note is too long. Keep it under 500 characters.'],
   ['the reason is too long', 'That reason is too long. Keep it under 500 characters.'],
@@ -251,6 +405,10 @@ const RULE_DETAIL_TEXT: Readonly<Record<string, string>> = {
   unavailable: 'You cannot take this shift.',
   too_many_shifts: 'That week already has the most shifts it can hold (2000). Remove some first.',
   has_shifts: 'That person has shifts on those days. Give those shifts to someone else first.',
+  too_many_assignments: 'This location already has 300 checklists set up. Archive one first.',
+  too_many_lookups: 'There are already 100 choices in that list. Archive one.',
+  too_many_categories: 'There are already 50 categories. Archive one first.',
+  too_many_points: 'This location already has 100 counting points. Archive one first.',
 };
 
 export function mapDbError(

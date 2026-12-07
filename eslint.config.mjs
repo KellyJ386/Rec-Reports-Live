@@ -10,6 +10,11 @@ const domains = [
   'workflows',
   'communications',
   'staffing',
+  'forms',
+  'checklists',
+  'incidents',
+  'daily-log',
+  'headcounts',
 ];
 
 const deepDomainImport = (message) => ({

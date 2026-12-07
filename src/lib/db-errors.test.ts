@@ -330,3 +330,225 @@ describe('mapDbError: staff scheduling review fixes', () => {
     expect(mapDbError({ code: '23514', message: 'x', details: 'too_many_shifts' })).toBe(a);
   });
 });
+
+describe('Phase 4a messages (modules, forms, checklists)', () => {
+  const texts = [
+    'unknown module',
+    'choose on or off',
+    'this module cannot be turned off',
+    'a form with that name already exists',
+    'the kind of a form cannot change',
+    'the location of a form cannot change',
+    'this form is archived',
+    'invalid form fields',
+    'a form needs at least one field',
+    'there is no draft to publish',
+    'that form is not a checklist',
+    'publish the checklist first',
+    'this checklist is not published yet',
+    'a checklist needs a due time',
+    'the window is 15 minutes to 24 hours',
+    'unknown checklist at this location',
+    'the location of an assignment cannot change',
+    'this assignment is archived',
+    'choose a scheduled checklist or a checklist form',
+    'this checklist is not open yet',
+    'this checklist is closed',
+    'this checklist was missed',
+    'this checklist is already done',
+    'some answers are not valid',
+    'that submission id was already used',
+  ];
+
+  it('gives every refusal text its own plain sentence, never the generic one', () => {
+    const seen = new Set<string>();
+    for (const message of texts) {
+      const out = mapDbError({ code: '22023', message });
+      expect(out, message).not.toBe(GENERIC_ERROR);
+      expect(out, message).not.toBe('A value is not in the right format.');
+      seen.add(out);
+    }
+    expect(seen.size).toBe(texts.length);
+  });
+
+  it('puts the trigger texts ahead of the general "cannot be changed" sentence', () => {
+    expect(mapDbError({ code: '23514', message: 'a published form cannot be changed' })).toMatch(
+      /published form/,
+    );
+    expect(
+      mapDbError({ code: '23514', message: 'a submitted or missed checklist cannot be changed' }),
+    ).toMatch(/submitted or missed/);
+  });
+
+  it('still maps the write limit and a refusal to see the row', () => {
+    expect(mapDbError({ code: 'PT429', message: 'slow down' })).toBe(TOO_FAST_ERROR);
+    expect(mapDbError({ code: '42501', message: 'not allowed' })).toBe(DENIED_ERROR);
+  });
+});
+
+describe('Phase 4a review fix messages (20261208000200)', () => {
+  it('says only an organization admin turns a module off, ahead of the plain refusal', () => {
+    expect(
+      mapDbError({ code: '42501', message: 'only an organization admin can turn a module off' }),
+    ).toBe('Only an organization admin can turn a module off.');
+  });
+
+  it('names the 300-assignment cap by message and by detail', () => {
+    const a = 'This location already has 300 checklists set up. Archive one first.';
+    expect(
+      mapDbError({ code: '23514', message: 'a location holds at most 300 checklist assignments' }),
+    ).toBe(a);
+    expect(mapDbError({ code: '23514', message: 'x', details: 'too_many_assignments' })).toBe(a);
+  });
+
+  it('asks for a reload when a checklist on the spot comes without a submission id', () => {
+    expect(
+      mapDbError({
+        code: '22023',
+        message: 'a checklist filled in on the spot needs a submission id',
+      }),
+    ).toBe('Reload the page and try again.');
+  });
+
+  it('mentions the 60-minute late window when a checklist is closed', () => {
+    expect(mapDbError({ code: '22023', message: 'this checklist is closed' })).toMatch(
+      /60 minutes/,
+    );
+  });
+});
+
+describe('Phase 4b messages (incidents and accidents)', () => {
+  const texts = [
+    'a report needs a submission id',
+    'this location is archived',
+    'a report needs the time it happened',
+    'the time it happened is in the future',
+    'the time it happened is more than a year ago',
+    'a summary needs 1 to 4000 characters',
+    'choose a type',
+    'choose a severity',
+    'an accident has no incident type',
+    'unknown incident type',
+    'unknown severity',
+    'unknown activity',
+    'some people are not valid',
+    'send a form and its answers together',
+    'unknown incident form at this location',
+    'not an incident form of this location',
+    'an accident needs the injury details',
+    'some injury details are not valid',
+    'an incident has no injury details',
+    'invalid status',
+    'that change is not allowed',
+    'a note needs 1 to 2000 characters',
+    'this report is archived',
+    'invalid limit',
+    'invalid time',
+    'a label needs 1 to 100 characters',
+    'invalid order',
+    'the kind of a choice cannot change',
+    'this choice is archived',
+    'a choice with that label already exists',
+    'list every active choice once',
+    'keep at least one choice',
+    'at most 100 choices of each kind',
+    'a choice of the wrong kind',
+  ];
+
+  it('gives every refusal its own plain sentence, never the generic one', () => {
+    for (const message of texts) {
+      const out = mapDbError({ code: '22023', message });
+      expect(out, message).not.toBe(GENERIC_ERROR);
+      expect(out, message).not.toBe('A value is not in the right format.');
+    }
+  });
+
+  it('maps the trigger texts and the 100-choice cap by detail', () => {
+    expect(mapDbError({ code: '23514', message: 'an accident needs its injury details' })).toMatch(
+      /injury details/,
+    );
+    expect(mapDbError({ code: '23514', message: 'x', details: 'too_many_lookups' })).toMatch(/100/);
+  });
+
+  it('never repeats a value the database put in the DETAIL', () => {
+    const out = mapDbError({
+      code: '22023',
+      message: 'some injury details are not valid',
+      details: 'injured_name=SECRET',
+    });
+    expect(out).not.toContain('SECRET');
+  });
+
+  it('maps the review texts of transition_incident on their own (20261209000200)', () => {
+    expect(mapDbError({ code: '22023', message: 'the report already has that status' })).toBe(
+      'It already has that status. Reload the page.',
+    );
+    expect(mapDbError({ code: '22023', message: 'a note can have at most 2,000 characters' })).toBe(
+      'A note can have at most 2,000 characters.',
+    );
+    expect(
+      mapDbError({
+        code: '22023',
+        message: 'an accident status change has no note: add a note instead',
+      }),
+    ).toMatch(/Add a note below/);
+    // the older texts keep their own sentences
+    expect(mapDbError({ code: '22023', message: 'nothing to change' })).toMatch(/their role/);
+    expect(mapDbError({ code: '22023', message: 'the note is too long' })).toMatch(/500/);
+  });
+
+  it('maps every Phase 4c refusal to a plain sentence (20261210000100)', () => {
+    const texts = [
+      'a correction points at an earlier entry of this location',
+      'an entry needs a submission id',
+      'a count needs a submission id',
+      'choose a category',
+      'unknown category',
+      'this category is archived',
+      'a category with that label already exists',
+      'at most 50 categories',
+      'keep at least one category',
+      'an entry needs 1 to 2000 characters',
+      'unknown entry at this location',
+      'that entry is not a handoff',
+      'times are 1 to 24 different times of day',
+      'the space of a counting point cannot change',
+      'this counting point is archived',
+      'a counting point with that label already exists',
+      'a location holds at most 100 counting points',
+      'unknown counting point at this location',
+      'that counting point belongs to another space',
+      'a count is a whole number from 0 to 100000',
+      'the count time is in the future',
+      'the count time is more than 7 days ago',
+      'a note can have at most 500 characters',
+      'choose starter checklists from the list',
+      'daily_log_entries is append-only (update blocked)',
+      'form_templates.starter_key cannot be changed',
+    ];
+    for (const message of texts) {
+      const out = mapDbError({ code: '22023', message });
+      expect(out, message).not.toBe(GENERIC_ERROR);
+      expect(out, message).not.toBe('A value is not in the right format.');
+      expect(out, message).not.toBe('One of the values is not allowed.');
+    }
+    expect(
+      mapDbError({ code: '42501', message: 'daily_log_entries is append-only (update blocked)' }),
+    ).toMatch(/Add a new one/);
+    expect(mapDbError({ code: '23514', message: 'x', details: 'too_many_categories' })).toMatch(
+      /50/,
+    );
+    expect(mapDbError({ code: '23514', message: 'x', details: 'too_many_points' })).toMatch(/100/);
+    expect(mapDbError({ code: '22023', message: 'this location is archived' })).toMatch(
+      /nothing can be added/,
+    );
+    expect(mapDbError({ code: '22023', message: 'unknown space at this location' })).toMatch(
+      /space/,
+    );
+  });
+
+  it('still maps the write limit and a refusal to see the row', () => {
+    expect(mapDbError({ code: 'PT429', message: 'x' })).toBe(TOO_FAST_ERROR);
+    expect(mapDbError({ code: '42501', message: 'not allowed' })).toBe(DENIED_ERROR);
+  });
+});

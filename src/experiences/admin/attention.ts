@@ -1,0 +1,81 @@
+// The "Needs attention" block of the admin home: which counts to show and where each one links.
+// Pure (no server imports) so it is unit tested. The database decides which counts the caller may
+// see (admin_attention returns null for the rest); a null count is left out here, never shown
+// as zero. Counts only: nothing here holds report text.
+import { buildHref } from '@/lib/paging';
+import type { AdminAttention } from '@/domains/organizations';
+
+export type AttentionItem = {
+  key: keyof AdminAttention;
+  label: string;
+  count: number;
+  href: string;
+};
+
+type Spec = {
+  key: keyof AdminAttention;
+  label: string;
+  path: string;
+  params?: Record<string, string>;
+};
+
+// Order: what is most urgent for a manager first.
+const SPECS: readonly Spec[] = [
+  {
+    key: 'accidents_waiting',
+    label: 'Accident reports waiting for review',
+    path: '/app/admin/accidents',
+    params: { status: 'submitted' },
+  },
+  {
+    key: 'incidents_waiting',
+    label: 'Incident reports waiting for review',
+    path: '/app/admin/incidents',
+    params: { status: 'submitted' },
+  },
+  { key: 'over_capacity_today', label: 'Counts over capacity today', path: '/app/headcounts' },
+  { key: 'overdue_tasks', label: 'Overdue tasks', path: '/app/admin/tasks' },
+  {
+    key: 'uncovered_shifts_48h',
+    label: 'Open shifts in the next 48 hours',
+    path: '/app/admin/schedule',
+  },
+  {
+    key: 'missed_checklists_today',
+    label: 'Missed checklists today',
+    path: '/app/admin/checklists',
+  },
+  { key: 'open_checklists_now', label: 'Checklists open now', path: '/app/admin/checklists' },
+  {
+    key: 'pending_time_off',
+    label: 'Time off requests waiting',
+    path: '/app/admin/schedule/requests',
+  },
+  {
+    key: 'pending_swaps_and_claims',
+    label: 'Swaps, drops and shift claims waiting',
+    path: '/app/admin/schedule/requests',
+  },
+  { key: 'handoffs_unread_by_me', label: 'Handoffs you have not read', path: '/app/log' },
+];
+
+/** The counts the caller may see, in order, each with its link (the location is passed on). */
+export function attentionItems(attention: AdminAttention, locationId: string): AttentionItem[] {
+  const items: AttentionItem[] = [];
+  for (const spec of SPECS) {
+    const count = attention[spec.key];
+    if (count === null || count === undefined) continue;
+    items.push({
+      key: spec.key,
+      label: spec.label,
+      count,
+      href: buildHref(spec.path, { ...spec.params, location: locationId }),
+    });
+  }
+  return items;
+}
+
+/** True when every count the caller may see is zero (and there is at least one). */
+export function allClear(items: readonly AttentionItem[]): boolean {
+  return items.length > 0 && items.every((i) => i.count === 0);
+}

@@ -30,6 +30,26 @@ export function StaffNav({ access }: { access: StaffAccess }) {
             <Link href="/app/my-work">My work</Link>
           </li>
         ) : null}
+        {access.checklists ? (
+          <li>
+            <Link href="/app/checklists">Checklists</Link>
+          </li>
+        ) : null}
+        {access.report ? (
+          <li>
+            <Link href="/app/report">Report</Link>
+          </li>
+        ) : null}
+        {access.log ? (
+          <li>
+            <Link href="/app/log">Log</Link>
+          </li>
+        ) : null}
+        {access.headcounts ? (
+          <li>
+            <Link href="/app/headcounts">Headcounts</Link>
+          </li>
+        ) : null}
         {access.schedule ? (
           <li>
             <Link href="/app/schedule">Schedule</Link>

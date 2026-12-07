@@ -182,7 +182,7 @@ as $$ select id from public.space_kinds where organization_id = p_org and key = 
 grant execute on function pg_temp.try_msg(text), pg_temp.kind_of(uuid) to public;
 
 -- Setup: roles for the F1 cases, targets for grants.
---   role_acc_a: custom role whose defaults include accidents = admin (the manager's own level is none)
+--   role_acc_a: custom role whose defaults include accidents = admin (above the manager's own level, edit)
 --   role_harm_a: custom role with only tasks = view
 insert into public.roles (id, organization_id, key, name, rank) values
   (pg_temp.id('role_acc_a'), pg_temp.id('org_a'), 'accident_lead', 'Accident Lead', 20),
@@ -198,7 +198,9 @@ insert into public.role_assignments (id, organization_id, person_id, role_id, lo
   (pg_temp.id('ra_t2'), pg_temp.id('org_a'), pg_temp.id('p_t2'), pg_temp.sys_role('staff'), pg_temp.id('loc_a1')),
   (pg_temp.id('ra_arch'), pg_temp.id('org_a'), pg_temp.id('p_arch'), pg_temp.sys_role('staff'), pg_temp.id('loc_a1'));
 update public.people set archived_at = now() where id = pg_temp.id('p_arch');
--- manager A1 may administer people at A1 (override); their accidents level stays none
+-- manager A1 may administer people at A1 (override). Their accidents level is edit, the manager role's seeded
+-- default since 20261209000200 (no override needed): equal to the staff role's default, so removing or replacing a
+-- staff assignment stays within their cap, and still below the admin level of role_acc_a.
 insert into public.user_permissions (organization_id, person_id, location_id, module_key, level)
 values (pg_temp.id('org_a'), pg_temp.id('p_manager_a1'), pg_temp.id('loc_a1'), 'people_roles', 'admin');
 
@@ -206,7 +208,7 @@ values (pg_temp.id('org_a'), pg_temp.id('p_manager_a1'), pg_temp.id('loc_a1'), '
 -- F1: a role cannot be granted if its defaults exceed the granter's own levels
 -- ===========================================================================
 select pg_temp.act_as('u_manager_a1');
-select is(public.effective_permission(pg_temp.id('org_a'), pg_temp.id('loc_a1'), 'accidents'), 'none', '(setup) the manager''s own accidents level is none');
+select is(public.effective_permission(pg_temp.id('org_a'), pg_temp.id('loc_a1'), 'accidents'), 'edit', '(setup) the manager''s own accidents level is edit (seeded default, below admin)');
 select is(pg_temp.try($q$insert into public.role_assignments (organization_id, person_id, role_id, location_id) values (pg_temp.id('org_a'), pg_temp.id('p_t1'), pg_temp.id('role_acc_a'), pg_temp.id('loc_a1'))$q$), '42501', 'F1: a manager cannot grant a role whose defaults include accidents = admin (direct insert)');
 select is(pg_temp.try($q$insert into public.role_assignments (organization_id, person_id, role_id, location_id) values (pg_temp.id('org_a'), pg_temp.id('p_t1'), pg_temp.id('role_harm_a'), pg_temp.id('loc_a1'))$q$), 'ok', 'F1 allowed twin: the same manager can grant a harmless custom role');
 select is(pg_temp.try($q$select public.create_person_with_assignment(pg_temp.id('org_a'), 'F1Acc', 'Review', pg_temp.id('role_acc_a'), pg_temp.id('loc_a1'))$q$), '42501', 'F1: nor through create_person_with_assignment');

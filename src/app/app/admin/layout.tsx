@@ -88,6 +88,41 @@ export default async function AdminLayout({ children }: { children: React.ReactN
                 <Link href="/app/admin/shift-templates">Shift templates</Link>
               </li>
             ) : null}
+            {access.canForms ? (
+              <li>
+                <Link href="/app/admin/forms">Forms</Link>
+              </li>
+            ) : null}
+            {access.canChecklists ? (
+              <li>
+                <Link href="/app/admin/checklists">Checklist schedule</Link>
+              </li>
+            ) : null}
+            {access.canIncidents ? (
+              <li>
+                <Link href="/app/admin/incidents">Incidents</Link>
+              </li>
+            ) : null}
+            {access.canAccidents ? (
+              <li>
+                <Link href="/app/admin/accidents">Accidents</Link>
+              </li>
+            ) : null}
+            {access.canIncidentChoices ? (
+              <li>
+                <Link href="/app/admin/incident-choices">Report choices</Link>
+              </li>
+            ) : null}
+            {access.canLogCategories ? (
+              <li>
+                <Link href="/app/admin/log-categories">Log categories</Link>
+              </li>
+            ) : null}
+            {access.canHeadcountPoints ? (
+              <li>
+                <Link href="/app/admin/headcount-points">Counting points</Link>
+              </li>
+            ) : null}
             {access.canAudit ? (
               <li>
                 <Link href="/app/admin/jobs">Failed jobs</Link>

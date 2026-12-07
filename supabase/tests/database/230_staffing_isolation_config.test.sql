@@ -196,7 +196,7 @@ insert into public.person_job_titles (id, organization_id, person_id, job_title_
   (pg_temp.id('pjt_b'), pg_temp.id('org_b'), pg_temp.id('p_staff_b1'), pg_temp.id('jt_b'), null);
 -- END SHARED FIXTURE
 
--- BEGIN PHASE 3 ROWS: byte-identical in every file that uses it (020, 050, 090, 100).
+-- BEGIN PHASE 3 ROWS: byte-identical in every file that uses it (020, 050, 090, 100, 230).
 -- Phase 3 rows: one row in each of the 12 staffing tables, in both organizations, written with the
 -- owner's rights (the API roles cannot write these tables; every write is an RPC). Far-future fixed week
 -- (Monday 2030-01-07). Org A at A1: staff A1 holds a published shift and asked to drop it, and asked for the

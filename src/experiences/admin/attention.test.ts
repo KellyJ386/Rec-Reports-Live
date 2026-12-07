@@ -1,0 +1,50 @@
+import { describe, expect, it } from 'vitest';
+import { emptyAttention } from '@/domains/organizations';
+import { allClear, attentionItems } from './attention';
+
+const LOC = '11111111-1111-4111-8111-111111111111';
+
+describe('attentionItems', () => {
+  it('hides every null count', () => {
+    expect(attentionItems(emptyAttention(), LOC)).toEqual([]);
+    const items = attentionItems({ ...emptyAttention(), overdue_tasks: 2 }, LOC);
+    expect(items.map((i) => i.key)).toEqual(['overdue_tasks']);
+  });
+
+  it('keeps a zero (the caller may see it) and links each count to its screen with the location', () => {
+    const items = attentionItems(
+      {
+        overdue_tasks: 3,
+        uncovered_shifts_48h: 1,
+        missed_checklists_today: 0,
+        open_checklists_now: 4,
+        incidents_waiting: 2,
+        accidents_waiting: 5,
+        pending_time_off: 6,
+        pending_swaps_and_claims: 7,
+        handoffs_unread_by_me: 8,
+        over_capacity_today: 9,
+      },
+      LOC,
+    );
+    expect(items).toHaveLength(10);
+    const href = Object.fromEntries(items.map((i) => [i.key, i.href]));
+    expect(href.overdue_tasks).toBe(`/app/admin/tasks?location=${LOC}`);
+    expect(href.uncovered_shifts_48h).toBe(`/app/admin/schedule?location=${LOC}`);
+    expect(href.missed_checklists_today).toBe(`/app/admin/checklists?location=${LOC}`);
+    expect(href.open_checklists_now).toBe(`/app/admin/checklists?location=${LOC}`);
+    expect(href.incidents_waiting).toBe(`/app/admin/incidents?status=submitted&location=${LOC}`);
+    expect(href.accidents_waiting).toBe(`/app/admin/accidents?status=submitted&location=${LOC}`);
+    expect(href.pending_time_off).toBe(`/app/admin/schedule/requests?location=${LOC}`);
+    expect(href.pending_swaps_and_claims).toBe(`/app/admin/schedule/requests?location=${LOC}`);
+    expect(href.handoffs_unread_by_me).toBe(`/app/log?location=${LOC}`);
+    expect(href.over_capacity_today).toBe(`/app/headcounts?location=${LOC}`);
+    expect(items.find((i) => i.key === 'missed_checklists_today')?.count).toBe(0);
+  });
+
+  it('knows when everything the caller sees is zero', () => {
+    expect(allClear([])).toBe(false);
+    expect(allClear(attentionItems({ ...emptyAttention(), overdue_tasks: 0 }, LOC))).toBe(true);
+    expect(allClear(attentionItems({ ...emptyAttention(), overdue_tasks: 1 }, LOC))).toBe(false);
+  });
+});

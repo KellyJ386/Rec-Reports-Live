@@ -225,7 +225,7 @@ select pg_temp.id(v.org), pg_temp.id(v.person), 'email', false from (values ('or
 
 -- END PHASE 2 ROWS
 
--- BEGIN PHASE 3 ROWS: byte-identical in every file that uses it (020, 050, 090, 100).
+-- BEGIN PHASE 3 ROWS: byte-identical in every file that uses it (020, 050, 090, 100, 230).
 -- Phase 3 rows: one row in each of the 12 staffing tables, in both organizations, written with the
 -- owner's rights (the API roles cannot write these tables; every write is an RPC). Far-future fixed week
 -- (Monday 2030-01-07). Org A at A1: staff A1 holds a published shift and asked to drop it, and asked for the
@@ -270,6 +270,77 @@ select pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('shift_' || v.k || '2'),
 from (values ('a', 'org_a', 'loc_a1', 'p_staff_a1'), ('b', 'org_b', 'loc_b1', 'p_staff_b1')) v (k, org, loc, person);
 
 -- END PHASE 3 ROWS
+
+-- BEGIN PHASE 4A ROWS: byte-identical in every file that uses it (020, 050, 090, 100).
+-- Phase 4a rows: one row in each of the 5 module-switch, form and checklist tables, in both organizations, written
+-- with the owner's rights (the API roles cannot write these tables). The switch row says "on", so it changes no access.
+-- Org A at A1: a published checklist form, a daily assignment and one open run in a far-future week; org B at B1 the same.
+insert into public.location_modules (organization_id, location_id, module_key, enabled)
+select pg_temp.id(v.org), pg_temp.id(v.loc), 'daily_log', true from (values ('org_a', 'loc_a1'), ('org_b', 'loc_b1')) v (org, loc);
+insert into public.form_templates (id, organization_id, location_id, kind, name)
+select pg_temp.id('ft_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), 'checklist', 'Checklist ' || v.k
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+insert into public.form_template_versions (id, organization_id, template_id, version, fields, status, published_at)
+select pg_temp.id('fv_' || v.k), pg_temp.id(v.org), pg_temp.id('ft_' || v.k), 1,
+       '[{"key":"deck_clear","label":"Deck clear","type":"pass_fail","fail_creates_task":true}]'::jsonb, 'published', now()
+from (values ('a', 'org_a'), ('b', 'org_b')) v (k, org);
+insert into public.checklist_assignments (id, organization_id, location_id, template_id, days_of_week, due_time, window_minutes)
+select pg_temp.id('ca_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('ft_' || v.k), '{1,2,3,4,5,6,7}', time '09:00', 60
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+insert into public.checklist_runs (id, organization_id, location_id, assignment_id, template_version_id, due_at, opens_at)
+select pg_temp.id('cr_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('ca_' || v.k), pg_temp.id('fv_' || v.k),
+       v.due::timestamptz, v.due::timestamptz - interval '60 minutes'
+from (values ('a', 'org_a', 'loc_a1', '2030-01-08 09:00-05'), ('b', 'org_b', 'loc_b1', '2030-01-08 09:00-07')) v (k, org, loc, due);
+-- END PHASE 4A ROWS
+
+-- BEGIN PHASE 4B ROWS: byte-identical in every file that uses it (020, 050, 090, 100).
+-- Phase 4b rows: one accident report in each organization (A1 by staff A1, B1 by staff B1), with one witness, its
+-- injury details and one history row, written with the owner's rights (the API roles cannot write these tables).
+-- incident_lookups already has rows: every organization gets the default choices when it is created.
+insert into public.incidents (id, organization_id, location_id, kind, space_id, occurred_at, reported_by_person_id, summary,
+                              client_submission_id, status, status_changed_at)
+select pg_temp.id('inc_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), 'accident', pg_temp.id(v.sp), now() - interval '1 hour',
+       pg_temp.id(v.person), 'Slipped on the deck ' || v.k, pg_temp.id('csid_' || v.k), 'in_review', now()
+from (values ('a', 'org_a', 'loc_a1', 'space_a1', 'p_staff_a1'), ('b', 'org_b', 'loc_b1', 'space_b1', 'p_staff_b1')) v (k, org, loc, sp, person);
+insert into public.incident_parties (organization_id, location_id, incident_id, position, role, name)
+select pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('inc_' || v.k), 1, 'witness', 'Witness ' || v.k
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+insert into public.incident_sensitive_details (organization_id, location_id, incident_id, injured_name, injured_age, is_minor,
+                                               body_parts, injury_types, treatment_level, description)
+select pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('inc_' || v.k), 'Injured ' || v.k, 40, false,
+       '{knee_left}', '{bruise}', 'first_aid', 'Bruised knee ' || v.k
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+insert into public.incident_history (organization_id, location_id, incident_id, kind, from_status, to_status)
+select pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('inc_' || v.k), 'review', 'submitted', 'in_review'
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+-- Run the deferred "an accident has its injury details" check now (it passes), so no trigger event stays pending
+-- (a pending one would make a later TRUNCATE fail with 55006 before the guard triggers could answer).
+set constraints public.incidents_accident_details immediate;
+set constraints public.incidents_accident_details deferred;
+-- END PHASE 4B ROWS
+
+-- BEGIN PHASE 4C ROWS: byte-identical in every file that uses it (020, 050, 090, 100).
+-- Phase 4c rows: in each organization (A1 by staff A1, B1 by staff B1) one handoff entry in the daily log, one read of it
+-- by the organization admin, one counting point and one headcount, written with the owner's rights (the API roles cannot
+-- write these tables). daily_log_categories already has rows: every organization gets the default categories.
+insert into public.daily_log_entries (id, organization_id, location_id, business_date, space_id, author_person_id, category_id,
+                                      body, is_handoff, client_submission_id)
+select pg_temp.id('dle_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), current_date, pg_temp.id(v.sp), pg_temp.id(v.person),
+       (select c.id from public.daily_log_categories c where c.organization_id = pg_temp.id(v.org) and c.key = 'general'),
+       'Handoff note ' || v.k, true, pg_temp.id('dle_csid_' || v.k)
+from (values ('a', 'org_a', 'loc_a1', 'space_a1', 'p_staff_a1'), ('b', 'org_b', 'loc_b1', 'space_b1', 'p_staff_b1')) v (k, org, loc, sp, person);
+insert into public.daily_log_reads (organization_id, location_id, entry_id, person_id)
+select pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('dle_' || v.k), pg_temp.id(v.person)
+from (values ('a', 'org_a', 'loc_a1', 'p_orgadmin_a'), ('b', 'org_b', 'loc_b1', 'p_orgadmin_b')) v (k, org, loc, person);
+insert into public.headcount_points (id, organization_id, location_id, space_id, label)
+select pg_temp.id('hcp_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id(v.sp), 'Deck ' || v.k
+from (values ('a', 'org_a', 'loc_a1', 'space_a1'), ('b', 'org_b', 'loc_b1', 'space_b1')) v (k, org, loc, sp);
+insert into public.headcounts (organization_id, location_id, space_id, point_id, counted_at, count, entered_by_person_id,
+                               client_submission_id)
+select pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id(v.sp), pg_temp.id('hcp_' || v.k), now(), 12, pg_temp.id(v.person),
+       pg_temp.id('hc_csid_' || v.k)
+from (values ('a', 'org_a', 'loc_a1', 'space_a1', 'p_staff_a1'), ('b', 'org_b', 'loc_b1', 'space_b1', 'p_staff_b1')) v (k, org, loc, sp, person);
+-- END PHASE 4C ROWS
 
 -- Tables that are private by design: only the person they belong to (sender/recipient/owner) reads them.
 -- No role of the organization (not even an organization admin) and no platform admin can.
@@ -353,7 +424,7 @@ select cmp_ok(pg_temp.cnt(t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_b')
 
 -- org admin A against org B
 select pg_temp.act_as('u_orgadmin_a');
-select is(pg_temp.cnt(t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_b'))), 0::bigint, 'org admin A reads no org B rows in ' || t.relname) from pg_temp.tt t order by t.relname;
+select cmp_ok(pg_temp.cnt(t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_b'))), '<=', 0::bigint, 'org admin A reads no org B rows in ' || t.relname) from pg_temp.tt t order by t.relname;
 select is(pg_temp.try_insert(t.relname, pg_temp.id('org_b')), '42501', 'org admin A cannot insert an org B row into ' || t.relname) from pg_temp.tt t order by t.relname;
 select cmp_ok(pg_temp.upd(t.relname, pg_temp.id('org_b')), '<=', 0::bigint, 'org admin A updates no org B rows in ' || t.relname) from pg_temp.tt t order by t.relname;
 select cmp_ok(pg_temp.affected(format('delete from public.%I where %s', t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_b')))), '<=', 0::bigint,
@@ -361,7 +432,7 @@ select cmp_ok(pg_temp.affected(format('delete from public.%I where %s', t.relnam
 
 -- location admin A1 against org B
 select pg_temp.act_as('u_locadmin_a1');
-select is(pg_temp.cnt(t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_b'))), 0::bigint, 'location admin A1 reads no org B rows in ' || t.relname) from pg_temp.tt t order by t.relname;
+select cmp_ok(pg_temp.cnt(t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_b'))), '<=', 0::bigint, 'location admin A1 reads no org B rows in ' || t.relname) from pg_temp.tt t order by t.relname;
 select is(pg_temp.try_insert(t.relname, pg_temp.id('org_b')), '42501', 'location admin A1 cannot insert an org B row into ' || t.relname) from pg_temp.tt t order by t.relname;
 select cmp_ok(pg_temp.upd(t.relname, pg_temp.id('org_b')), '<=', 0::bigint, 'location admin A1 updates no org B rows in ' || t.relname) from pg_temp.tt t order by t.relname;
 select cmp_ok(pg_temp.affected(format('delete from public.%I where %s', t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_b')))), '<=', 0::bigint,
@@ -369,7 +440,7 @@ select cmp_ok(pg_temp.affected(format('delete from public.%I where %s', t.relnam
 
 -- manager A1 against org B
 select pg_temp.act_as('u_manager_a1');
-select is(pg_temp.cnt(t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_b'))), 0::bigint, 'manager A1 reads no org B rows in ' || t.relname) from pg_temp.tt t order by t.relname;
+select cmp_ok(pg_temp.cnt(t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_b'))), '<=', 0::bigint, 'manager A1 reads no org B rows in ' || t.relname) from pg_temp.tt t order by t.relname;
 select is(pg_temp.try_insert(t.relname, pg_temp.id('org_b')), '42501', 'manager A1 cannot insert an org B row into ' || t.relname) from pg_temp.tt t order by t.relname;
 select cmp_ok(pg_temp.upd(t.relname, pg_temp.id('org_b')), '<=', 0::bigint, 'manager A1 updates no org B rows in ' || t.relname) from pg_temp.tt t order by t.relname;
 select cmp_ok(pg_temp.affected(format('delete from public.%I where %s', t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_b')))), '<=', 0::bigint,
@@ -377,7 +448,7 @@ select cmp_ok(pg_temp.affected(format('delete from public.%I where %s', t.relnam
 
 -- staff A1 against org B
 select pg_temp.act_as('u_staff_a1');
-select is(pg_temp.cnt(t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_b'))), 0::bigint, 'staff A1 reads no org B rows in ' || t.relname) from pg_temp.tt t order by t.relname;
+select cmp_ok(pg_temp.cnt(t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_b'))), '<=', 0::bigint, 'staff A1 reads no org B rows in ' || t.relname) from pg_temp.tt t order by t.relname;
 select is(pg_temp.try_insert(t.relname, pg_temp.id('org_b')), '42501', 'staff A1 cannot insert an org B row into ' || t.relname) from pg_temp.tt t order by t.relname;
 select cmp_ok(pg_temp.upd(t.relname, pg_temp.id('org_b')), '<=', 0::bigint, 'staff A1 updates no org B rows in ' || t.relname) from pg_temp.tt t order by t.relname;
 select cmp_ok(pg_temp.affected(format('delete from public.%I where %s', t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_b')))), '<=', 0::bigint,
@@ -385,7 +456,7 @@ select cmp_ok(pg_temp.affected(format('delete from public.%I where %s', t.relnam
 
 -- staff A2 against org B
 select pg_temp.act_as('u_staff_a2');
-select is(pg_temp.cnt(t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_b'))), 0::bigint, 'staff A2 reads no org B rows in ' || t.relname) from pg_temp.tt t order by t.relname;
+select cmp_ok(pg_temp.cnt(t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_b'))), '<=', 0::bigint, 'staff A2 reads no org B rows in ' || t.relname) from pg_temp.tt t order by t.relname;
 select is(pg_temp.try_insert(t.relname, pg_temp.id('org_b')), '42501', 'staff A2 cannot insert an org B row into ' || t.relname) from pg_temp.tt t order by t.relname;
 select cmp_ok(pg_temp.upd(t.relname, pg_temp.id('org_b')), '<=', 0::bigint, 'staff A2 updates no org B rows in ' || t.relname) from pg_temp.tt t order by t.relname;
 select cmp_ok(pg_temp.affected(format('delete from public.%I where %s', t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_b')))), '<=', 0::bigint,
@@ -393,7 +464,7 @@ select cmp_ok(pg_temp.affected(format('delete from public.%I where %s', t.relnam
 
 -- org admin B against org A
 select pg_temp.act_as('u_orgadmin_b');
-select is(pg_temp.cnt(t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_a'))), 0::bigint, 'org admin B reads no org A rows in ' || t.relname) from pg_temp.tt t order by t.relname;
+select cmp_ok(pg_temp.cnt(t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_a'))), '<=', 0::bigint, 'org admin B reads no org A rows in ' || t.relname) from pg_temp.tt t order by t.relname;
 select is(pg_temp.try_insert(t.relname, pg_temp.id('org_a')), '42501', 'org admin B cannot insert an org A row into ' || t.relname) from pg_temp.tt t order by t.relname;
 select cmp_ok(pg_temp.upd(t.relname, pg_temp.id('org_a')), '<=', 0::bigint, 'org admin B updates no org A rows in ' || t.relname) from pg_temp.tt t order by t.relname;
 select cmp_ok(pg_temp.affected(format('delete from public.%I where %s', t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_a')))), '<=', 0::bigint,
@@ -408,19 +479,23 @@ from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind in (
 -- deny tests above cannot be passing because the fixture or the actors are broken.
 
 select pg_temp.act_as('u_orgadmin_a');
-select cmp_ok(pg_temp.cnt(t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_a'))), '>', 0::bigint, 'org admin A reads org A rows in ' || t.relname) from pg_temp.tt t where t.relname not in (select relname from pg_temp.private_tt) order by t.relname;
+select cmp_ok(pg_temp.cnt(t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_a'))), '>', 0::bigint, 'org admin A reads org A rows in ' || t.relname) from pg_temp.tt t where t.relname not in (select relname from pg_temp.private_tt) and t.relname <> 'incident_sensitive_details' order by t.relname;
+select is(pg_temp.cnt('incident_sensitive_details', pg_temp.orgf('incident_sensitive_details', pg_temp.id('org_a'))), -1::bigint, 'org admin A has no direct SELECT on incident_sensitive_details (org A; read through get_accident_details since 20261209000200)');
 select is(pg_temp.cnt(t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_a'))), 0::bigint, 'org admin A reads no org A rows in ' || t.relname || ' (private by design)') from pg_temp.private_tt t order by t.relname;
 select cmp_ok(pg_temp.upd(t, pg_temp.id('org_a')), '>', 0::bigint, 'org admin A can update org A rows in ' || t) from (values ('organizations'),('organization_settings'),('locations'),('space_kinds'),('spaces'),('space_hours'),('space_closures'),('roles'),('role_default_permissions'),('people'),('accounts'),('user_permissions'),('job_titles'),('task_templates'),('workflow_rules'),('notices')) v (t) order by t;
 
 select pg_temp.act_as('u_orgadmin_b');
-select cmp_ok(pg_temp.cnt(t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_b'))), '>', 0::bigint, 'org admin B reads org B rows in ' || t.relname) from pg_temp.tt t where t.relname not in (select relname from pg_temp.private_tt) order by t.relname;
+select cmp_ok(pg_temp.cnt(t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_b'))), '>', 0::bigint, 'org admin B reads org B rows in ' || t.relname) from pg_temp.tt t where t.relname not in (select relname from pg_temp.private_tt) and t.relname <> 'incident_sensitive_details' order by t.relname;
+select is(pg_temp.cnt('incident_sensitive_details', pg_temp.orgf('incident_sensitive_details', pg_temp.id('org_b'))), -1::bigint, 'org admin B has no direct SELECT on incident_sensitive_details (org B; read through get_accident_details since 20261209000200)');
 select is(pg_temp.cnt(t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_b'))), 0::bigint, 'org admin B reads no org B rows in ' || t.relname || ' (private by design)') from pg_temp.private_tt t order by t.relname;
 select cmp_ok(pg_temp.upd(t, pg_temp.id('org_b')), '>', 0::bigint, 'org admin B can update org B rows in ' || t) from (values ('organizations'),('organization_settings'),('locations'),('space_kinds'),('spaces'),('space_hours'),('space_closures'),('roles'),('role_default_permissions'),('people'),('accounts'),('user_permissions'),('job_titles'),('task_templates'),('workflow_rules'),('notices')) v (t) order by t;
 
 select pg_temp.act_as('u_platform');
-select cmp_ok(pg_temp.cnt(t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_a'))), '>', 0::bigint, 'platform admin reads org A rows in ' || t.relname) from pg_temp.tt t where t.relname not in (select relname from pg_temp.private_tt) order by t.relname;
+select cmp_ok(pg_temp.cnt(t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_a'))), '>', 0::bigint, 'platform admin reads org A rows in ' || t.relname) from pg_temp.tt t where t.relname not in (select relname from pg_temp.private_tt) and t.relname <> 'incident_sensitive_details' order by t.relname;
+select is(pg_temp.cnt('incident_sensitive_details', pg_temp.orgf('incident_sensitive_details', pg_temp.id('org_a'))), -1::bigint, 'platform admin has no direct SELECT on incident_sensitive_details (org A; read through get_accident_details since 20261209000200)');
 select is(pg_temp.cnt(t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_a'))), 0::bigint, 'platform admin reads no org A rows in ' || t.relname || ' (private by design)') from pg_temp.private_tt t order by t.relname;
-select cmp_ok(pg_temp.cnt(t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_b'))), '>', 0::bigint, 'platform admin reads org B rows in ' || t.relname) from pg_temp.tt t where t.relname not in (select relname from pg_temp.private_tt) order by t.relname;
+select cmp_ok(pg_temp.cnt(t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_b'))), '>', 0::bigint, 'platform admin reads org B rows in ' || t.relname) from pg_temp.tt t where t.relname not in (select relname from pg_temp.private_tt) and t.relname <> 'incident_sensitive_details' order by t.relname;
+select is(pg_temp.cnt('incident_sensitive_details', pg_temp.orgf('incident_sensitive_details', pg_temp.id('org_b'))), -1::bigint, 'platform admin has no direct SELECT on incident_sensitive_details (org B; read through get_accident_details since 20261209000200)');
 select is(pg_temp.cnt(t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_b'))), 0::bigint, 'platform admin reads no org B rows in ' || t.relname || ' (private by design)') from pg_temp.private_tt t order by t.relname;
 
 -- Private by design, with allowed twins: the people the rows belong to read them; admins do not.

@@ -7,19 +7,24 @@
 export * from './schemas';
 export {
   createLocation,
+  emptyAttention,
+  getAdminAttention,
   getLocation,
   getOrganization,
   getOrganizationSettings,
   getStaffingSwitches,
   listAllLocations,
+  listDisabledModules,
   listLocations,
   setLocationArchived,
+  setLocationModule,
   updateLocation,
   updateOrganization,
   updateOrganizationSettings,
   updateStaffingSwitches,
 } from './service';
 export type {
+  AdminAttention,
   Location,
   OrganizationSettings,
   OrganizationSummary,

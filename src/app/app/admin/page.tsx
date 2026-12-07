@@ -1,13 +1,64 @@
 import Link from 'next/link';
+import { z } from 'zod';
 import { requireAdminArea } from '@/experiences/admin/access';
+import { allClear, attentionItems } from '@/experiences/admin/attention';
+import { getAdminAttention, listAllLocations } from '@/domains/organizations';
+import { buildHref, firstParam } from '@/lib/paging';
 
-export default async function AdminIndexPage() {
-  const { orgName, access } = await requireAdminArea();
+export const metadata = { title: 'Admin | Rec Reports' };
+export const dynamic = 'force-dynamic';
+
+export default async function AdminIndexPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const { orgId, orgName, access } = await requireAdminArea();
   const nothing = !Object.values(access).some(Boolean);
+  const locations = await listAllLocations(orgId);
+  const places = locations.ok ? locations.data : [];
+  const asked = z.guid().safeParse(firstParam((await searchParams).location));
+  const place = (asked.success ? places.find((l) => l.id === asked.data) : undefined) ?? places[0];
+  // One call per page view. A refusal (a location the caller does not reach) shows no block.
+  const attention = place ? await getAdminAttention(place.id) : null;
+  const items = place && attention && attention.ok ? attentionItems(attention.data, place.id) : [];
   return (
     <main>
       <h1>Admin</h1>
       <p>Working in: {orgName}</p>
+      {place && attention ? (
+        <section aria-labelledby="attention">
+          <h2 id="attention">Needs attention at {place.name}</h2>
+          {places.length > 1 ? (
+            <p>
+              Location:{' '}
+              {places.map((l, i) => (
+                <span key={l.id}>
+                  {i > 0 ? ' | ' : ''}
+                  {l.id === place.id ? (
+                    <strong>{l.name}</strong>
+                  ) : (
+                    <Link href={buildHref('/app/admin', { location: l.id })}>{l.name}</Link>
+                  )}
+                </span>
+              ))}
+            </p>
+          ) : null}
+          {!attention.ok ? <p role="alert">{attention.message}</p> : null}
+          {attention.ok && items.length === 0 ? <p>Nothing to show for you here.</p> : null}
+          {allClear(items) ? <p>All clear.</p> : null}
+          <ul>
+            {items.map((i) => (
+              <li key={i.key}>
+                <Link href={i.href}>
+                  {i.label}: {i.count}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+      <h2>Admin screens</h2>
       {nothing ? <p>You do not have any admin screens. Ask an admin if you need one.</p> : null}
       <ul>
         {access.canLocations ? (
@@ -95,6 +146,47 @@ export default async function AdminIndexPage() {
           <li>
             <Link href="/app/admin/shift-templates">Shift templates</Link>: a week or a day you can
             copy onto a schedule
+          </li>
+        ) : null}
+        {access.canForms ? (
+          <li>
+            <Link href="/app/admin/forms">Forms</Link>: the questions on checklists and reports
+          </li>
+        ) : null}
+        {access.canChecklists ? (
+          <li>
+            <Link href="/app/admin/checklists">Checklist schedule</Link>: which checklist is due,
+            where, when and on which days
+          </li>
+        ) : null}
+        {access.canIncidents ? (
+          <li>
+            <Link href="/app/admin/incidents">Incidents</Link>: reports from staff, to review and
+            close
+          </li>
+        ) : null}
+        {access.canAccidents ? (
+          <li>
+            <Link href="/app/admin/accidents">Accidents</Link>: accident reports (details only for
+            accident admins)
+          </li>
+        ) : null}
+        {access.canIncidentChoices ? (
+          <li>
+            <Link href="/app/admin/incident-choices">Report choices</Link>: the types, levels and
+            activities on report forms
+          </li>
+        ) : null}
+        {access.canLogCategories ? (
+          <li>
+            <Link href="/app/admin/log-categories">Log categories</Link>: the categories on the
+            daily log
+          </li>
+        ) : null}
+        {access.canHeadcountPoints ? (
+          <li>
+            <Link href="/app/admin/headcount-points">Counting points</Link>: where and when staff
+            count people
           </li>
         ) : null}
         {access.canAudit ? (

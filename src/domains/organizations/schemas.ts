@@ -79,7 +79,30 @@ export const locationUpdateSchema = z
   .partial()
   .refine((v) => Object.keys(v).length > 0, 'Nothing to update');
 
+/**
+ * Modules that can never be turned off at a location (private.core_module_keys() and the CHECK
+ * location_modules_core_always_on). Everything else can be.
+ */
+export const CORE_MODULE_KEYS = ['locations_spaces', 'people_roles', 'audit_log'] as const;
+
+export function isCoreModule(key: string): boolean {
+  return (CORE_MODULE_KEYS as readonly string[]).includes(key);
+}
+
+/** The key is checked against the modules table by the database ("unknown module"). */
+export const locationModuleSchema = z
+  .strictObject({
+    location_id: z.uuid(),
+    module_key: z.string().regex(/^[a-z][a-z_]{0,39}$/, 'Pick a module from the list'),
+    enabled: z.boolean('Choose on or off'),
+  })
+  .refine((v) => v.enabled || !isCoreModule(v.module_key), {
+    message: 'That module is always on',
+    path: ['enabled'],
+  });
+
 export type OrganizationUpdate = z.infer<typeof organizationUpdateSchema>;
 export type OrganizationSettingsUpdate = z.infer<typeof organizationSettingsUpdateSchema>;
 export type LocationCreate = z.infer<typeof locationCreateSchema>;
 export type LocationUpdate = z.infer<typeof locationUpdateSchema>;
+export type LocationModuleInput = z.infer<typeof locationModuleSchema>;

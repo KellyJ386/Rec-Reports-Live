@@ -181,6 +181,8 @@ select is((select coalesce(string_agg(x.c || '(' || x.k || ')', ', '), '') from 
 --   shifts.position_id -> positions, shift_template_items.position_id -> positions: a position with location_id
 --     null serves every location of the organization; the rule "org-wide or at the shift's location" is enforced
 --     by the staffing RPCs and the shifts_validate trigger (tested in the Phase 3 files).
+--   checklist_assignments.template_id -> form_templates: a form with location_id null serves every location of the
+--     organization; save_checklist_assignment requires "org-wide or at the assignment's location" (tested in 330).
 select is((select coalesce(string_agg(f.child || '(' || f.child_cols || ') -> ' || f.parent, ', ' order by f.child, f.child_cols), '')
            from gfk f
            where pg_temp.has_col(f.conrelid, 'location_id') and pg_temp.has_col(f.confrelid, 'location_id')
@@ -191,7 +193,8 @@ select is((select coalesce(string_agg(f.child || '(' || f.child_cols || ') -> ' 
                ('workflow_rules', 'task_template_id,organization_id', 'task_templates'),
                ('notice_audiences', 'notice_id,organization_id', 'notices'),
                ('shifts', 'position_id,organization_id', 'positions'),
-               ('shift_template_items', 'position_id,organization_id', 'positions'))),
+               ('shift_template_items', 'position_id,organization_id', 'positions'),
+               ('checklist_assignments', 'template_id,organization_id', 'form_templates'))),
   '', 'a foreign key from a location-scoped table to a location-scoped parent also pairs location_id (a child stays in its parent''s location), except the reviewed "organization or location" parents');
 
 select is((select coalesce(string_agg(x.c || '(' || x.k || ') -> ' || x.p, ', '), '') from (values
@@ -200,7 +203,8 @@ select is((select coalesce(string_agg(x.c || '(' || x.k || ') -> ' || x.p, ', ')
              ('workflow_rules', 'task_template_id,organization_id', 'task_templates'),
              ('notice_audiences', 'notice_id,organization_id', 'notices'),
              ('shifts', 'position_id,organization_id', 'positions'),
-             ('shift_template_items', 'position_id,organization_id', 'positions')) x (c, k, p)
+             ('shift_template_items', 'position_id,organization_id', 'positions'),
+             ('checklist_assignments', 'template_id,organization_id', 'form_templates')) x (c, k, p)
            where not exists (select 1 from gfk f where f.child = x.c and f.child_cols = x.k and f.parent = x.p
                              and pg_temp.has_col(f.conrelid, 'location_id') and pg_temp.has_col(f.confrelid, 'location_id')
                              and not pg_temp.fk_pairs(f.conkey, f.confkey, f.conrelid, f.confrelid, 'location_id'))),
@@ -306,7 +310,26 @@ select is((select coalesce(string_agg(sig, ', ' order by sig), '') from gf
                                  'remove_availability', 'remove_person_qualification', 'remove_shift_template_item', 'request_shift_claim', 'request_shift_drop', 'request_shift_swap',
                                  'request_time_off', 'respond_shift_swap', 'save_position', 'save_qualification', 'save_shift_template', 'set_person_qualification', 'update_shift',
                                  -- review fixes (20261113000200)
-                                 'shift_overrides', 'swap_candidates', 'position_shifts_missing_qualification', 'set_staffing_switches')),
+                                 'shift_overrides', 'swap_candidates', 'position_shifts_missing_qualification', 'set_staffing_switches',
+                                 -- Phase 4a (module switches, forms, checklists, 20261208000100)
+                                 'set_location_module', 'save_form_template', 'save_form_draft', 'publish_form_draft', 'archive_form_template',
+                                 'save_checklist_assignment', 'archive_checklist_assignment', 'submit_checklist_run',
+                                 -- Phase 4b (incidents and accidents, 20261209000100): each checks sign-in and the
+                                 -- incidents / accidents level in its body; accident_summaries is the only read
+                                 -- view-level accident readers get (time, place, status)
+                                 'save_incident_lookup', 'reorder_incident_lookups', 'archive_incident_lookup',
+                                 'submit_incident', 'submit_accident', 'transition_incident', 'add_incident_note',
+                                 'accident_summaries',
+                                 -- Phase 4b review fixes (20261209000200): the one audited read of injury details
+                                 'get_accident_details',
+                                 -- Phase 4c (daily log, headcounts, admin home, 20261210000100): each checks sign-in
+                                 -- and the daily_log / headcounts / forms level in its body; admin_attention returns
+                                 -- counts only, null for every module the caller lacks the level for
+                                 'save_daily_log_category', 'archive_daily_log_category', 'post_daily_log_entry',
+                                 'mark_handoff_read', 'save_headcount_point', 'archive_headcount_point', 'record_headcount',
+                                 'admin_attention', 'apply_starter_checklists',
+                                 -- Phase 4c review fixes (20261210000200): one-call category order
+                                 'reorder_daily_log_categories')),
   '', 'only the reviewed SECURITY DEFINER functions in public are callable by authenticated through /rpc (add new ones here on purpose)');
 
 select is((select coalesce(string_agg(x, ', '), '') from unnest(array[
@@ -327,7 +350,22 @@ select is((select coalesce(string_agg(x, ', '), '') from unnest(array[
              'remove_availability', 'remove_person_qualification', 'remove_shift_template_item', 'request_shift_claim', 'request_shift_drop', 'request_shift_swap',
              'request_time_off', 'respond_shift_swap', 'save_position', 'save_qualification', 'save_shift_template', 'set_person_qualification', 'update_shift',
                                  -- review fixes (20261113000200)
-                                 'shift_overrides', 'swap_candidates', 'position_shifts_missing_qualification', 'set_staffing_switches']) x
+                                 'shift_overrides', 'swap_candidates', 'position_shifts_missing_qualification', 'set_staffing_switches',
+             -- Phase 4a (20261208000100)
+             'set_location_module', 'save_form_template', 'save_form_draft', 'publish_form_draft', 'archive_form_template',
+             'save_checklist_assignment', 'archive_checklist_assignment', 'submit_checklist_run',
+             -- Phase 4b (20261209000100)
+             'save_incident_lookup', 'reorder_incident_lookups', 'archive_incident_lookup',
+             'submit_incident', 'submit_accident', 'transition_incident', 'add_incident_note',
+             'accident_summaries',
+             -- Phase 4b review fixes (20261209000200)
+             'get_accident_details',
+             -- Phase 4c (20261210000100)
+             'save_daily_log_category', 'archive_daily_log_category', 'post_daily_log_entry',
+             'mark_handoff_read', 'save_headcount_point', 'archive_headcount_point', 'record_headcount',
+             'admin_attention', 'apply_starter_checklists',
+             -- Phase 4c review fixes (20261210000200)
+             'reorder_daily_log_categories']) x
            where not exists (select 1 from gf where gf.nspname = 'public' and gf.proname = x and gf.prosecdef)),
   '', 'the /rpc allowlist has no stale entries');
 
@@ -366,7 +404,15 @@ insert into svc_only values
   -- 000700: message recipients for the notify handler
   ('public', 'worker_message_recipients_for_event'),
   -- Phase 3 (20261113000100): the uncovered-shift sweep and the shift worker reads
-  ('public', 'emit_uncovered_shift_events'), ('public', 'worker_shift_for_event'), ('public', 'worker_shift_event_recipients');
+  ('public', 'emit_uncovered_shift_events'), ('public', 'worker_shift_for_event'), ('public', 'worker_shift_event_recipients'),
+  -- Phase 4a (20261208000100): the checklist run generator and the missed-run sweep
+  ('public', 'generate_checklist_runs'), ('public', 'mark_missed_checklist_runs'),
+  -- Phase 4b (20261209000100): the incident/accident worker reads (no summary, names or injury details)
+  ('public', 'worker_incident_for_event'), ('public', 'worker_incident_event_recipients'),
+  -- Phase 4c (20261210000100): who to tell about a handoff / an over-capacity count (person ids and a reason only)
+  ('public', 'worker_handoff_recipients'), ('public', 'worker_over_capacity_recipients'),
+  -- Phase 4c review fixes (20261210000200): the place of a handoff / over-capacity event (names only)
+  ('public', 'worker_place_for_event');
 
 select is((select coalesce(string_agg(g.sig, ', ' order by g.sig), '') from gf g
            join svc_only s on s.schema_name = g.nspname and s.proname = g.proname

@@ -59,6 +59,12 @@ Built (Phases 1 and 2): scaffold and CI, tenancy and access schema with RLS, aud
 
 Built (Phase 3): staff scheduling. Positions, qualifications, weekly schedules with draft and publish, shifts, shift templates, availability, time off, swaps, drops and open shift claims, with staff and admin screens and an uncovered-shift sweep. See `docs/SECURITY.md` ("Staff scheduling" and "Review fixes (20261113000200)").
 
+Built (Phase 4a): module switches per location (only an organization admin can turn one off), the form builder with versioned published forms, checklist assignments and runs with a 15-minute generator and missed sweep (`/api/cron/checklists`), late submissions up to 60 minutes after the due time, and `checklist.item_failed` events that workflow rules turn into corrective tasks. See `docs/SECURITY.md` ("Phase 4a" and its review fixes) and `docs/plans/phase-4.md`.
+
+Built (Phase 4b): incidents and accidents. Incident and accident reports with witnesses, per-organization choices (types, severity, activities), optional incident forms, status review and notes, injury details in the Restricted `incident_sensitive_details`, `incident.*` events that workflow rules can follow (never `accident.*`), per-location hourly event caps and per-person hourly report limits, staff and admin screens. See `docs/SECURITY.md` ("Incidents and accidents" and "Phase 4b review fixes (20261209000200)").
+
+Built (Phase 4c): the daily log (`/app/log`: entries by category and space, handoffs with "Mark read", corrections as new entries), headcounts (`/app/headcounts`: counts by space or counting point, "Over capacity" marks), the admin home (`/app/admin`: a "Needs attention" block per location from the one `admin_attention` RPC, null counts hidden), log categories, counting points and starter checklists (a section on `/app/admin/forms`; they arrive as drafts). Domains `src/domains/daily-log` and `src/domains/headcounts`; `handoff.posted` and `headcount.over_capacity` notify through `worker_handoff_recipients` and `worker_over_capacity_recipients` (only for rows that are not `events_capped`), with titles that name the place from `worker_place_for_event` (no body, no person's name). Review fixes (20261210000200): 1 over-capacity alert per person per hour (the first of a space each hour is never held back by it), no alert for counts taken more than 2 hours ago, corrections only by the author or a log admin, `reorder_daily_log_categories`, `?location=` on schedule requests. See `docs/SECURITY.md` ("Daily log, headcounts, admin home" and "Phase 4c review fixes (20261210000200)").
+
 GitHub CI runs the app checks and the pgTAP suite on a Supabase stack. The 15 Phase 1 to 3 migrations and the mock seed are loaded on the hosted Supabase project (Dec 7, 2026). The Vercel project is not configured yet, so real sign-in, MFA, invites, email, push and the job schedule are untested ground.
 
 Design decisions since Phase 3: divided spaces in bookings (ADR-0006, `booking_space_holds`, before Phase 5) and background jobs on the free Vercel plan (ADR-0007: Supabase Cron calls `/api/cron/*`; `vercel.json` keeps only daily backups, because the free plan refuses anything more frequent). Equipment and maintenance is built before the pilot, in Phase 5 (Kelly, Dec 7, 2026).
@@ -67,11 +73,12 @@ Open items:
 
 - Retention for the audit log (required by `docs/SECURITY.md` before any real data).
 - Never add a `vercel.json` cron that runs more than once a day: the project is on the free plan and the deployment would fail (ADR-0007). Frequent jobs go through `private.install_job_schedule()`.
-- Revoke `service_role` direct reads on tables now that the worker uses the `worker_*` functions.
+- Revoke `service_role` direct reads on tables now that the worker uses the `worker_*` functions (done for the Phase 4a tables; Phase 1 to 3 tables still open).
 - Hosted Supabase Auth settings must be set by hand to match `supabase/config.toml`: sign-ups off, 12-character passwords, the exact redirect URL, Auth rate limits, 15-minute JWT, email templates.
 - Writes can be refused with SQLSTATE `PT429` (per-person write limits). Map it through `src/lib/db-errors.ts`.
 - Private messages and their metadata are hidden from every admin, platform admins included. Keep message content out of the outbox, notifications and the audit log.
 - Never create a custom range type: hosted Supabase leaves its constructor functions callable by `anon`. Use `tsrange`, `tstzrange` or `daterange`.
+- Injury details are read only through `get_accident_details(p_incident_id)`, which writes a "viewed" audit row on every call: never select `incident_sensitive_details` directly (no API role can), and call it once per page view. An accident's status change takes no note (its reporter would read it); admin commentary goes in a note.
 - `authenticated` cannot select the override columns on `shifts`, so never `select *` there. Read overrides through `shift_overrides()`.
 - A schedule admin cannot override assignment rules for themself. A schedule holds at most 2,000 shifts. Publishing emits one `schedule.published` event; `shift.opened` is capped at 20 per location per hour.
 - Staff scheduling known gaps: losing a qualification or membership does not unassign future shifts; availability is informational only; pick lists cap at 200 people.

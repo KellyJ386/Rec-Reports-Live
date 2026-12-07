@@ -15,7 +15,9 @@ import {
   placeOf,
   zoneOf,
 } from '@/experiences/schedule/lookups';
-import { parsePage } from '@/lib/paging';
+import { listLocationPeople } from '@/experiences/schedule/people';
+import { buildHref, firstParam, parsePage } from '@/lib/paging';
+import { z } from 'zod';
 import {
   dateRangeText,
   formatShiftRange,
@@ -38,12 +40,20 @@ export default async function RequestsPage({
   const { orgId } = await requireAdminArea('canScheduleRequests');
   const sp = await searchParams;
   const page = parsePage(sp.page);
+  // ?location= (from the admin home) narrows every list to one location. Time off has no
+  // location, so it is narrowed to the people assigned there. RLS still decides what is visible.
+  const asked = z.guid().safeParse(firstParam(sp.location));
+  const locationId = asked.success ? asked.data : undefined;
+  const locationPeople = locationId
+    ? (await listLocationPeople(orgId, locationId)).map((p) => p.id)
+    : undefined;
   const [lookups, swaps, claims, timeOff] = await Promise.all([
     loadScheduleLookups(orgId),
-    listSwapsAwaitingDecision(orgId, page),
-    listClaimsAwaitingDecision(orgId, page),
-    listPendingTimeOff(orgId, page),
+    listSwapsAwaitingDecision(orgId, page, locationId),
+    listClaimsAwaitingDecision(orgId, page, locationId),
+    listPendingTimeOff(orgId, page, locationPeople),
   ]);
+  const pagerParams = { location: locationId };
   const swapRows = swaps.ok ? swaps.data.rows : [];
   const claimRows = claims.ok ? claims.data.rows : [];
   const timeOffRows = timeOff.ok ? timeOff.data.rows : [];
@@ -72,8 +82,16 @@ export default async function RequestsPage({
     <main>
       <h1>Schedule requests</h1>
       <p>
-        <Link href="/app/admin/schedule">Back to the schedule</Link>
+        <Link href={buildHref('/app/admin/schedule', { location: locationId })}>
+          Back to the schedule
+        </Link>
       </p>
+      {locationId ? (
+        <p>
+          Showing {placeOf(lookups, locationId)} only. Time off shows the people assigned there.{' '}
+          <Link href={PATH}>Show every location</Link>
+        </p>
+      ) : null}
 
       <h2>Swaps and drops</h2>
       {!swaps.ok ? <ErrorMessage message={swaps.message} /> : null}
@@ -117,6 +135,7 @@ export default async function RequestsPage({
           page={swaps.data.page}
           total={swaps.data.total}
           pageSize={swaps.data.pageSize}
+          params={pagerParams}
         />
       ) : null}
 
@@ -155,6 +174,7 @@ export default async function RequestsPage({
           page={claims.data.page}
           total={claims.data.total}
           pageSize={claims.data.pageSize}
+          params={pagerParams}
         />
       ) : null}
 
@@ -185,6 +205,7 @@ export default async function RequestsPage({
           page={timeOff.data.page}
           total={timeOff.data.total}
           pageSize={timeOff.data.pageSize}
+          params={pagerParams}
         />
       ) : null}
     </main>
