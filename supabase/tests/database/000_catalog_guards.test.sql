@@ -321,7 +321,13 @@ select is((select coalesce(string_agg(sig, ', ' order by sig), '') from gf
                                  'submit_incident', 'submit_accident', 'transition_incident', 'add_incident_note',
                                  'accident_summaries',
                                  -- Phase 4b review fixes (20261209000200): the one audited read of injury details
-                                 'get_accident_details')),
+                                 'get_accident_details',
+                                 -- Phase 4c (daily log, headcounts, admin home, 20261210000100): each checks sign-in
+                                 -- and the daily_log / headcounts / forms level in its body; admin_attention returns
+                                 -- counts only, null for every module the caller lacks the level for
+                                 'save_daily_log_category', 'archive_daily_log_category', 'post_daily_log_entry',
+                                 'mark_handoff_read', 'save_headcount_point', 'archive_headcount_point', 'record_headcount',
+                                 'admin_attention', 'apply_starter_checklists')),
   '', 'only the reviewed SECURITY DEFINER functions in public are callable by authenticated through /rpc (add new ones here on purpose)');
 
 select is((select coalesce(string_agg(x, ', '), '') from unnest(array[
@@ -351,7 +357,11 @@ select is((select coalesce(string_agg(x, ', '), '') from unnest(array[
              'submit_incident', 'submit_accident', 'transition_incident', 'add_incident_note',
              'accident_summaries',
              -- Phase 4b review fixes (20261209000200)
-             'get_accident_details']) x
+             'get_accident_details',
+             -- Phase 4c (20261210000100)
+             'save_daily_log_category', 'archive_daily_log_category', 'post_daily_log_entry',
+             'mark_handoff_read', 'save_headcount_point', 'archive_headcount_point', 'record_headcount',
+             'admin_attention', 'apply_starter_checklists']) x
            where not exists (select 1 from gf where gf.nspname = 'public' and gf.proname = x and gf.prosecdef)),
   '', 'the /rpc allowlist has no stale entries');
 
@@ -394,7 +404,9 @@ insert into svc_only values
   -- Phase 4a (20261208000100): the checklist run generator and the missed-run sweep
   ('public', 'generate_checklist_runs'), ('public', 'mark_missed_checklist_runs'),
   -- Phase 4b (20261209000100): the incident/accident worker reads (no summary, names or injury details)
-  ('public', 'worker_incident_for_event'), ('public', 'worker_incident_event_recipients');
+  ('public', 'worker_incident_for_event'), ('public', 'worker_incident_event_recipients'),
+  -- Phase 4c (20261210000100): who to tell about a handoff / an over-capacity count (person ids and a reason only)
+  ('public', 'worker_handoff_recipients'), ('public', 'worker_over_capacity_recipients');
 
 select is((select coalesce(string_agg(g.sig, ', ' order by g.sig), '') from gf g
            join svc_only s on s.schema_name = g.nspname and s.proname = g.proname

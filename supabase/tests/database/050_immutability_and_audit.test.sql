@@ -314,6 +314,29 @@ set constraints public.incidents_accident_details immediate;
 set constraints public.incidents_accident_details deferred;
 -- END PHASE 4B ROWS
 
+-- BEGIN PHASE 4C ROWS: byte-identical in every file that uses it (020, 050, 090, 100).
+-- Phase 4c rows: in each organization (A1 by staff A1, B1 by staff B1) one handoff entry in the daily log, one read of it
+-- by the organization admin, one counting point and one headcount, written with the owner's rights (the API roles cannot
+-- write these tables). daily_log_categories already has rows: every organization gets the default categories.
+insert into public.daily_log_entries (id, organization_id, location_id, business_date, space_id, author_person_id, category_id,
+                                      body, is_handoff, client_submission_id)
+select pg_temp.id('dle_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), current_date, pg_temp.id(v.sp), pg_temp.id(v.person),
+       (select c.id from public.daily_log_categories c where c.organization_id = pg_temp.id(v.org) and c.key = 'general'),
+       'Handoff note ' || v.k, true, pg_temp.id('dle_csid_' || v.k)
+from (values ('a', 'org_a', 'loc_a1', 'space_a1', 'p_staff_a1'), ('b', 'org_b', 'loc_b1', 'space_b1', 'p_staff_b1')) v (k, org, loc, sp, person);
+insert into public.daily_log_reads (organization_id, location_id, entry_id, person_id)
+select pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('dle_' || v.k), pg_temp.id(v.person)
+from (values ('a', 'org_a', 'loc_a1', 'p_orgadmin_a'), ('b', 'org_b', 'loc_b1', 'p_orgadmin_b')) v (k, org, loc, person);
+insert into public.headcount_points (id, organization_id, location_id, space_id, label)
+select pg_temp.id('hcp_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id(v.sp), 'Deck ' || v.k
+from (values ('a', 'org_a', 'loc_a1', 'space_a1'), ('b', 'org_b', 'loc_b1', 'space_b1')) v (k, org, loc, sp);
+insert into public.headcounts (organization_id, location_id, space_id, point_id, counted_at, count, entered_by_person_id,
+                               client_submission_id)
+select pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id(v.sp), pg_temp.id('hcp_' || v.k), now(), 12, pg_temp.id(v.person),
+       pg_temp.id('hc_csid_' || v.k)
+from (values ('a', 'org_a', 'loc_a1', 'space_a1', 'p_staff_a1'), ('b', 'org_b', 'loc_b1', 'space_b1', 'p_staff_b1')) v (k, org, loc, sp, person);
+-- END PHASE 4C ROWS
+
 
 -- ===========================================================================
 -- Immutability

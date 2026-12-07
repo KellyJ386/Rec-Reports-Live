@@ -568,6 +568,50 @@ Migration `20261209000200_incidents_and_accidents_review_fixes` (000100 is uncha
 | L6 | A wrong comment in `070_review_fixes` was corrected (the manager's `accidents` level is now the seeded `edit`, no override). |
 | Messages | `transition_incident` says `the report already has that status` (was `nothing to change`) and `a note can have at most 2,000 characters` (was `the note is too long`), so `src/lib/db-errors.ts` maps them directly; the per-screen overrides for those two texts were removed. |
 
+### Daily log, headcounts, admin home (migration `20261210000100_daily_log_headcounts_admin_home`)
+
+Built with the 4a and 4b review lessons from the start: required submission ids with same-person same-location replay, per-person write limits below silent per-location / per-space event caps, no service_role SELECT on the new tables, bounded loops, free text redacted in the audit log, no free text in events, distinct error messages, and every level check through `has_permission` / `person_effective_level` (so a module turned off at a location refuses there, for organization admins too; platform admins are not affected).
+
+**Modules** (seeded staff / manager / admin):
+
+| Module | `view` | `edit` | `admin` |
+| --- | --- | --- | --- |
+| `daily_log` (edit / admin / admin) | Read the log at the location; mark handoffs read; read your own reads | Also write entries and handoffs | Also read everyone's reads at the location; get every handoff notification there; at organization scope, manage categories |
+| `headcounts` (edit / admin / admin) | Read counting points and counts at the location | Also enter counts | Also manage counting points; get the over-capacity alert when on shift (or when nobody with admin is on shift) |
+
+Categories (`daily_log_categories`) are readable by every member of the organization.
+
+**RPCs** (security definer, `search_path = ''`, revoked from public and anon, granted to authenticated and service_role (the server key without a user gets `not signed in`); each checks sign-in, permission, replay, the write limit, then input):
+
+| RPC | Who | Notes |
+| --- | --- | --- |
+| `save_daily_log_category(p_organization_id, p_label, p_sort_order, p_category_id)` | `daily_log` = `admin` at organization scope | Create (null id) or rename; at most 50 per organization |
+| `archive_daily_log_category(p_category_id, p_archived)` | same | Keeps at least one active category |
+| `post_daily_log_entry(p_location_id, p_category_id, p_body, p_client_submission_id, p_space_id, p_is_handoff, p_corrects_entry_id)` | `daily_log` >= `edit` at the location, with a person there | `business_date` = local date now. A repeat with the same submission id by the same person for the same location returns the first id and writes nothing. A handoff emits `handoff.posted` |
+| `mark_handoff_read(p_entry_id)` | `daily_log` >= `view` at the entry's location, with a person there | Handoffs only; once per person (a repeat returns the same id, uses no write limit) |
+| `save_headcount_point(p_location_id, p_space_id, p_label, p_times, p_point_id)` | `headcounts` = `admin` at the location | Create or change; a point of another location is refused like an unknown id; the space never changes; at most 100 active per location (per-location advisory lock) |
+| `archive_headcount_point(p_point_id, p_archived)` | same | A restore counts against the 100 |
+| `record_headcount(p_location_id, p_space_id, p_count, p_client_submission_id, p_counted_at, p_point_id, p_note)` | `headcounts` >= `edit` at the location, with a person there | `p_counted_at` default now, at most 5 minutes ahead and 7 days back. Same replay rule. Over the space's capacity: `headcount.over_capacity` |
+| `admin_attention(p_location_id)` | Anyone who reaches the location (`has_permission(..., 'locations_spaces', 'none')`: a member there at the right assurance level, or a platform admin) | STABLE, writes nothing. One row of counts; each is null when the caller lacks its level there: `overdue_tasks` (tasks admin), `uncovered_shifts_48h` (staff_schedule >= edit; open shifts of published schedules starting in the next 48 hours), `missed_checklists_today` and `open_checklists_now` (checklists admin; local date; open = opened and not past the 60-minute late window), `incidents_waiting` (incidents admin; status submitted), `accidents_waiting` (accidents admin only; counts, never details), `pending_time_off` (availability_time_off admin; people assigned at the location, the caller's own excluded), `pending_swaps_and_claims` (shift_swaps admin; drops requested, swaps accepted, claims requested), `handoffs_unread_by_me` (daily_log >= view; last 24 hours, by someone else; null without a person here), `over_capacity_today` (headcounts >= view; local date) |
+| `apply_starter_checklists(p_location_id, p_keys)` | `forms` = `admin` at the location | 1-6 distinct keys of `private.starter_checklist_keys()`. Per key not yet applied at the location: a location checklist form with `starter_key` and one DRAFT version of starter fields (pass_fail items, the safety ones with `fail_creates_task`). Idempotent per (location, key), also after a rename or archive. A taken name gets " (starter)" (then a number, at most 10 tries). Returns the ids created by this call (`{}` when none). Nothing is published and no event is emitted |
+
+Worker functions, **service_role only** (each refuses a JWT with a `sub`; each joins only rows of the event's organization; both return person ids and a reason, never text):
+
+| Function | Event | Recipients (`reason`) |
+| --- | --- | --- |
+| `worker_handoff_recipients(p_event_id)` | `handoff.posted` | Active, non-archived members with `daily_log` >= `view` at the location, the author excluded: people with a scheduled shift of a published schedule at the location starting between now and now + 12 hours (`next_shift`), plus `daily_log` admins there (`daily_log_admin`). One row per person (`next_shift` wins) |
+| `worker_over_capacity_recipients(p_event_id)` | `headcount.over_capacity` | Active members on a scheduled shift of a published schedule at the location right now with `headcounts` = `admin` there (`manager_on_shift`); when there is none, every `headcounts` admin at the location (`headcounts_admin`). The person who entered the count is excluded |
+
+Neither event is a workflow trigger (see `docs/DATA_MODEL.md`). The notification handlers are not wired yet.
+
+**Write limits** (per person): `daily_log_config` 120 / 10 min, `daily_log_post` 60 / 10 min, `handoff_post` 6 / hour (handoffs, on top of `daily_log_post`), `handoff_read` 300 / 10 min (first read only), `headcount_config` 120 / 10 min, `headcount_record` 60 / 10 min, `starter_apply` 10 / hour. Event caps (silent; the row saves with `events_capped = true`): `handoff.posted` 20 per location per clock hour; `headcount.over_capacity` 2 per person and 4 per space per clock hour. The person cap is checked first, so one person cannot use up a space's alerts.
+
+**Error messages** (SQLSTATE 22023 unless noted): `not signed in`, `not allowed` (42501; also for a row of another organization or location, an unknown id, or a caller without a person in the organization), `a label needs 1 to 100 characters`, `invalid order`, `this category is archived`, `a category with that label already exists`, `at most 50 categories` (23514, DETAIL `too_many_categories`), `keep at least one category`, `an entry needs a submission id`, `that submission id was already used`, `this location is archived`, `choose a category`, `unknown category`, `an entry needs 1 to 2000 characters`, `unknown space at this location`, `unknown entry at this location`, `that entry is not a handoff`, `times are 1 to 24 different times of day`, `the space of a counting point cannot change`, `this counting point is archived`, `a counting point with that label already exists`, `a location holds at most 100 counting points` (23514, DETAIL `too_many_points`), `a count needs a submission id`, `a count is a whole number from 0 to 100000`, `invalid time`, `the count time is in the future`, `the count time is more than 7 days ago`, `unknown counting point at this location`, `that counting point belongs to another space`, `a note can have at most 500 characters`, `choose starter checklists from the list`, `a form with that name already exists`. Triggers and checks (23514, every role): `a correction points at an earlier entry of this location`, `form_templates.starter_key cannot be changed`; the append-only tables raise 42501 `<table> is append-only (... blocked)`. Write limits: PT429 `slow down`.
+
+**Data classes.** Daily log entries, reads, counting points and counts are Internal. Entry bodies and count notes are free text that staff may fill with names or details: they are redacted in the audit log, never in an event or a worker result, and the app must not log them. Staff should not write injury or medical details in the daily log; those belong in an accident report.
+
+Tests: `400_daily_log` (120), `410_headcounts` (107), `420_admin_home_and_starters` (66); 000, 020, 050, 090, 100 and 180 adjusted (the Phase 4c rows block in 020 / 050 / 090 / 100, the /rpc and service_role allowlists, the matrix, the write-limit table).
+
 ### Job schedule (migration `20261207000100_background_job_schedule`, ADR-0007)
 
 `private.install_job_schedule()` is security invoker, has `search_path = pg_catalog, pg_temp`, and is revoked from `public`, `anon`, `authenticated` and `service_role`: only the owner (`postgres`, as in the SQL Editor) runs it. The jobs it creates call the cron routes with `Authorization: Bearer <secret>`, read from Supabase Vault at each run, so the secret is never stored in `cron.job` and rotating it is a Vault update plus the same value in Vercel's `CRON_SECRET`. The routes still refuse a missing or short secret (`src/lib/cron/auth.ts`). Tests: `300_job_schedule.test.sql` (grants, refusals, and the five jobs (`rec-reports-checklists` since `20261208000100`) against stand-ins for pg_cron, pg_net and Vault).
@@ -615,7 +659,7 @@ Append-only, written by a trigger in the same transaction as every change to a P
 | Class | Examples | Who can read |
 | --- | --- | --- |
 | Public | Facility name, space names | Anyone in the org |
-| Internal | Schedules, tasks, notices, forms, checklist answers, module switches | Org members in scope |
+| Internal | Schedules, tasks, notices, forms, checklist answers, module switches, daily log entries and handoff reads, headcounts | Org members in scope |
 | Confidential | Incident and accident reports: summary, answers, people involved and witnesses (`incidents`, `incident_parties`), notes (`incident_history`) | The module's `admin` at the location, plus the reporter for their own report |
 | Restricted | Injury and medical details of an accident (`incident_sensitive_details`): the injured person, guardian, body parts, injury types, treatment, staff-injury facts; later accident photos | `accidents` = `admin` at the location (and platform admins) only, through `get_accident_details`. Never in events, notifications, errors, logs or the audit log. Every read is recorded in the audit log (who, when, which report) |
 

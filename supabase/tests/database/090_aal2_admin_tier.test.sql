@@ -5,7 +5,7 @@
 begin;
 -- Needed by `supabase test db` (a no-op if pgTAP is already there, as in scripts/db/test-local.sh).
 create extension if not exists pgtap with schema extensions;
-select plan(238 + 18 * (select count(*)::int from pg_class c
+select plan(256 + 18 * (select count(*)::int from pg_class c
   where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p') and (c.relname = 'organizations'
     or exists (select 1 from pg_attribute a where a.attrelid = c.oid and a.attname = 'organization_id' and not a.attisdropped))));
 
@@ -316,6 +316,29 @@ from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc)
 set constraints public.incidents_accident_details immediate;
 set constraints public.incidents_accident_details deferred;
 -- END PHASE 4B ROWS
+
+-- BEGIN PHASE 4C ROWS: byte-identical in every file that uses it (020, 050, 090, 100).
+-- Phase 4c rows: in each organization (A1 by staff A1, B1 by staff B1) one handoff entry in the daily log, one read of it
+-- by the organization admin, one counting point and one headcount, written with the owner's rights (the API roles cannot
+-- write these tables). daily_log_categories already has rows: every organization gets the default categories.
+insert into public.daily_log_entries (id, organization_id, location_id, business_date, space_id, author_person_id, category_id,
+                                      body, is_handoff, client_submission_id)
+select pg_temp.id('dle_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), current_date, pg_temp.id(v.sp), pg_temp.id(v.person),
+       (select c.id from public.daily_log_categories c where c.organization_id = pg_temp.id(v.org) and c.key = 'general'),
+       'Handoff note ' || v.k, true, pg_temp.id('dle_csid_' || v.k)
+from (values ('a', 'org_a', 'loc_a1', 'space_a1', 'p_staff_a1'), ('b', 'org_b', 'loc_b1', 'space_b1', 'p_staff_b1')) v (k, org, loc, sp, person);
+insert into public.daily_log_reads (organization_id, location_id, entry_id, person_id)
+select pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('dle_' || v.k), pg_temp.id(v.person)
+from (values ('a', 'org_a', 'loc_a1', 'p_orgadmin_a'), ('b', 'org_b', 'loc_b1', 'p_orgadmin_b')) v (k, org, loc, person);
+insert into public.headcount_points (id, organization_id, location_id, space_id, label)
+select pg_temp.id('hcp_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id(v.sp), 'Deck ' || v.k
+from (values ('a', 'org_a', 'loc_a1', 'space_a1'), ('b', 'org_b', 'loc_b1', 'space_b1')) v (k, org, loc, sp);
+insert into public.headcounts (organization_id, location_id, space_id, point_id, counted_at, count, entered_by_person_id,
+                               client_submission_id)
+select pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id(v.sp), pg_temp.id('hcp_' || v.k), now(), 12, pg_temp.id(v.person),
+       pg_temp.id('hc_csid_' || v.k)
+from (values ('a', 'org_a', 'loc_a1', 'space_a1', 'p_staff_a1'), ('b', 'org_b', 'loc_b1', 'space_b1', 'p_staff_b1')) v (k, org, loc, sp, person);
+-- END PHASE 4C ROWS
 
 
 -- BEGIN GENERIC HELPERS: byte-identical in every file that uses them (020, 090).
@@ -718,7 +741,18 @@ insert into cases values
   (84, 'add_incident_note',            $$public.add_incident_note(pg_temp.id('inc_a'), 'matrix note')$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
   (85, 'accident_summaries',           $$(select count(*) from public.accident_summaries(pg_temp.id('loc_a1')))$$, '^ERR 42501$', '^[1-9][0-9]*$'),
   -- Phase 4b review fixes (20261209000200): the audited read of injury details (accidents admin at aal2 only)
-  (86, 'get_accident_details',         $$(select count(*) from public.get_accident_details(pg_temp.id('inc_a')))$$, '^ERR 42501$', '^1$');
+  (86, 'get_accident_details',         $$(select count(*) from public.get_accident_details(pg_temp.id('inc_a')))$$, '^ERR 42501$', '^1$'),
+  -- Phase 4c (20261210000100): daily log, headcounts, admin home, starter checklists (the Phase 4c rows: handoff dle_a and
+  -- counting point hcp_a at A1)
+  (87, 'save_daily_log_category',      $$public.save_daily_log_category(pg_temp.id('org_a'), 'Matrix category')$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
+  (88, 'archive_daily_log_category',   $$public.archive_daily_log_category((select c.id from public.daily_log_categories c where c.organization_id = pg_temp.id('org_a') and c.key = 'guest'))$$, '^ERR 42501$', '^$'),
+  (89, 'post_daily_log_entry',         $$public.post_daily_log_entry(pg_temp.id('loc_a1'), (select c.id from public.daily_log_categories c where c.organization_id = pg_temp.id('org_a') and c.key = 'general'), 'Matrix entry', gen_random_uuid())$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
+  (90, 'mark_handoff_read',            $$public.mark_handoff_read(pg_temp.id('dle_a'))$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
+  (91, 'save_headcount_point',         $$public.save_headcount_point(pg_temp.id('loc_a1'), pg_temp.id('space_a1'), 'Matrix point')$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
+  (92, 'archive_headcount_point',      $$public.archive_headcount_point(pg_temp.id('hcp_a'))$$, '^ERR 42501$', '^$'),
+  (93, 'record_headcount',             $$public.record_headcount(pg_temp.id('loc_a1'), pg_temp.id('space_a1'), 5, gen_random_uuid())$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
+  (94, 'admin_attention',              $$(select count(*) from public.admin_attention(pg_temp.id('loc_a1')))$$, '^ERR 42501$', '^1$'),
+  (95, 'apply_starter_checklists',     $$public.apply_starter_checklists(pg_temp.id('loc_a1'), '{gym_opening}')::text$$, '^ERR 42501$', '^[{][0-9a-f-]{36}[}]$');
 
 -- Every function a signed-in user can call through /rpc is in the table above (a new one must be added on purpose).
 select is((select coalesce(string_agg(p.proname, ', ' order by p.proname), '') from pg_proc p

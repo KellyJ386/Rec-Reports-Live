@@ -28,7 +28,8 @@ Organization → Location → Space (a resource) → optional sub-space (a lane,
 | workflows | `outbox_events`, `outbox_event_handlers`, `task_templates`, `workflow_rules`, `tasks`, `task_events` |
 | forms, checklists | `form_templates`, `form_template_versions`, `checklist_assignments`, `checklist_runs` (built in Phase 4a; answers live on the run); `location_modules` (module switches) |
 | incidents | `incident_forms`, `incidents`, `incident_parties`, `incident_sensitive_details`, `incident_history`, `incident_reviews` |
-| communications | `messages`, `message_recipients`, `notices`, `notice_audiences`, `acknowledgments`, `shift_handoffs` (not built yet), `notifications`, `notification_deliveries`, `push_subscriptions`, `notification_preferences` |
+| daily log, headcounts | `daily_log_categories`, `daily_log_entries` (handoffs are entries with `is_handoff`), `daily_log_reads`, `headcount_points`, `headcounts` (built in Phase 4c) |
+| communications | `messages`, `message_recipients`, `notices`, `notice_audiences`, `acknowledgments`, `notifications`, `notification_deliveries`, `push_subscriptions`, `notification_preferences` |
 | audit | `audit_log` |
 
 Key constraints:
@@ -239,3 +240,33 @@ Seeded defaults changed: `accidents` staff `edit` (was none), manager `view` (wa
 | `accident.reviewed` | **no** | `incident_history` | `transition_incident` on an accident, every status change, at most 10 per report per clock hour (same bucket) | `incident_id, location_id` only |
 
 Accidents never feed the task engine: `accident.*` is not in `private.workflow_trigger_types()`, so no workflow rule can name them. Notes emit nothing.
+
+## Phase 4c schema (built)
+
+Migration: `20261210000100_daily_log_headcounts_admin_home`. Access rules, levels and RPC contracts are in `docs/SECURITY.md` ("Daily log, headcounts, admin home"). Same conventions as Phases 4a and 4b: composite FKs, immutable `id` / `organization_id` / `location_id` (plus the columns listed), server timestamps, `finite_<column>` CHECKs, RLS with SELECT policies only, `zz_audit`. No tenant and no service_role has INSERT, UPDATE or DELETE, and service_role has no SELECT on any of these tables: every write is a SECURITY DEFINER RPC and the worker reads through `worker_*` functions.
+
+| Table | Scope | Notes that differ from the obvious |
+| --- | --- | --- |
+| `daily_log_categories` | org | `key` (`unique (organization_id, key)`, immutable, made from the label), `label` (1-100, unique among active categories per org, case-insensitive), `sort_order`, `archived_at`. At most 50 per organization. Seeded for every organization (backfilled; new ones through `tg_organization_bootstrap` calling `private.seed_daily_log_categories`): General, Facility, Guest, Safety, Staffing, Maintenance note. |
+| `daily_log_entries` | location | `business_date` (the local date at the location when written, set by the RPC), optional `space_id` (FK pinned to the location), `author_person_id`, `category_id`, `body` (1-2000, trimmed), `is_handoff`, `corrects_entry_id` (an earlier entry of the same location: FK `(corrects_entry_id, organization_id, location_id)` plus trigger `daily_log_entries_validate` for "earlier"; the original stays), `client_submission_id` NOT NULL (`unique (author_person_id, client_submission_id)`), `events_capped` (handoffs only). **Append-only**: UPDATE, DELETE and TRUNCATE raise for every role; a DELETE passes only as the cascade of deleting the organization. |
+| `daily_log_reads` | location | `entry_id` (FK `(entry_id, organization_id, location_id)`, cascade), `person_id`, `read_at` (server time). `unique (entry_id, person_id)`. Append-only (a DELETE passes only as the cascade of its entry). Written only by `mark_handoff_read`. |
+| `headcount_points` | location | `space_id` (immutable, FK pinned to the location), `label` (1-100, unique among active points per location, case-insensitive), `times time[]` (null = any time, else 1-24 distinct local times of day; `private.valid_count_times`), `archived_at`, `created_by_person_id`. At most 100 active per location. `unique (id, organization_id, location_id, space_id)` so a count can pin its point to its space. |
+| `headcounts` | location | `space_id`, `point_id` (FK `(point_id, organization_id, location_id, space_id)`: the point must belong to the same space), `counted_at` (CHECK `headcounts_counted_at_window`: at most 5 minutes after and 7 days before `created_at`), `count` 0-100000, `capacity` (the space's capacity when entered; null = none), `over_capacity` (CHECK: `capacity` set and `count > capacity`), `entered_by_person_id`, `note` (1-500, trimmed), `client_submission_id` NOT NULL (`unique (entered_by_person_id, client_submission_id)`), `events_capped` (over-capacity counts only). Counts are entered by staff, never detected. **Append-only**: a wrong count is fixed by entering a new one. |
+| `form_templates` (changed) | org or location | New column `starter_key` (one of `private.starter_checklist_keys()`: pool_opening, pool_closing, gym_opening, gym_closing, fitness_floor_walk, building_close; only on a location checklist form; immutable; unique per (location, key) through index `form_templates_starter_key`). Written only by `apply_starter_checklists`. |
+
+**Audit.** Every insert, update and delete of the five new tables is audited. Redactions added: `daily_log_entries.body`, `headcounts.note`. Category and point labels are configuration and stay readable.
+
+**Indexes for the admin home.** `daily_log_entries_handoff_idx (organization_id, location_id, created_at) where is_handoff` and `headcounts_location_idx (organization_id, location_id, counted_at)` are new; every other count of `admin_attention` uses an index that already existed (`tasks_org_location_status_idx`, `shifts_org_location_time_idx`, `checklist_runs_location_idx`, `incidents_location_idx`, `time_off_requests_pending_idx`, `shift_swaps_location_idx`, `shift_claims_location_idx`, `daily_log_reads` unique key).
+
+Seeded defaults: `daily_log` and `headcounts` are edit / admin / admin (staff / manager / admin), as seeded in Phase 1 (restated by the migration).
+
+### Outbox event types emitted by Phase 4c (schema_version 1)
+
+Neither type is a workflow trigger: a handoff is a note for people, not work, and an over-capacity count is an alert to the manager on shift; neither should create tasks without a reviewed reason. Adding either to `private.workflow_trigger_types()` later needs its own migration.
+
+| Type | Entity | Emitted by | Payload |
+| --- | --- | --- | --- |
+| `handoff.posted` | `daily_log_entries` | `post_daily_log_entry` with `p_is_handoff`, once per entry, at most 20 per location per clock hour (bucket `daily_log.handoff_posted`; over the cap: not emitted, `events_capped`) | `entry_id, location_id, business_date ('YYYY-MM-DD'), anchor_at (= created_at)` |
+| `headcount.over_capacity` | `headcounts` | `record_headcount` when the space has a capacity and the count is above it; at most 2 per person per clock hour (bucket `headcounts.over_capacity_person`) and 4 per space per clock hour (bucket `headcounts.over_capacity`); over either cap: not emitted, `events_capped` | `headcount_id, location_id, space_id, count, capacity, anchor_at (= counted_at)` |
+
+No payload carries an entry body, a note, a category or point label, or a name. Recipients come from `worker_handoff_recipients` and `worker_over_capacity_recipients` (see `docs/SECURITY.md`); the notification handlers are not wired yet.

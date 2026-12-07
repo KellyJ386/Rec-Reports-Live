@@ -5,7 +5,7 @@
 begin;
 -- Needed by `supabase test db` (a no-op if pgTAP is already there, as in scripts/db/test-local.sh).
 create extension if not exists pgtap with schema extensions;
-select plan(332);
+select plan(344);
 
 -- Independent of supabase/seed.sql: clear the mock Phase 2 business rows a seeded database may hold, so counts below see only this file's rows.
 -- Triggers are skipped (replica role) so neither the audit log nor the append-only guards see the cleanup; children go first.
@@ -346,6 +346,29 @@ set constraints public.incidents_accident_details immediate;
 set constraints public.incidents_accident_details deferred;
 -- END PHASE 4B ROWS
 
+-- BEGIN PHASE 4C ROWS: byte-identical in every file that uses it (020, 050, 090, 100).
+-- Phase 4c rows: in each organization (A1 by staff A1, B1 by staff B1) one handoff entry in the daily log, one read of it
+-- by the organization admin, one counting point and one headcount, written with the owner's rights (the API roles cannot
+-- write these tables). daily_log_categories already has rows: every organization gets the default categories.
+insert into public.daily_log_entries (id, organization_id, location_id, business_date, space_id, author_person_id, category_id,
+                                      body, is_handoff, client_submission_id)
+select pg_temp.id('dle_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), current_date, pg_temp.id(v.sp), pg_temp.id(v.person),
+       (select c.id from public.daily_log_categories c where c.organization_id = pg_temp.id(v.org) and c.key = 'general'),
+       'Handoff note ' || v.k, true, pg_temp.id('dle_csid_' || v.k)
+from (values ('a', 'org_a', 'loc_a1', 'space_a1', 'p_staff_a1'), ('b', 'org_b', 'loc_b1', 'space_b1', 'p_staff_b1')) v (k, org, loc, sp, person);
+insert into public.daily_log_reads (organization_id, location_id, entry_id, person_id)
+select pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('dle_' || v.k), pg_temp.id(v.person)
+from (values ('a', 'org_a', 'loc_a1', 'p_orgadmin_a'), ('b', 'org_b', 'loc_b1', 'p_orgadmin_b')) v (k, org, loc, person);
+insert into public.headcount_points (id, organization_id, location_id, space_id, label)
+select pg_temp.id('hcp_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id(v.sp), 'Deck ' || v.k
+from (values ('a', 'org_a', 'loc_a1', 'space_a1'), ('b', 'org_b', 'loc_b1', 'space_b1')) v (k, org, loc, sp);
+insert into public.headcounts (organization_id, location_id, space_id, point_id, counted_at, count, entered_by_person_id,
+                               client_submission_id)
+select pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id(v.sp), pg_temp.id('hcp_' || v.k), now(), 12, pg_temp.id(v.person),
+       pg_temp.id('hc_csid_' || v.k)
+from (values ('a', 'org_a', 'loc_a1', 'space_a1', 'p_staff_a1'), ('b', 'org_b', 'loc_b1', 'space_b1', 'p_staff_b1')) v (k, org, loc, sp, person);
+-- END PHASE 4C ROWS
+
 
 create function pg_temp.val(p_expr text) returns text language plpgsql as $$
 declare v text;
@@ -551,7 +574,9 @@ insert into public.outbox_events (id, organization_id, location_id, type, entity
   (pg_temp.id('ev_od'), pg_temp.id('org_a'), pg_temp.id('loc_a1'), 'task.overdue', 'tasks', pg_temp.id('task_a'), pg_temp.id('ev_od'), '{}'),
   (pg_temp.id('ev_ms'), pg_temp.id('org_a'), null, 'message.sent', 'messages', pg_temp.id('msg_a'), pg_temp.id('ev_ms'), jsonb_build_object('message_id', pg_temp.id('msg_a'))),
   (pg_temp.id('ev_sh'), pg_temp.id('org_a'), pg_temp.id('loc_a1'), 'shift.assigned', 'shifts', pg_temp.id('shift_a1'), pg_temp.id('ev_sh'), jsonb_build_object('shift_id', pg_temp.id('shift_a1'), 'person_id', pg_temp.id('p_staff_a1'))),
-  (pg_temp.id('ev_acc'), pg_temp.id('org_a'), pg_temp.id('loc_a1'), 'accident.submitted', 'incidents', pg_temp.id('inc_a'), pg_temp.id('ev_acc'), jsonb_build_object('incident_id', pg_temp.id('inc_a'), 'location_id', pg_temp.id('loc_a1')));
+  (pg_temp.id('ev_acc'), pg_temp.id('org_a'), pg_temp.id('loc_a1'), 'accident.submitted', 'incidents', pg_temp.id('inc_a'), pg_temp.id('ev_acc'), jsonb_build_object('incident_id', pg_temp.id('inc_a'), 'location_id', pg_temp.id('loc_a1'))),
+  (pg_temp.id('ev_hand'), pg_temp.id('org_a'), pg_temp.id('loc_a1'), 'handoff.posted', 'daily_log_entries', pg_temp.id('dle_a'), pg_temp.id('ev_hand'), jsonb_build_object('entry_id', pg_temp.id('dle_a'), 'location_id', pg_temp.id('loc_a1'))),
+  (pg_temp.id('ev_over'), pg_temp.id('org_a'), pg_temp.id('loc_a1'), 'headcount.over_capacity', 'headcounts', (select h.id from public.headcounts h where h.organization_id = pg_temp.id('org_a') limit 1), pg_temp.id('ev_over'), jsonb_build_object('headcount_id', (select h.id from public.headcounts h where h.organization_id = pg_temp.id('org_a') limit 1), 'location_id', pg_temp.id('loc_a1')));
 insert into public.push_subscriptions (organization_id, person_id, endpoint, p256dh, auth_secret) values (pg_temp.id('org_a'), pg_temp.id('p_staff_a1'), 'https://fcm.googleapis.com/fcm/send/extra', 'BPextraextraextraextra1', 'extraauth1');
 insert into public.notification_deliveries (id, organization_id, notification_id, person_id, channel, status)
 values (pg_temp.id('del_a_push'), pg_temp.id('org_a'), pg_temp.id('notif_a'), pg_temp.id('p_staff_a1'), 'push', 'pending');
@@ -595,7 +620,10 @@ insert into svc_calls values
   (32, 'mark_missed_checklist_runs',    $$public.mark_missed_checklist_runs()$$, false),
   -- 20261209000100 (incidents and accidents)
   (33, 'worker_incident_for_event',     $$(select count(*) from public.worker_incident_for_event(pg_temp.id('ev_acc')))$$, true),
-  (34, 'worker_incident_event_recipients', $$(select count(*) from public.worker_incident_event_recipients(pg_temp.id('ev_acc')))$$, true);
+  (34, 'worker_incident_event_recipients', $$(select count(*) from public.worker_incident_event_recipients(pg_temp.id('ev_acc')))$$, true),
+  -- 20261210000100 (daily log and headcounts)
+  (35, 'worker_handoff_recipients',     $$(select count(*) from public.worker_handoff_recipients(pg_temp.id('ev_hand')))$$, true),
+  (36, 'worker_over_capacity_recipients', $$(select count(*) from public.worker_over_capacity_recipients(pg_temp.id('ev_over')))$$, true);
 -- every one of them is in the call list (the catalog list minus the two grant-only ones)
 select is((select coalesce(string_agg(p.proname, ', ' order by p.proname), '') from pg_proc p
            where p.pronamespace = 'public'::regnamespace and has_function_privilege('service_role', p.oid, 'execute')
