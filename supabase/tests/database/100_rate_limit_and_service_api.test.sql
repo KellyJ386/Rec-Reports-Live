@@ -5,7 +5,7 @@
 begin;
 -- Needed by `supabase test db` (a no-op if pgTAP is already there, as in scripts/db/test-local.sh).
 create extension if not exists pgtap with schema extensions;
-select plan(344);
+select plan(350);
 
 -- Independent of supabase/seed.sql: clear the mock Phase 2 business rows a seeded database may hold, so counts below see only this file's rows.
 -- Triggers are skipped (replica role) so neither the audit log nor the append-only guards see the cleanup; children go first.
@@ -568,6 +568,12 @@ values (pg_temp.id('del_a_email'), pg_temp.id('org_a'), pg_temp.id('notif_a'), p
 insert into public.notices (id, organization_id, location_id, title, body) values (pg_temp.id('notice_live_a'), pg_temp.id('org_a'), null, 'Live A', 'x');
 insert into public.notice_audiences (organization_id, notice_id, location_id) values (pg_temp.id('org_a'), pg_temp.id('notice_live_a'), null);
 update public.notices set status = 'published', publish_at = now() - interval '1 hour', published_at = now() - interval '1 hour' where id = pg_temp.id('notice_live_a');
+-- 20261210000200 (L3): worker_over_capacity_recipients answers only for a count that is over capacity and not capped, so
+-- ev_over points at a real over-capacity count (60 counted, capacity 50).
+insert into public.headcounts (id, organization_id, location_id, space_id, counted_at, count, capacity, over_capacity,
+                               entered_by_person_id, client_submission_id)
+values (pg_temp.id('hc_over_a'), pg_temp.id('org_a'), pg_temp.id('loc_a1'), pg_temp.id('space_a1'), now(), 60, 50, true,
+        pg_temp.id('p_staff_a1'), pg_temp.id('hc_over_csid_a'));
 insert into public.outbox_events (id, organization_id, location_id, type, entity_table, entity_id, correlation_id, payload) values
   (pg_temp.id('ev_tk'), pg_temp.id('org_a'), pg_temp.id('loc_a1'), 'task.created', 'tasks', pg_temp.id('task_a'), pg_temp.id('ev_tk'), '{}'),
   (pg_temp.id('ev_nt'), pg_temp.id('org_a'), null, 'notice.published', 'notices', pg_temp.id('notice_live_a'), pg_temp.id('ev_nt'), '{}'),
@@ -576,7 +582,7 @@ insert into public.outbox_events (id, organization_id, location_id, type, entity
   (pg_temp.id('ev_sh'), pg_temp.id('org_a'), pg_temp.id('loc_a1'), 'shift.assigned', 'shifts', pg_temp.id('shift_a1'), pg_temp.id('ev_sh'), jsonb_build_object('shift_id', pg_temp.id('shift_a1'), 'person_id', pg_temp.id('p_staff_a1'))),
   (pg_temp.id('ev_acc'), pg_temp.id('org_a'), pg_temp.id('loc_a1'), 'accident.submitted', 'incidents', pg_temp.id('inc_a'), pg_temp.id('ev_acc'), jsonb_build_object('incident_id', pg_temp.id('inc_a'), 'location_id', pg_temp.id('loc_a1'))),
   (pg_temp.id('ev_hand'), pg_temp.id('org_a'), pg_temp.id('loc_a1'), 'handoff.posted', 'daily_log_entries', pg_temp.id('dle_a'), pg_temp.id('ev_hand'), jsonb_build_object('entry_id', pg_temp.id('dle_a'), 'location_id', pg_temp.id('loc_a1'))),
-  (pg_temp.id('ev_over'), pg_temp.id('org_a'), pg_temp.id('loc_a1'), 'headcount.over_capacity', 'headcounts', (select h.id from public.headcounts h where h.organization_id = pg_temp.id('org_a') limit 1), pg_temp.id('ev_over'), jsonb_build_object('headcount_id', (select h.id from public.headcounts h where h.organization_id = pg_temp.id('org_a') limit 1), 'location_id', pg_temp.id('loc_a1')));
+  (pg_temp.id('ev_over'), pg_temp.id('org_a'), pg_temp.id('loc_a1'), 'headcount.over_capacity', 'headcounts', pg_temp.id('hc_over_a'), pg_temp.id('ev_over'), jsonb_build_object('headcount_id', pg_temp.id('hc_over_a'), 'location_id', pg_temp.id('loc_a1')));
 insert into public.push_subscriptions (organization_id, person_id, endpoint, p256dh, auth_secret) values (pg_temp.id('org_a'), pg_temp.id('p_staff_a1'), 'https://fcm.googleapis.com/fcm/send/extra', 'BPextraextraextraextra1', 'extraauth1');
 insert into public.notification_deliveries (id, organization_id, notification_id, person_id, channel, status)
 values (pg_temp.id('del_a_push'), pg_temp.id('org_a'), pg_temp.id('notif_a'), pg_temp.id('p_staff_a1'), 'push', 'pending');
@@ -623,7 +629,9 @@ insert into svc_calls values
   (34, 'worker_incident_event_recipients', $$(select count(*) from public.worker_incident_event_recipients(pg_temp.id('ev_acc')))$$, true),
   -- 20261210000100 (daily log and headcounts)
   (35, 'worker_handoff_recipients',     $$(select count(*) from public.worker_handoff_recipients(pg_temp.id('ev_hand')))$$, true),
-  (36, 'worker_over_capacity_recipients', $$(select count(*) from public.worker_over_capacity_recipients(pg_temp.id('ev_over')))$$, true);
+  (36, 'worker_over_capacity_recipients', $$(select count(*) from public.worker_over_capacity_recipients(pg_temp.id('ev_over')))$$, true),
+  -- 20261210000200 (Phase 4c review fixes)
+  (37, 'worker_place_for_event',        $$(select count(*) from public.worker_place_for_event(pg_temp.id('ev_over')))$$, true);
 -- every one of them is in the call list (the catalog list minus the two grant-only ones)
 select is((select coalesce(string_agg(p.proname, ', ' order by p.proname), '') from pg_proc p
            where p.pronamespace = 'public'::regnamespace and has_function_privilege('service_role', p.oid, 'execute')

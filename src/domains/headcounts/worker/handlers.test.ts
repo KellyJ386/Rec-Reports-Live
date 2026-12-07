@@ -6,17 +6,22 @@ import {
   createOverCapacityNotifyHandler,
   overCapacityTitle,
 } from './handlers';
-import type { OverCapacityNotifier } from './types';
+import type { CountPlace, OverCapacityNotifier } from './types';
 
 const ctx: HandlerContext = { checkpoint: async () => {} };
 type Note = Parameters<OverCapacityNotifier['createNotifications']>[0];
 
-function setup(people: string[], payload: Record<string, unknown> = { count: 120, capacity: 100 }) {
+function setup(
+  people: string[],
+  payload: Record<string, unknown> = { count: 120, capacity: 100 },
+  place: CountPlace | null = { locationName: 'Lakeside', spaceName: 'Main Gym' },
+) {
   const sent: Note[] = [];
   const seen = new Set<string>();
   const handler = createOverCapacityNotifyHandler({
     counts: {
       recipients: async () => people.map((personId) => ({ personId, reason: 'manager_on_shift' })),
+      place: async () => place,
     },
     notifier: {
       async createNotifications(n) {
@@ -40,7 +45,7 @@ function setup(people: string[], payload: Record<string, unknown> = { count: 120
 describe('over capacity notify handler', () => {
   it('registers headcount.over_capacity', () => {
     const pairs = createOverCapacityHandlers({
-      counts: { recipients: async () => [] },
+      counts: { recipients: async () => [], place: async () => null },
       notifier: { createNotifications: async () => 0 },
     });
     expect(pairs.map((p) => p.type)).toEqual(OVER_CAPACITY_EVENT_TYPES);
@@ -55,7 +60,7 @@ describe('over capacity notify handler', () => {
     expect(sent[0]?.personIds).toEqual(['a', 'b']);
   });
 
-  it('names the numbers and nothing else, with no body', async () => {
+  it('names the space and the numbers and nothing else, with no body', async () => {
     const { sent, handler, event } = setup(['a'], {
       count: 120,
       capacity: 100,
@@ -64,12 +69,24 @@ describe('over capacity notify handler', () => {
     });
     await handler.run(event, ctx);
     expect(sent[0]).toMatchObject({
-      title: 'A space is over capacity: 120 counted, capacity 100',
+      title: 'Main Gym is over capacity: 120 counted, capacity 100',
       body: null,
       linkPath: '/app/headcounts',
       urgency: 'high',
     });
     expect(JSON.stringify(sent[0])).not.toMatch(/SECRET/);
+  });
+
+  it('says "A space" without a space name', async () => {
+    const { sent, handler, event } = setup(['a'], { count: 120, capacity: 100 }, null);
+    await handler.run(event, ctx);
+    expect(sent[0]?.title).toBe('A space is over capacity: 120 counted, capacity 100');
+    expect(
+      overCapacityTitle({ count: 5, capacity: 3 }, { locationName: 'L', spaceName: ' ' }),
+    ).toBe('A space is over capacity: 5 counted, capacity 3');
+    expect(overCapacityTitle({}, { locationName: 'L', spaceName: 'Main Gym' })).toBe(
+      'Main Gym is over capacity',
+    );
   });
 
   it('falls back to a fixed title when the numbers are missing or not numbers', () => {
@@ -91,7 +108,7 @@ describe('over capacity notify handler', () => {
       tasks: {} as never,
       notifier: {} as never,
       external: createOverCapacityHandlers({
-        counts: { recipients: async () => [] },
+        counts: { recipients: async () => [], place: async () => null },
         notifier: { createNotifications: async () => 0 },
       }),
     });

@@ -16,10 +16,12 @@ import {
 } from './helpers';
 import {
   categoryArchiveSchema,
+  categoryReorderSchema,
   categorySaveSchema,
   archiveCategory,
   listCategories,
-  moveCategoryPlan,
+  moveCategoryOrder,
+  reorderCategories,
   saveCategory,
 } from '@/domains/daily-log';
 
@@ -63,7 +65,10 @@ export async function archiveCategoryAction(
   return fromResult(formData, result, parsed.data.archived ? 'Archived.' : 'Restored.');
 }
 
-/** Move one active category up or down by one place. The server works out the new order. */
+/**
+ * Move one active category up or down by one place. The server works out the new order and saves
+ * it in one call (reorder_daily_log_categories), so a move never half-happens.
+ */
 export async function moveCategoryAction(
   _previous: AdminFormState,
   formData: FormData,
@@ -76,22 +81,11 @@ export async function moveCategoryAction(
   const all = await listCategories(orgId);
   if (!all.ok) return bad(formData, all.message);
   if (!all.data.some((c) => c.id === id)) return bad(formData, BAD_ID);
-  const plan = moveCategoryPlan(all.data, id, direction);
-  if (plan.length === 0) return { ok: true, message: 'Already there.' };
-  for (const row of plan) {
-    const parsed = categorySaveSchema.safeParse({
-      organization_id: orgId,
-      label: row.label,
-      sort_order: row.sort_order,
-      category_id: row.id,
-    });
-    if (!parsed.success) return zodProblem(formData, parsed.error);
-    const result = await saveCategory(parsed.data);
-    if (!result.ok) {
-      revalidatePath(PATH);
-      return bad(formData, result.message);
-    }
-  }
-  revalidatePath(PATH);
-  return { ok: true, message: 'Moved.' };
+  const ids = moveCategoryOrder(all.data, id, direction);
+  if (!ids) return { ok: true, message: 'Already there.' };
+  const parsed = categoryReorderSchema.safeParse({ organization_id: orgId, ids });
+  if (!parsed.success) return zodProblem(formData, parsed.error);
+  const result = await reorderCategories(orgId, parsed.data.ids);
+  if (result.ok) revalidatePath(PATH);
+  return fromResult(formData, result, 'Moved.');
 }

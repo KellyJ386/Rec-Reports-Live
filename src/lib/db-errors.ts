@@ -98,6 +98,13 @@ const TRIGGER_MESSAGES: ReadonlyArray<readonly [string, string]> = [
     'A correction must point at an earlier entry of this location.',
   ],
   ['is append-only', 'Entries and counts cannot be changed or removed. Add a new one instead.'],
+  // Phase 4c review fixes (20261210000200). The first is a 42501, so it comes before the plain
+  // "not allowed" mapping.
+  [
+    'only the author or a log admin can correct an entry',
+    'Only the person who wrote an entry, or a log admin, can correct it.',
+  ],
+  ['list every active category once', 'The order is out of date. Reload the page and try again.'],
   ['starter_key cannot be changed', 'A starter checklist cannot change its kind of starter.'],
   ['an entry needs a submission id', 'Reload the page and try again.'],
   ['a count needs a submission id', 'Reload the page and try again.'],

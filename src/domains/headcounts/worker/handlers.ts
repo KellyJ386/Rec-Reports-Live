@@ -1,6 +1,6 @@
-import { chunk } from '@/lib/cron/run-all';
+import { chunk, clip } from '@/lib/cron/run-all';
 import type { EventHandler, HandlerContext, OutboxEvent } from '@/lib/cron/outbox-types';
-import type { OverCapacityNotifier, OverCapacityPort } from './types';
+import type { CountPlace, OverCapacityNotifier, OverCapacityPort } from './types';
 
 /** Ledger name (stored in outbox_event_handlers: add, never rename). */
 export const OVER_CAPACITY_HANDLER_NAME = 'notify_over_capacity_recipients';
@@ -16,22 +16,30 @@ function whole(value: unknown): number | null {
 }
 
 /**
- * The title: the numbers from the event payload (count and capacity: not sensitive), no space or
- * place name (the worker has no read for names) and never a note. Falls back to a fixed sentence
- * when the payload has no usable numbers.
+ * The title: the space name (worker_place_for_event) and the numbers from the event payload
+ * (count and capacity: not sensitive), never a note. Without a space name the sentence says "A
+ * space"; without usable numbers it leaves them out.
  */
-export function overCapacityTitle(payload: Readonly<Record<string, unknown>>): string {
+export function overCapacityTitle(
+  payload: Readonly<Record<string, unknown>>,
+  place: CountPlace | null = null,
+): string {
   const count = whole(payload.count);
   const capacity = whole(payload.capacity);
-  return count !== null && capacity !== null
-    ? `A space is over capacity: ${count} counted, capacity ${capacity}`
-    : 'A space is over capacity';
+  const name = place?.spaceName?.trim();
+  const subject = name ? `${name} is over capacity` : 'A space is over capacity';
+  return clip(
+    count !== null && capacity !== null
+      ? `${subject}: ${count} counted, capacity ${capacity}`
+      : subject,
+    120,
+  );
 }
 
 /**
  * Tells the people the database picks (worker_over_capacity_recipients: managers on shift, else
- * the headcounts admins; the person who counted excluded) that a count is over capacity. No
- * body. A person appears once per event (event + person + kind), so a re-run creates nothing new.
+ * the headcounts admins; the person who counted excluded; nobody for a held-back count) that a
+ * count is over capacity, naming the space. No body. A person appears once per event (event + person + kind), so a re-run creates nothing new.
  */
 export function createOverCapacityNotifyHandler(deps: {
   counts: OverCapacityPort;
@@ -42,7 +50,7 @@ export function createOverCapacityNotifyHandler(deps: {
     async run(event: OutboxEvent, ctx: HandlerContext) {
       const recipients = await deps.counts.recipients(event.id);
       if (recipients.length === 0) return;
-      const title = overCapacityTitle(event.payload);
+      const title = overCapacityTitle(event.payload, await deps.counts.place(event.id));
       const people = [...new Set(recipients.map((r) => r.personId))];
       for (const personIds of chunk(people, NOTIFY_CHUNK)) {
         await ctx.checkpoint();

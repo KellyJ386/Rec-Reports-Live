@@ -4,7 +4,7 @@
 begin;
 -- Needed by `supabase test db` (a no-op if pgTAP is already there, as in scripts/db/test-local.sh).
 create extension if not exists pgtap with schema extensions;
-select plan(107);
+select plan(109);
 
 -- Independent of supabase/seed.sql: clear the mock Phase 2 business rows a seeded database may hold, so counts below see only this file's rows.
 -- Triggers are skipped (replica role) so neither the audit log nor the append-only guards see the cleanup; children go first.
@@ -456,24 +456,33 @@ select pg_temp.act_as('u_staff_a1');
 select is(pg_temp.v(pg_temp.rec('loc_a1', 'space_a1', 61, pg_temp.id('cs_o1'))), pg_temp.gid('o1')::text, 'a retry returns the first count');
 select pg_temp.act_as('postgres');
 select is((select count(*) from public.outbox_events where type = 'headcount.over_capacity'), 1::bigint, 'and emits nothing more');
--- per person: 2 per hour
+-- per person: 1 per hour (20261210000200 L1; o1 was the space's first alert this hour, which also used staff A1's one)
 select pg_temp.act_as('u_staff_a1');
 insert into ids values ('o2', pg_temp.v(pg_temp.rec('loc_a1', 'space_a1', 55, gen_random_uuid()))::uuid);
 insert into ids values ('o3', pg_temp.v(pg_temp.rec('loc_a1', 'space_a1', 56, gen_random_uuid()))::uuid);
 select pg_temp.act_as('postgres');
-select is((select string_agg(events_capped::text, ',' order by count) from public.headcounts where id in (pg_temp.gid('o2'), pg_temp.gid('o3'))), 'false,true',
-  'staff A1''s second over-capacity count alerts, the third saves with events_capped (2 per person per hour)');
-select is((select count(*) from public.outbox_events where type = 'headcount.over_capacity'), 2::bigint, 'two events so far');
+select is((select string_agg(events_capped::text, ',' order by count) from public.headcounts where id in (pg_temp.gid('o2'), pg_temp.gid('o3'))), 'true,true',
+  'staff A1''s second and third over-capacity counts save with events_capped (1 per person per hour)');
+select is((select count(*) from public.outbox_events where type = 'headcount.over_capacity'), 1::bigint, 'one event so far');
 -- per space: 4 per hour
 select pg_temp.act_as('u_manager_a1');
 insert into ids values ('o4', pg_temp.v(pg_temp.rec('loc_a1', 'space_a1', 70, gen_random_uuid()))::uuid);
 insert into ids values ('o5', pg_temp.v(pg_temp.rec('loc_a1', 'space_a1', 71, gen_random_uuid()))::uuid);
 select pg_temp.act_as('u_locadmin_a1');
 insert into ids values ('o6', pg_temp.v(pg_temp.rec('loc_a1', 'space_a1', 72, gen_random_uuid()))::uuid);
+select pg_temp.act_as('u_orgadmin_a');
+insert into ids values ('o7', pg_temp.v(pg_temp.rec('loc_a1', 'space_a1', 73, gen_random_uuid()))::uuid);
 select pg_temp.act_as('postgres');
-select is((select string_agg(events_capped::text, ',' order by count) from public.headcounts where id in (pg_temp.gid('o4'), pg_temp.gid('o5'), pg_temp.gid('o6'))), 'false,false,true',
-  'the manager''s two alert; the location admin''s is the 5th for the space this hour and saves with events_capped');
+select is((select string_agg(events_capped::text, ',' order by count) from public.headcounts where id in (pg_temp.gid('o4'), pg_temp.gid('o5'), pg_temp.gid('o6'), pg_temp.gid('o7'))), 'false,true,false,false',
+  'the manager''s first alerts and second is held back; the location admin and the org admin each alert');
 select is((select count(*) from public.outbox_events where type = 'headcount.over_capacity'), 4::bigint, 'four events for the space this hour');
+-- a fresh allowance (the person counters cleared) still meets the space cap
+delete from private.rate_limit_counters where bucket = 'headcounts.over_capacity_person';
+select pg_temp.act_as('u_staff_a1');
+insert into ids values ('o8', pg_temp.v(pg_temp.rec('loc_a1', 'space_a1', 74, gen_random_uuid()))::uuid);
+select pg_temp.act_as('postgres');
+select is((select events_capped from public.headcounts where id = pg_temp.gid('o8')), true, 'the 5th alert for the space this hour saves with events_capped (4 per space per hour)');
+select is((select count(*) from public.outbox_events where type = 'headcount.over_capacity'), 4::bigint, 'still four events');
 select pg_temp.act_as('u_staff_a2');
 select matches(pg_temp.v(pg_temp.rec('loc_a2', 'space_a2', 31, gen_random_uuid())), '^[0-9a-f-]{36}$', 'twin: another space has its own cap');
 select pg_temp.act_as('postgres');

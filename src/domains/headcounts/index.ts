@@ -17,4 +17,9 @@ export {
   overCapacityTitle,
 } from './worker/handlers';
 export { createOverCapacityPort } from './worker/supabase-ports';
-export type { OverCapacityNotifier, OverCapacityPort, OverCapacityRecipient } from './worker/types';
+export type {
+  CountPlace,
+  OverCapacityNotifier,
+  OverCapacityPort,
+  OverCapacityRecipient,
+} from './worker/types';

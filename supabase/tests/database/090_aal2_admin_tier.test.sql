@@ -5,7 +5,7 @@
 begin;
 -- Needed by `supabase test db` (a no-op if pgTAP is already there, as in scripts/db/test-local.sh).
 create extension if not exists pgtap with schema extensions;
-select plan(256 + 18 * (select count(*)::int from pg_class c
+select plan(258 + 18 * (select count(*)::int from pg_class c
   where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p') and (c.relname = 'organizations'
     or exists (select 1 from pg_attribute a where a.attrelid = c.oid and a.attname = 'organization_id' and not a.attisdropped))));
 
@@ -752,7 +752,9 @@ insert into cases values
   (92, 'archive_headcount_point',      $$public.archive_headcount_point(pg_temp.id('hcp_a'))$$, '^ERR 42501$', '^$'),
   (93, 'record_headcount',             $$public.record_headcount(pg_temp.id('loc_a1'), pg_temp.id('space_a1'), 5, gen_random_uuid())$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
   (94, 'admin_attention',              $$(select count(*) from public.admin_attention(pg_temp.id('loc_a1')))$$, '^ERR 42501$', '^1$'),
-  (95, 'apply_starter_checklists',     $$public.apply_starter_checklists(pg_temp.id('loc_a1'), '{gym_opening}')::text$$, '^ERR 42501$', '^[{][0-9a-f-]{36}[}]$');
+  (95, 'apply_starter_checklists',     $$public.apply_starter_checklists(pg_temp.id('loc_a1'), '{gym_opening}')::text$$, '^ERR 42501$', '^[{][0-9a-f-]{36}[}]$'),
+  -- Phase 4c review fixes (20261210000200)
+  (96, 'reorder_daily_log_categories', $$public.reorder_daily_log_categories(pg_temp.id('org_a'), array(select c.id from public.daily_log_categories c where c.organization_id = pg_temp.id('org_a') and c.archived_at is null order by c.sort_order desc, c.id))$$, '^ERR 42501$', '^$');
 
 -- Every function a signed-in user can call through /rpc is in the table above (a new one must be added on purpose).
 select is((select coalesce(string_agg(p.proname, ', ' order by p.proname), '') from pg_proc p

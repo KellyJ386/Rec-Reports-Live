@@ -37,6 +37,7 @@ import {
   listMyReadEntryIds,
   markHandoffRead,
   postEntry,
+  reorderCategories,
   saveCategory,
 } from './service';
 
@@ -117,6 +118,40 @@ describe('daily log service', () => {
       p_category_id: ID2,
     });
     expect(calls[2]?.args).toEqual({ p_category_id: ID2, p_archived: true });
+  });
+
+  it('reorder_daily_log_categories sends the whole list in one call', async () => {
+    await reorderCategories(ID, [ID2, ID]);
+    expect(calls).toEqual([
+      { name: 'reorder_daily_log_categories', args: { p_organization_id: ID, p_ids: [ID2, ID] } },
+    ]);
+    rpcResult = {
+      data: null,
+      error: { code: '22023', message: 'list every active category once' },
+    };
+    const res = await reorderCategories(ID, [ID]);
+    expect(res).toEqual({
+      ok: false,
+      message: 'The order is out of date. Reload the page and try again.',
+    });
+  });
+
+  it('turns a refused correction into plain words', async () => {
+    rpcResult = {
+      data: null,
+      error: { code: '42501', message: 'only the author or a log admin can correct an entry' },
+    };
+    const res = await postEntry({
+      location_id: ID,
+      category_id: ID2,
+      body: 'x',
+      client_submission_id: ID2,
+      corrects_entry_id: ID,
+    });
+    expect(res).toEqual({
+      ok: false,
+      message: 'Only the person who wrote an entry, or a log admin, can correct it.',
+    });
   });
 
   it('lists one location and one local date, newest first', async () => {

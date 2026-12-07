@@ -327,7 +327,9 @@ select is((select coalesce(string_agg(sig, ', ' order by sig), '') from gf
                                  -- counts only, null for every module the caller lacks the level for
                                  'save_daily_log_category', 'archive_daily_log_category', 'post_daily_log_entry',
                                  'mark_handoff_read', 'save_headcount_point', 'archive_headcount_point', 'record_headcount',
-                                 'admin_attention', 'apply_starter_checklists')),
+                                 'admin_attention', 'apply_starter_checklists',
+                                 -- Phase 4c review fixes (20261210000200): one-call category order
+                                 'reorder_daily_log_categories')),
   '', 'only the reviewed SECURITY DEFINER functions in public are callable by authenticated through /rpc (add new ones here on purpose)');
 
 select is((select coalesce(string_agg(x, ', '), '') from unnest(array[
@@ -361,7 +363,9 @@ select is((select coalesce(string_agg(x, ', '), '') from unnest(array[
              -- Phase 4c (20261210000100)
              'save_daily_log_category', 'archive_daily_log_category', 'post_daily_log_entry',
              'mark_handoff_read', 'save_headcount_point', 'archive_headcount_point', 'record_headcount',
-             'admin_attention', 'apply_starter_checklists']) x
+             'admin_attention', 'apply_starter_checklists',
+             -- Phase 4c review fixes (20261210000200)
+             'reorder_daily_log_categories']) x
            where not exists (select 1 from gf where gf.nspname = 'public' and gf.proname = x and gf.prosecdef)),
   '', 'the /rpc allowlist has no stale entries');
 
@@ -406,7 +410,9 @@ insert into svc_only values
   -- Phase 4b (20261209000100): the incident/accident worker reads (no summary, names or injury details)
   ('public', 'worker_incident_for_event'), ('public', 'worker_incident_event_recipients'),
   -- Phase 4c (20261210000100): who to tell about a handoff / an over-capacity count (person ids and a reason only)
-  ('public', 'worker_handoff_recipients'), ('public', 'worker_over_capacity_recipients');
+  ('public', 'worker_handoff_recipients'), ('public', 'worker_over_capacity_recipients'),
+  -- Phase 4c review fixes (20261210000200): the place of a handoff / over-capacity event (names only)
+  ('public', 'worker_place_for_event');
 
 select is((select coalesce(string_agg(g.sig, ', ' order by g.sig), '') from gf g
            join svc_only s on s.schema_name = g.nspname and s.proname = g.proname

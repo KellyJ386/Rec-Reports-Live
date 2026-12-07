@@ -13,6 +13,7 @@ export {
   listMyReadEntryIds,
   markHandoffRead,
   postEntry,
+  reorderCategories,
   saveCategory,
 } from './service';
 export type { CategoryRow, EntryRow } from './service';
@@ -24,6 +25,7 @@ export {
   HANDOFF_TITLE,
   createHandoffHandlers,
   createHandoffNotifyHandler,
+  handoffTitle,
 } from './worker/handlers';
 export { createHandoffPort } from './worker/supabase-ports';
-export type { HandoffNotifier, HandoffPort, HandoffRecipient } from './worker/types';
+export type { EventPlace, HandoffNotifier, HandoffPort, HandoffRecipient } from './worker/types';

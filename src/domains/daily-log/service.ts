@@ -19,6 +19,7 @@ export type EntryRow = Pick<
   | 'body'
   | 'is_handoff'
   | 'corrects_entry_id'
+  | 'events_capped'
   | 'created_at'
 >;
 export type CategoryRow = Pick<
@@ -27,7 +28,7 @@ export type CategoryRow = Pick<
 >;
 
 const ENTRY_COLUMNS =
-  'id, location_id, business_date, space_id, author_person_id, category_id, body, is_handoff, corrects_entry_id, created_at';
+  'id, location_id, business_date, space_id, author_person_id, category_id, body, is_handoff, corrects_entry_id, events_capped, created_at';
 const CATEGORY_COLUMNS = 'id, key, label, sort_order, archived_at';
 
 function done<T>(error: DbErrorLike | null, data: T): Result<T> {
@@ -131,6 +132,16 @@ export async function saveCategory(input: CategorySave): Promise<Result<string>>
     p_category_id: input.category_id ?? null,
   });
   return done(error, data as string);
+}
+
+/** Put every active category in this order, in one call (reorder_daily_log_categories). */
+export async function reorderCategories(orgId: string, ids: string[]): Promise<Result<null>> {
+  const supabase = await createClient();
+  const { error } = await supabase.rpc('reorder_daily_log_categories', {
+    p_organization_id: orgId,
+    p_ids: ids,
+  });
+  return done(error, null);
 }
 
 export async function archiveCategory(id: string, archived: boolean): Promise<Result<null>> {

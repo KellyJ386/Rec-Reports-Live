@@ -4436,6 +4436,14 @@ export type Database = {
         Args: { p_event_id: string }
         Returns: { person_id: string; reason: string }[]
       }
+      reorder_daily_log_categories: {
+        Args: { p_organization_id: string; p_ids: string[] }
+        Returns: undefined
+      }
+      worker_place_for_event: {
+        Args: { p_event_id: string }
+        Returns: { location_id: string; location_name: string; space_id: string | null; space_name: string | null }[]
+      }
     }
     Enums: {
       permission_level: "none" | "view" | "edit" | "admin"

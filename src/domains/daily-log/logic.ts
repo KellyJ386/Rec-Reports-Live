@@ -1,5 +1,6 @@
-// Pure helpers for the daily log: which handoffs to highlight, the plan for moving a category,
-// and the local date of "today". Nothing here reads or logs an entry body.
+// Pure helpers for the daily log: which handoffs to highlight, the new order when a category
+// moves, who may correct an entry, and the local date of "today". Nothing here reads or logs an
+// entry body.
 import { utcToZonedLocal } from '@/lib/time';
 
 export type EntryLike = {
@@ -29,29 +30,37 @@ export function localDateAt(nowMs: number, timeZone: string): string {
 export type CategoryOrderRow = { id: string; label: string; sort_order: number };
 
 /**
- * Move one active category up or down by one place. Returns the rows whose sort_order must be
- * saved: the whole active list is renumbered 10, 20, 30 ... so equal or gappy numbers never
- * make a move do nothing. Empty when the move is not possible (already first or last, or the
- * category is not in the list).
+ * Move one active category up or down by one place. Returns the ids of every active category in
+ * the new order, for reorder_daily_log_categories (which renumbers them 10, 20, 30 ... in one
+ * call). Null when the move is not possible (already first or last, or the id is not in the list).
  */
-export function moveCategoryPlan(
+export function moveCategoryOrder(
   active: readonly CategoryOrderRow[],
   id: string,
   direction: 'up' | 'down',
-): CategoryOrderRow[] {
-  const sorted = [...active].sort(
-    (a, b) =>
-      a.sort_order - b.sort_order || a.label.localeCompare(b.label) || a.id.localeCompare(b.id),
-  );
-  const at = sorted.findIndex((c) => c.id === id);
+): string[] | null {
+  const ids = [...active]
+    .sort(
+      (a, b) =>
+        a.sort_order - b.sort_order || a.label.localeCompare(b.label) || a.id.localeCompare(b.id),
+    )
+    .map((c) => c.id);
+  const at = ids.indexOf(id);
   const to = direction === 'up' ? at - 1 : at + 1;
-  if (at < 0 || to < 0 || to >= sorted.length) return [];
-  const moved = [...sorted];
-  [moved[at], moved[to]] = [moved[to] as CategoryOrderRow, moved[at] as CategoryOrderRow];
-  const changed: CategoryOrderRow[] = [];
-  moved.forEach((c, i) => {
-    const sort_order = (i + 1) * 10;
-    if (sort_order !== c.sort_order) changed.push({ ...c, sort_order });
-  });
-  return changed;
+  if (at < 0 || to < 0 || to >= ids.length) return null;
+  [ids[at], ids[to]] = [ids[to] as string, ids[at] as string];
+  return ids;
+}
+
+/**
+ * Who may correct an entry: its author, or a daily_log admin at the location. The database
+ * checks the same rule (post_daily_log_entry, 20261210000200); this only decides whether to show
+ * the "Correct this" link.
+ */
+export function canCorrectEntry(
+  entry: Pick<EntryLike, 'author_person_id'>,
+  me: string | null,
+  isLogAdmin: boolean,
+): boolean {
+  return isLogAdmin || (me !== null && entry.author_person_id === me);
 }

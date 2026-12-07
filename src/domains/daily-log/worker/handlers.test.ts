@@ -5,18 +5,23 @@ import {
   HANDOFF_TITLE,
   createHandoffHandlers,
   createHandoffNotifyHandler,
+  handoffTitle,
 } from './handlers';
-import type { HandoffNotifier } from './types';
+import type { EventPlace, HandoffNotifier } from './types';
 
 const ctx: HandlerContext = { checkpoint: async () => {} };
 type Note = Parameters<HandoffNotifier['createNotifications']>[0];
 
-function setup(people: string[]) {
+function setup(
+  people: string[],
+  place: EventPlace | null = { locationName: 'Lakeside Pool', spaceName: 'Lap pool' },
+) {
   const sent: Note[] = [];
   const seen = new Set<string>();
   const handler = createHandoffNotifyHandler({
     handoffs: {
       recipients: async () => people.map((personId) => ({ personId, reason: 'next_shift' })),
+      place: async () => place,
     },
     notifier: {
       async createNotifications(n) {
@@ -45,7 +50,7 @@ function setup(people: string[]) {
 describe('handoff notify handler', () => {
   it('registers handoff.posted', () => {
     const pairs = createHandoffHandlers({
-      handoffs: { recipients: async () => [] },
+      handoffs: { recipients: async () => [], place: async () => null },
       notifier: { createNotifications: async () => 0 },
     });
     expect(pairs.map((p) => p.type)).toEqual(HANDOFF_EVENT_TYPES);
@@ -61,11 +66,23 @@ describe('handoff notify handler', () => {
     expect(sent[0]?.kind).toBe('handoff_posted');
   });
 
-  it('writes a generic title, no body and a link to the log', async () => {
+  it('names the location, with no body and a link to the log', async () => {
     const { sent, handler, event } = setup(['a']);
     await handler.run(event, ctx);
-    expect(sent[0]).toMatchObject({ title: HANDOFF_TITLE, body: null, linkPath: '/app/log' });
+    expect(sent[0]).toMatchObject({
+      title: 'Handoff posted at Lakeside Pool',
+      body: null,
+      linkPath: '/app/log',
+    });
     expect(JSON.stringify(sent[0])).not.toMatch(/SECRET/);
+  });
+
+  it('falls back to a generic title without a place', async () => {
+    const { sent, handler, event } = setup(['a'], null);
+    await handler.run(event, ctx);
+    expect(sent[0]?.title).toBe(HANDOFF_TITLE);
+    expect(handoffTitle({ locationName: '  ', spaceName: null })).toBe(HANDOFF_TITLE);
+    expect(handoffTitle({ locationName: 'x'.repeat(300), spaceName: null }).length).toBe(120);
   });
 
   it('does nothing without recipients', async () => {
@@ -81,7 +98,7 @@ describe('handoff notify handler', () => {
       tasks: {} as never,
       notifier: {} as never,
       external: createHandoffHandlers({
-        handoffs: { recipients: async () => [] },
+        handoffs: { recipients: async () => [], place: async () => null },
         notifier: { createNotifications: async () => 0 },
       }),
     });

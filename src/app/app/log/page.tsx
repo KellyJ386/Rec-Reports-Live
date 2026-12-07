@@ -7,10 +7,12 @@ import { currentTimeMs } from '@/experiences/employee/clock';
 import { chooseStaffPlace } from '@/experiences/employee/places';
 import { StaffNav, Paragraphs } from '@/experiences/employee/ui';
 import { markReadAction, postEntryAction } from '@/experiences/employee/actions/log';
+import { hasPermission } from '@/experiences/admin/access';
 import { newSubmissionId } from '@/experiences/checklists/ids';
 import { FillForm } from '@/experiences/checklists/fill-form';
 import { loadNames, nameOf } from '@/experiences/schedule/lookups';
 import {
+  canCorrectEntry,
   listCategories,
   listEntries,
   listMyReadEntryIds,
@@ -72,10 +74,11 @@ async function LogBody({
 }) {
   const { location, places, canEdit } = choice;
   const today = localDateAt(currentTimeMs(), location.timezone);
-  const [entries, categories, spaces] = await Promise.all([
+  const [entries, categories, spaces, isLogAdmin] = await Promise.all([
     listEntries(orgId, location.id, today, page),
     listCategories(orgId, true),
     listSpaces(orgId, location.id),
+    hasPermission(orgId, location.id, 'daily_log', 'admin'),
   ]);
   if (!entries.ok) return <ErrorMessage message={entries.message} />;
   const rows = entries.data.rows;
@@ -95,11 +98,24 @@ async function LogBody({
   const unread = unreadHandoffIds(rows, reads && reads.ok ? reads.data : new Set(), personId);
   const categoryName = new Map(categories.ok ? categories.data.map((c) => [c.id, c.label]) : []);
   const spaceName = new Map(spaces.ok ? spaces.data.map((s) => [s.id, s.name]) : []);
-  const corrected = new Set(rows.map((r) => r.corrects_entry_id).filter((i) => i !== null));
+  // Who corrected each entry on this page (the original stays; a correction is a newer entry).
+  const correctedBy = new Map<string, string[]>();
+  for (const r of rows) {
+    if (!r.corrects_entry_id) continue;
+    correctedBy.set(r.corrects_entry_id, [
+      ...(correctedBy.get(r.corrects_entry_id) ?? []),
+      r.author_person_id,
+    ]);
+  }
+  // Only the author of an entry or a log admin may correct it (the database checks this too).
+  const mayCorrect = (e: { author_person_id: string }) =>
+    canEdit && canCorrectEntry(e, personId, isLogAdmin);
   const correctId = z.guid().safeParse(correct);
   const target = canEdit && correctId.success ? await getEntry(orgId, correctId.data) : null;
   const correcting =
-    target && target.ok && target.data?.location_id === location.id ? target.data : null;
+    target && target.ok && target.data?.location_id === location.id && mayCorrect(target.data)
+      ? target.data
+      : null;
   const active = categories.ok ? categories.data.filter((c) => !c.archived_at) : [];
 
   return (
@@ -193,20 +209,29 @@ async function LogBody({
             <p>
               {unread.has(e.id) ? <strong>Handoff, not read yet. </strong> : null}
               {e.is_handoff && !unread.has(e.id) ? <strong>Handoff. </strong> : null}
+              {isLogAdmin && e.is_handoff && e.events_capped ? (
+                <strong>Alert held back. </strong>
+              ) : null}
               {categoryName.get(e.category_id) ?? 'Entry'}
               {e.space_id && spaceName.get(e.space_id) ? `, ${spaceName.get(e.space_id)}` : ''}
               <br />
               {nameOf(names, e.author_person_id)}, {formatInZone(e.created_at, location.timezone)}
             </p>
             {e.corrects_entry_id ? <p>This corrects an earlier entry.</p> : null}
-            {corrected.has(e.id) ? <p>Corrected by a newer entry.</p> : null}
+            {correctedBy.has(e.id) ? (
+              <p>
+                Corrected by{' '}
+                {[...new Set(correctedBy.get(e.id))].map((p) => nameOf(names, p)).join(', ')} in a
+                newer entry.
+              </p>
+            ) : null}
             <Paragraphs text={e.body} />
             {unread.has(e.id) ? (
               <ActionForm action={markReadAction} submitLabel="Mark read">
                 <input type="hidden" name="entry_id" value={e.id} />
               </ActionForm>
             ) : null}
-            {canEdit && !corrected.has(e.id) ? (
+            {mayCorrect(e) && !correctedBy.has(e.id) ? (
               <p>
                 <Link
                   href={`${buildHref('/app/log', { location: location.id, correct: e.id })}#add`}

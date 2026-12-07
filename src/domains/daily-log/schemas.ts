@@ -1,6 +1,7 @@
 // Input validation for the daily log domain. Mirrors the RPCs of
 // supabase/migrations/20261210000100_daily_log_headcounts_admin_home.sql (save_daily_log_category,
-// archive_daily_log_category, post_daily_log_entry, mark_handoff_read): same limits. The database
+// archive_daily_log_category, post_daily_log_entry, mark_handoff_read) and of
+// 20261210000200 (reorder_daily_log_categories): same limits. The database
 // stays the authority; these schemas reject bad input before it reaches an RPC. Strict objects:
 // unknown keys are rejected. Messages are plain sentences that never repeat what was typed: an
 // entry body is free text that may hold names.
@@ -41,6 +42,15 @@ export const categorySaveSchema = z.strictObject({
   label: text(1, MAX_CATEGORY_LABEL, 'A label needs 1 to 100 characters'),
   sort_order: z.number().int().min(0).max(MAX_SORT_ORDER).nullable().optional(),
   category_id: optionalId,
+});
+
+/** reorder_daily_log_categories: every active category, once. */
+export const categoryReorderSchema = z.strictObject({
+  organization_id: ID,
+  ids: z
+    .array(ID)
+    .max(MAX_CATEGORIES)
+    .refine((v) => new Set(v).size === v.length, 'List every category once'),
 });
 
 /** archive_daily_log_category */

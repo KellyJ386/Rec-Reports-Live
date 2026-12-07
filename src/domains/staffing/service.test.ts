@@ -29,8 +29,11 @@ import {
   assignShift,
   applyTemplate,
   getShift,
+  listClaimsAwaitingDecision,
+  listPendingTimeOff,
   listScheduleShifts,
   listShiftOverrides,
+  listSwapsAwaitingDecision,
   listSwapCandidates,
   positionShiftsMissingQualification,
   requestSwap,
@@ -44,6 +47,26 @@ beforeEach(() => {
   calls.length = 0;
   selects.length = 0;
   rpcResult = { data: null, error: null };
+});
+
+describe('requests by location (?location=)', () => {
+  it('time off for a location with nobody assigned is an empty page, with no query', async () => {
+    const res = await listPendingTimeOff(ID, 1, []);
+    expect(res).toEqual({ ok: true, data: { rows: [], page: 1, total: 0, pageSize: 25 } });
+    expect(selects).toHaveLength(0);
+  });
+
+  it('swaps, claims and time off still read with or without a location', async () => {
+    for (const res of [
+      await listSwapsAwaitingDecision(ID, 1, ID2),
+      await listClaimsAwaitingDecision(ID, 1, ID2),
+      await listPendingTimeOff(ID, 1, [ID2]),
+      await listPendingTimeOff(ID, 1),
+    ]) {
+      expect(res.ok).toBe(true);
+    }
+    expect(selects).toHaveLength(4);
+  });
 });
 
 describe('shift reads', () => {

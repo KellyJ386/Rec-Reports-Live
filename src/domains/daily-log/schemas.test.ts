@@ -4,6 +4,7 @@ import {
   MAX_CATEGORY_LABEL,
   MAX_ENTRY_BODY,
   categoryArchiveSchema,
+  categoryReorderSchema,
   categorySaveSchema,
   entryPostSchema,
   markReadSchema,
@@ -79,5 +80,22 @@ describe('category schemas', () => {
     expect(categoryArchiveSchema.safeParse({ category_id: ID }).success).toBe(false);
     expect(markReadSchema.safeParse({ entry_id: ID }).success).toBe(true);
     expect(markReadSchema.safeParse({ entry_id: '1' }).success).toBe(false);
+  });
+
+  it('reorder takes every id once, at most 50', () => {
+    expect(categoryReorderSchema.safeParse({ organization_id: ID, ids: [ID, ID2] }).success).toBe(
+      true,
+    );
+    expect(categoryReorderSchema.safeParse({ organization_id: ID, ids: [ID, ID] }).success).toBe(
+      false,
+    );
+    expect(categoryReorderSchema.safeParse({ organization_id: ID, ids: ['x'] }).success).toBe(
+      false,
+    );
+    const many = Array.from(
+      { length: MAX_CATEGORIES + 1 },
+      (_, i) => `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`,
+    );
+    expect(categoryReorderSchema.safeParse({ organization_id: ID, ids: many }).success).toBe(false);
   });
 });
