@@ -1,14 +1,15 @@
 // Incidents domain services: incident and accident reports, choices (lookups), status moves and
 // notes. Reads go through the caller's session client, so RLS decides what is visible. Every
 // change is a database RPC. Injury details (Restricted) are read by exactly one function, for
-// one report at a time, and are never logged or put in an error: failure() logs only a code.
+// one report at a time, through the audited get_accident_details RPC (each call writes a "viewed"
+// row to the audit log), and are never logged or put in an error: failure() logs only a code.
 import { createClient } from '@/lib/supabase/server';
-import type { Json, Tables } from '@/lib/supabase/database.types';
+import type { Database, Json, Tables } from '@/lib/supabase/database.types';
 import { failure, ok, type DbErrorLike, type Result } from '@/lib/db-errors';
 import { fetchAllRows, fetchClampedPage, type Paged } from '@/lib/paging';
 import type { AccidentSubmit, IncidentSubmit, LookupKind, LookupSave } from './schemas';
 
-/** A report as listed: no summary, answers or people. */
+/** A report as listed: no summary, answers or people. `events_capped`: its alert was held back. */
 export type ReportRow = Pick<
   Tables<'incidents'>,
   | 'id'
@@ -23,6 +24,7 @@ export type ReportRow = Pick<
   | 'status_changed_at'
   | 'reported_by_person_id'
   | 'created_at'
+  | 'events_capped'
 >;
 export type ReportDetail = ReportRow & { summary: string };
 export type PartyRow = Pick<
@@ -37,10 +39,8 @@ export type LookupRow = Pick<
   Tables<'incident_lookups'>,
   'id' | 'kind' | 'key' | 'label' | 'sort_order' | 'archived_at'
 >;
-export type SensitiveDetails = Omit<
-  Tables<'incident_sensitive_details'>,
-  'organization_id' | 'location_id' | 'incident_kind' | 'created_at' | 'updated_at'
->;
+export type SensitiveDetails =
+  Database['public']['Functions']['get_accident_details']['Returns'][number];
 export type AccidentSummary = {
   incident_id: string;
   location_id: string;
@@ -48,15 +48,15 @@ export type AccidentSummary = {
   occurred_at: string;
   status: string;
   submitted_at: string;
+  /** The location's hourly cap held back the alert for this report. */
+  events_capped: boolean;
 };
 
 const LIST_COLUMNS =
-  'id, kind, location_id, space_id, occurred_at, incident_type_id, severity_id, activity_id, status, status_changed_at, reported_by_person_id, created_at';
+  'id, kind, location_id, space_id, occurred_at, incident_type_id, severity_id, activity_id, status, status_changed_at, reported_by_person_id, created_at, events_capped';
 const PARTY_COLUMNS = 'id, position, role, name, phone, email, is_minor';
 const HISTORY_COLUMNS = 'id, kind, actor_person_id, from_status, to_status, body, created_at';
 const LOOKUP_COLUMNS = 'id, kind, key, label, sort_order, archived_at';
-const DETAIL_COLUMNS =
-  'id, incident_id, injured_name, injured_age, is_minor, guardian_name, guardian_phone, body_parts, injury_types, treatment_level, ems_called, aed_used, care_refused, description, is_staff_injury, employee_person_id, reported_to_supervisor_at, lost_time';
 
 function done<T>(error: DbErrorLike | null, data: T, context = {}): Result<T> {
   return error ? failure(error, context) : ok(data);
@@ -131,20 +131,20 @@ export async function listHistory(
   );
 }
 
-/** The injury details of one accident. Only an accidents admin at the location gets a row. */
+/**
+ * The injury details of one accident. Only an accidents admin at the location (or a platform
+ * admin) gets them; anyone else is refused. Every call is recorded in the audit log as a read, so
+ * call it once per page view and never in a loop.
+ */
 export async function getSensitiveDetails(
-  orgId: string,
   incidentId: string,
 ): Promise<Result<SensitiveDetails | null>> {
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from('incident_sensitive_details')
-    .select(DETAIL_COLUMNS)
-    .eq('organization_id', orgId)
-    .eq('incident_id', incidentId)
-    .maybeSingle();
+  const { data, error } = await supabase.rpc('get_accident_details', {
+    p_incident_id: incidentId,
+  });
   if (error) return failure(error);
-  return ok(data ?? null);
+  return ok(data?.[0] ?? null);
 }
 
 /** Time, place and status of accidents at one location, for people who may not see details. */
@@ -219,10 +219,7 @@ export async function transitionReport(
     p_status: status,
     p_note: note && note.trim() !== '' ? note : null,
   });
-  return done(error, null, {
-    nothingToChange: 'It is already in that status. Reload the page.',
-    noteTooLong: 'That note is too long. Keep it under 2000 characters.',
-  });
+  return done(error, null);
 }
 
 export async function addReportNote(id: string, body: string): Promise<Result<string>> {

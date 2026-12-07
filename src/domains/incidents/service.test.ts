@@ -140,10 +140,13 @@ describe('status and notes', () => {
       args: { p_incident_id: ID, p_status: 'in_review', p_note: null },
     });
   });
-  it('says "already in that status" for nothing to change', async () => {
-    rpcResult = { data: null, error: { code: '22023', message: 'nothing to change' } };
+  it('says "already has that status" when the report already has it', async () => {
+    rpcResult = {
+      data: null,
+      error: { code: '22023', message: 'the report already has that status' },
+    };
     const res = await transitionReport(ID, 'in_review', null);
-    expect(res.ok ? '' : res.message).toMatch(/already in that status/);
+    expect(res.ok ? '' : res.message).toMatch(/already has that status/);
   });
   it('adds a note', async () => {
     rpcResult = { data: ID2, error: null };
@@ -166,10 +169,16 @@ describe('reads', () => {
       args: { p_location_id: ID, p_limit: 50 },
     });
   });
-  it('reads injury details only from the restricted table, one report at a time', async () => {
-    single = { id: ID };
-    const res = await getSensitiveDetails(ID, ID2);
-    expect(res.ok).toBe(true);
-    expect(selects[0]?.table).toBe('incident_sensitive_details');
+  it('reads injury details only through the audited RPC, one report at a time', async () => {
+    rpcResult = { data: [{ id: ID }], error: null };
+    const res = await getSensitiveDetails(ID2);
+    expect(res).toEqual({ ok: true, data: { id: ID } });
+    expect(calls[0]).toEqual({ name: 'get_accident_details', args: { p_incident_id: ID2 } });
+    expect(selects).toHaveLength(0);
+  });
+  it('a refused read of injury details is a plain refusal', async () => {
+    rpcResult = { data: null, error: { code: '42501', message: 'not allowed' } };
+    const res = await getSensitiveDetails(ID2);
+    expect(res.ok).toBe(false);
   });
 });

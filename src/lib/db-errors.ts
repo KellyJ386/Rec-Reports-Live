@@ -20,10 +20,6 @@ export type ErrorContext = {
   foreignKey?: string;
   /** Shown when no row matched. */
   notFound?: string;
-  /** For "nothing to change", whose old role text does not fit everywhere. */
-  nothingToChange?: string;
-  /** For "the note is too long", whose limit differs by screen. */
-  noteTooLong?: string;
 };
 
 /**
@@ -73,6 +69,13 @@ const TRIGGER_MESSAGES: ReadonlyArray<readonly [string, string]> = [
   ['some injury details are not valid', 'Check the injury details and try again.'],
   ['an incident has no injury details', 'An incident report has no injury details.'],
   ['invalid status', 'Pick a status from the list.'],
+  // Phase 4b review fixes (20261209000200): transition_incident's own texts.
+  ['the report already has that status', 'It already has that status. Reload the page.'],
+  ['a note can have at most 2,000 characters', 'A note can have at most 2,000 characters.'],
+  [
+    'an accident status change has no note',
+    'An accident status change has no note. Add a note below instead.',
+  ],
   ['that change is not allowed', 'That status change is not allowed.'],
   ['a note needs 1 to 2000 characters', 'A note needs 1 to 2000 characters.'],
   ['this report is archived', 'This report is archived. It cannot be changed.'],
@@ -363,10 +366,6 @@ export function mapDbError(
   const message = (error.message ?? '').toLowerCase();
   const code = error.code ?? '';
 
-  if (context.nothingToChange && message.includes('nothing to change')) {
-    return context.nothingToChange;
-  }
-  if (context.noteTooLong && message.includes('the note is too long')) return context.noteTooLong;
   for (const [fragment, text] of TRIGGER_MESSAGES) {
     if (message.includes(fragment)) return text;
   }

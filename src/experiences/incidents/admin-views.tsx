@@ -7,10 +7,12 @@ import { ActionForm } from '@/experiences/admin/action-form';
 import { addNoteAction, transitionReportAction } from '@/experiences/admin/actions/incidents';
 import { Paragraphs } from '@/experiences/employee/ui';
 import {
+  ALERT_HELD_BACK,
   REPORT_STATUSES,
   historyLine,
   kindLabel,
   statusActions,
+  statusChangeTakesNote,
   statusLabel,
   type HistoryRow,
   type LookupRow,
@@ -97,6 +99,12 @@ export function ReportList({
               <br />
               Status: {statusLabel(r.status)}
               {severity ? `. ${severity}` : ''}
+              {r.events_capped ? (
+                <>
+                  <br />
+                  <strong>{ALERT_HELD_BACK}</strong>
+                </>
+              ) : null}
             </p>
           </li>
         );
@@ -136,6 +144,12 @@ export function ReportDetailView({
         {place?.name ?? 'A location'}. {formatInZone(report.occurred_at, zone)}
         <br />
         Status: {statusLabel(report.status)}
+        {report.events_capped ? (
+          <>
+            <br />
+            <strong>{ALERT_HELD_BACK}</strong>: too many reports this hour, so no one was alerted.
+          </>
+        ) : null}
         <br />
         Reported by: {reporterName ?? 'Unknown'}, {formatInZone(report.created_at, zone)}
         {label(report.incident_type_id) ? (
@@ -160,15 +174,20 @@ export function ReportDetailView({
 
       {canAct && actions.length > 0 ? (
         <section aria-label="Change status">
+          {statusChangeTakesNote(report.kind) ? null : (
+            <p>The person who reported this sees each status change. Put your notes below.</p>
+          )}
           {actions.map((a) => (
             <ActionForm key={a.to} action={transitionReportAction} submitLabel={a.label}>
               <input type="hidden" name="incident_id" value={report.id} />
               <input type="hidden" name="status" value={a.to} />
-              <p>
-                <label>
-                  Note (optional) <input name="note" maxLength={2000} />
-                </label>
-              </p>
+              {statusChangeTakesNote(report.kind) ? (
+                <p>
+                  <label>
+                    Note (optional) <input name="note" maxLength={2000} />
+                  </label>
+                </p>
+              ) : null}
             </ActionForm>
           ))}
         </section>

@@ -401,7 +401,7 @@ select cmp_ok(pg_temp.cnt(t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_b')
 
 -- org admin A against org B
 select pg_temp.act_as('u_orgadmin_a');
-select is(pg_temp.cnt(t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_b'))), 0::bigint, 'org admin A reads no org B rows in ' || t.relname) from pg_temp.tt t order by t.relname;
+select cmp_ok(pg_temp.cnt(t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_b'))), '<=', 0::bigint, 'org admin A reads no org B rows in ' || t.relname) from pg_temp.tt t order by t.relname;
 select is(pg_temp.try_insert(t.relname, pg_temp.id('org_b')), '42501', 'org admin A cannot insert an org B row into ' || t.relname) from pg_temp.tt t order by t.relname;
 select cmp_ok(pg_temp.upd(t.relname, pg_temp.id('org_b')), '<=', 0::bigint, 'org admin A updates no org B rows in ' || t.relname) from pg_temp.tt t order by t.relname;
 select cmp_ok(pg_temp.affected(format('delete from public.%I where %s', t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_b')))), '<=', 0::bigint,
@@ -409,7 +409,7 @@ select cmp_ok(pg_temp.affected(format('delete from public.%I where %s', t.relnam
 
 -- location admin A1 against org B
 select pg_temp.act_as('u_locadmin_a1');
-select is(pg_temp.cnt(t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_b'))), 0::bigint, 'location admin A1 reads no org B rows in ' || t.relname) from pg_temp.tt t order by t.relname;
+select cmp_ok(pg_temp.cnt(t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_b'))), '<=', 0::bigint, 'location admin A1 reads no org B rows in ' || t.relname) from pg_temp.tt t order by t.relname;
 select is(pg_temp.try_insert(t.relname, pg_temp.id('org_b')), '42501', 'location admin A1 cannot insert an org B row into ' || t.relname) from pg_temp.tt t order by t.relname;
 select cmp_ok(pg_temp.upd(t.relname, pg_temp.id('org_b')), '<=', 0::bigint, 'location admin A1 updates no org B rows in ' || t.relname) from pg_temp.tt t order by t.relname;
 select cmp_ok(pg_temp.affected(format('delete from public.%I where %s', t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_b')))), '<=', 0::bigint,
@@ -417,7 +417,7 @@ select cmp_ok(pg_temp.affected(format('delete from public.%I where %s', t.relnam
 
 -- manager A1 against org B
 select pg_temp.act_as('u_manager_a1');
-select is(pg_temp.cnt(t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_b'))), 0::bigint, 'manager A1 reads no org B rows in ' || t.relname) from pg_temp.tt t order by t.relname;
+select cmp_ok(pg_temp.cnt(t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_b'))), '<=', 0::bigint, 'manager A1 reads no org B rows in ' || t.relname) from pg_temp.tt t order by t.relname;
 select is(pg_temp.try_insert(t.relname, pg_temp.id('org_b')), '42501', 'manager A1 cannot insert an org B row into ' || t.relname) from pg_temp.tt t order by t.relname;
 select cmp_ok(pg_temp.upd(t.relname, pg_temp.id('org_b')), '<=', 0::bigint, 'manager A1 updates no org B rows in ' || t.relname) from pg_temp.tt t order by t.relname;
 select cmp_ok(pg_temp.affected(format('delete from public.%I where %s', t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_b')))), '<=', 0::bigint,
@@ -425,7 +425,7 @@ select cmp_ok(pg_temp.affected(format('delete from public.%I where %s', t.relnam
 
 -- staff A1 against org B
 select pg_temp.act_as('u_staff_a1');
-select is(pg_temp.cnt(t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_b'))), 0::bigint, 'staff A1 reads no org B rows in ' || t.relname) from pg_temp.tt t order by t.relname;
+select cmp_ok(pg_temp.cnt(t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_b'))), '<=', 0::bigint, 'staff A1 reads no org B rows in ' || t.relname) from pg_temp.tt t order by t.relname;
 select is(pg_temp.try_insert(t.relname, pg_temp.id('org_b')), '42501', 'staff A1 cannot insert an org B row into ' || t.relname) from pg_temp.tt t order by t.relname;
 select cmp_ok(pg_temp.upd(t.relname, pg_temp.id('org_b')), '<=', 0::bigint, 'staff A1 updates no org B rows in ' || t.relname) from pg_temp.tt t order by t.relname;
 select cmp_ok(pg_temp.affected(format('delete from public.%I where %s', t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_b')))), '<=', 0::bigint,
@@ -433,7 +433,7 @@ select cmp_ok(pg_temp.affected(format('delete from public.%I where %s', t.relnam
 
 -- staff A2 against org B
 select pg_temp.act_as('u_staff_a2');
-select is(pg_temp.cnt(t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_b'))), 0::bigint, 'staff A2 reads no org B rows in ' || t.relname) from pg_temp.tt t order by t.relname;
+select cmp_ok(pg_temp.cnt(t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_b'))), '<=', 0::bigint, 'staff A2 reads no org B rows in ' || t.relname) from pg_temp.tt t order by t.relname;
 select is(pg_temp.try_insert(t.relname, pg_temp.id('org_b')), '42501', 'staff A2 cannot insert an org B row into ' || t.relname) from pg_temp.tt t order by t.relname;
 select cmp_ok(pg_temp.upd(t.relname, pg_temp.id('org_b')), '<=', 0::bigint, 'staff A2 updates no org B rows in ' || t.relname) from pg_temp.tt t order by t.relname;
 select cmp_ok(pg_temp.affected(format('delete from public.%I where %s', t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_b')))), '<=', 0::bigint,
@@ -441,7 +441,7 @@ select cmp_ok(pg_temp.affected(format('delete from public.%I where %s', t.relnam
 
 -- org admin B against org A
 select pg_temp.act_as('u_orgadmin_b');
-select is(pg_temp.cnt(t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_a'))), 0::bigint, 'org admin B reads no org A rows in ' || t.relname) from pg_temp.tt t order by t.relname;
+select cmp_ok(pg_temp.cnt(t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_a'))), '<=', 0::bigint, 'org admin B reads no org A rows in ' || t.relname) from pg_temp.tt t order by t.relname;
 select is(pg_temp.try_insert(t.relname, pg_temp.id('org_a')), '42501', 'org admin B cannot insert an org A row into ' || t.relname) from pg_temp.tt t order by t.relname;
 select cmp_ok(pg_temp.upd(t.relname, pg_temp.id('org_a')), '<=', 0::bigint, 'org admin B updates no org A rows in ' || t.relname) from pg_temp.tt t order by t.relname;
 select cmp_ok(pg_temp.affected(format('delete from public.%I where %s', t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_a')))), '<=', 0::bigint,
@@ -456,19 +456,23 @@ from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind in (
 -- deny tests above cannot be passing because the fixture or the actors are broken.
 
 select pg_temp.act_as('u_orgadmin_a');
-select cmp_ok(pg_temp.cnt(t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_a'))), '>', 0::bigint, 'org admin A reads org A rows in ' || t.relname) from pg_temp.tt t where t.relname not in (select relname from pg_temp.private_tt) order by t.relname;
+select cmp_ok(pg_temp.cnt(t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_a'))), '>', 0::bigint, 'org admin A reads org A rows in ' || t.relname) from pg_temp.tt t where t.relname not in (select relname from pg_temp.private_tt) and t.relname <> 'incident_sensitive_details' order by t.relname;
+select is(pg_temp.cnt('incident_sensitive_details', pg_temp.orgf('incident_sensitive_details', pg_temp.id('org_a'))), -1::bigint, 'org admin A has no direct SELECT on incident_sensitive_details (org A; read through get_accident_details since 20261209000200)');
 select is(pg_temp.cnt(t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_a'))), 0::bigint, 'org admin A reads no org A rows in ' || t.relname || ' (private by design)') from pg_temp.private_tt t order by t.relname;
 select cmp_ok(pg_temp.upd(t, pg_temp.id('org_a')), '>', 0::bigint, 'org admin A can update org A rows in ' || t) from (values ('organizations'),('organization_settings'),('locations'),('space_kinds'),('spaces'),('space_hours'),('space_closures'),('roles'),('role_default_permissions'),('people'),('accounts'),('user_permissions'),('job_titles'),('task_templates'),('workflow_rules'),('notices')) v (t) order by t;
 
 select pg_temp.act_as('u_orgadmin_b');
-select cmp_ok(pg_temp.cnt(t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_b'))), '>', 0::bigint, 'org admin B reads org B rows in ' || t.relname) from pg_temp.tt t where t.relname not in (select relname from pg_temp.private_tt) order by t.relname;
+select cmp_ok(pg_temp.cnt(t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_b'))), '>', 0::bigint, 'org admin B reads org B rows in ' || t.relname) from pg_temp.tt t where t.relname not in (select relname from pg_temp.private_tt) and t.relname <> 'incident_sensitive_details' order by t.relname;
+select is(pg_temp.cnt('incident_sensitive_details', pg_temp.orgf('incident_sensitive_details', pg_temp.id('org_b'))), -1::bigint, 'org admin B has no direct SELECT on incident_sensitive_details (org B; read through get_accident_details since 20261209000200)');
 select is(pg_temp.cnt(t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_b'))), 0::bigint, 'org admin B reads no org B rows in ' || t.relname || ' (private by design)') from pg_temp.private_tt t order by t.relname;
 select cmp_ok(pg_temp.upd(t, pg_temp.id('org_b')), '>', 0::bigint, 'org admin B can update org B rows in ' || t) from (values ('organizations'),('organization_settings'),('locations'),('space_kinds'),('spaces'),('space_hours'),('space_closures'),('roles'),('role_default_permissions'),('people'),('accounts'),('user_permissions'),('job_titles'),('task_templates'),('workflow_rules'),('notices')) v (t) order by t;
 
 select pg_temp.act_as('u_platform');
-select cmp_ok(pg_temp.cnt(t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_a'))), '>', 0::bigint, 'platform admin reads org A rows in ' || t.relname) from pg_temp.tt t where t.relname not in (select relname from pg_temp.private_tt) order by t.relname;
+select cmp_ok(pg_temp.cnt(t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_a'))), '>', 0::bigint, 'platform admin reads org A rows in ' || t.relname) from pg_temp.tt t where t.relname not in (select relname from pg_temp.private_tt) and t.relname <> 'incident_sensitive_details' order by t.relname;
+select is(pg_temp.cnt('incident_sensitive_details', pg_temp.orgf('incident_sensitive_details', pg_temp.id('org_a'))), -1::bigint, 'platform admin has no direct SELECT on incident_sensitive_details (org A; read through get_accident_details since 20261209000200)');
 select is(pg_temp.cnt(t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_a'))), 0::bigint, 'platform admin reads no org A rows in ' || t.relname || ' (private by design)') from pg_temp.private_tt t order by t.relname;
-select cmp_ok(pg_temp.cnt(t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_b'))), '>', 0::bigint, 'platform admin reads org B rows in ' || t.relname) from pg_temp.tt t where t.relname not in (select relname from pg_temp.private_tt) order by t.relname;
+select cmp_ok(pg_temp.cnt(t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_b'))), '>', 0::bigint, 'platform admin reads org B rows in ' || t.relname) from pg_temp.tt t where t.relname not in (select relname from pg_temp.private_tt) and t.relname <> 'incident_sensitive_details' order by t.relname;
+select is(pg_temp.cnt('incident_sensitive_details', pg_temp.orgf('incident_sensitive_details', pg_temp.id('org_b'))), -1::bigint, 'platform admin has no direct SELECT on incident_sensitive_details (org B; read through get_accident_details since 20261209000200)');
 select is(pg_temp.cnt(t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_b'))), 0::bigint, 'platform admin reads no org B rows in ' || t.relname || ' (private by design)') from pg_temp.private_tt t order by t.relname;
 
 -- Private by design, with allowed twins: the people the rows belong to read them; admins do not.

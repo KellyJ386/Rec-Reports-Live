@@ -34,7 +34,7 @@ export default async function AdminAccidentPage({ params }: { params: Promise<{ 
     listParties(orgId, id),
     listHistory(orgId, id),
     listLookups(orgId, true),
-    getSensitiveDetails(orgId, id),
+    getSensitiveDetails(id),
   ]);
   const people = [
     report.data.reported_by_person_id,

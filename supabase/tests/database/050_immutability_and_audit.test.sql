@@ -538,7 +538,12 @@ insert into public.user_permissions (organization_id, person_id, location_id, mo
 values (pg_temp.id('org_a'), pg_temp.id('p_manager_a1'), pg_temp.id('loc_a1'), 'audit_log', 'view');
 do $$ begin
   perform set_config('t.n_loc_a1', (select count(*) from public.audit_log where location_id = pg_temp.id('loc_a1')
-    and not (table_name = any (private.audit_hidden_tables())))::text, true);
+    and not (table_name = any (private.audit_hidden_tables()))
+    -- since 20261209000200 (L2) the rows of an accident's report, people and history need accidents admin
+    and not (table_name in ('incidents', 'incident_history', 'incident_parties')
+             and coalesce(case when table_name = 'incidents' then coalesce(new_row ->> 'kind', old_row ->> 'kind') end,
+                          (select i.kind from public.incidents i
+                           where i.id::text = coalesce(new_row ->> 'incident_id', old_row ->> 'incident_id'))) is distinct from 'incident'))::text, true);
 end $$;
 select pg_temp.act_as('u_manager_a1');
 select is((select count(*) from public.audit_log), current_setting('t.n_loc_a1')::bigint, 'positive: a manager with audit_log = view at A1 reads A1''s rows');

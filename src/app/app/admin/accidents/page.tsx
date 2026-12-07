@@ -4,6 +4,7 @@ import { getLocationsWithPermission, requireAdminArea } from '@/experiences/admi
 import { ErrorMessage, Pager } from '@/experiences/admin/ui';
 import { Filters, ReportList } from '@/experiences/incidents/admin-views';
 import {
+  ALERT_HELD_BACK,
   REPORT_STATUSES,
   listAccidentSummaries,
   listLookups,
@@ -94,6 +95,7 @@ export default async function AdminAccidentsPage({
                 {(result.ok ? result.data : []).map((s) => (
                   <li key={s.incident_id}>
                     {formatInZone(s.occurred_at, place.timezone)}. Status: {statusLabel(s.status)}
+                    {s.events_capped ? `. ${ALERT_HELD_BACK}` : ''}
                   </li>
                 ))}
               </ul>

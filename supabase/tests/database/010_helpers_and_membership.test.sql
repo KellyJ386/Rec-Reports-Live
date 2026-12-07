@@ -243,7 +243,7 @@ select is(public.actor_rank(pg_temp.id('org_a'), pg_temp.id('loc_a1')), 50, 'man
 select is(public.effective_permission(pg_temp.id('org_a'), pg_temp.id('loc_a1'), 'locations_spaces'), 'edit', 'manager A1: locations_spaces = edit');
 select is(public.effective_permission(pg_temp.id('org_a'), pg_temp.id('loc_a1'), 'people_roles'), 'edit', 'manager A1: people_roles = edit (job titles only)');
 select is(public.effective_permission(pg_temp.id('org_a'), pg_temp.id('loc_a1'), 'audit_log'), 'none', 'manager A1: audit_log = none');
-select is(public.effective_permission(pg_temp.id('org_a'), pg_temp.id('loc_a1'), 'accidents'), 'view', 'manager A1: accidents = view (Phase 4b default: see that an accident happened, no details)');
+select is(public.effective_permission(pg_temp.id('org_a'), pg_temp.id('loc_a1'), 'accidents'), 'edit', 'manager A1: accidents = edit (default since 20261209000200: report an accident, no details)');
 select is(public.effective_permission(pg_temp.id('org_a'), pg_temp.id('loc_a2'), 'locations_spaces'), 'none', 'manager A1: nothing at A2');
 select is(public.effective_permission(pg_temp.id('org_a'), pg_temp.id('loc_a1'), 'tasks'), 'view', 'override: a location row lowers the role default (admin -> view)');
 select is(public.effective_permission(pg_temp.id('org_a'), pg_temp.id('loc_a1'), 'documents'), 'view', 'override: the location row beats the org-wide row');

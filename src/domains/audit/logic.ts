@@ -27,12 +27,14 @@ export function tableLabel(name: string): string {
 }
 
 export const AUDIT_ACTIONS: ReadonlyArray<{
-  value: 'insert' | 'update' | 'delete';
+  value: 'insert' | 'update' | 'delete' | 'view';
   label: string;
 }> = [
   { value: 'insert', label: 'Added' },
   { value: 'update', label: 'Changed' },
   { value: 'delete', label: 'Removed' },
+  // Since 20261209000200: someone opened the injury details of an accident.
+  { value: 'view', label: 'Viewed' },
 ];
 
 export function actionLabel(action: string): string {

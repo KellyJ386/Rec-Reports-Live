@@ -5,7 +5,7 @@
 begin;
 -- Needed by `supabase test db` (a no-op if pgTAP is already there, as in scripts/db/test-local.sh).
 create extension if not exists pgtap with schema extensions;
-select plan(236 + 18 * (select count(*)::int from pg_class c
+select plan(238 + 18 * (select count(*)::int from pg_class c
   where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p') and (c.relname = 'organizations'
     or exists (select 1 from pg_attribute a where a.attrelid = c.oid and a.attname = 'organization_id' and not a.attisdropped))));
 
@@ -494,7 +494,7 @@ select cmp_ok(pg_temp.cnt(t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_a')
 
 -- Org admin A at aal1: nothing readable, nothing writable.
 select pg_temp.act_as('u_orgadmin_a', 'aal1');
-select is(pg_temp.cnt(t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_a'))), 0::bigint, 'org admin A at aal1 reads no org A rows in ' || t.relname) from pg_temp.tt t order by t.relname;
+select cmp_ok(pg_temp.cnt(t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_a'))), '<=', 0::bigint, 'org admin A at aal1 reads no org A rows in ' || t.relname) from pg_temp.tt t order by t.relname;
 select is(pg_temp.try_insert(t.relname, pg_temp.id('org_a')), '42501', 'org admin A at aal1 cannot insert into ' || t.relname) from pg_temp.tt t order by t.relname;
 select cmp_ok(pg_temp.upd(t.relname, pg_temp.id('org_a')), '<=', 0::bigint, 'org admin A at aal1 updates nothing in ' || t.relname) from pg_temp.tt t order by t.relname;
 select cmp_ok(pg_temp.affected(format('delete from public.%I where %s', t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_a')))), '<=', 0::bigint,
@@ -502,7 +502,7 @@ select cmp_ok(pg_temp.affected(format('delete from public.%I where %s', t.relnam
 
 -- Location admin A1 at aal1.
 select pg_temp.act_as('u_locadmin_a1', 'aal1');
-select is(pg_temp.cnt(t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_a'))), 0::bigint, 'location admin A1 at aal1 reads no org A rows in ' || t.relname) from pg_temp.tt t order by t.relname;
+select cmp_ok(pg_temp.cnt(t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_a'))), '<=', 0::bigint, 'location admin A1 at aal1 reads no org A rows in ' || t.relname) from pg_temp.tt t order by t.relname;
 select is(pg_temp.try_insert(t.relname, pg_temp.id('org_a')), '42501', 'location admin A1 at aal1 cannot insert into ' || t.relname) from pg_temp.tt t order by t.relname;
 select cmp_ok(pg_temp.upd(t.relname, pg_temp.id('org_a')), '<=', 0::bigint, 'location admin A1 at aal1 updates nothing in ' || t.relname) from pg_temp.tt t order by t.relname;
 select cmp_ok(pg_temp.affected(format('delete from public.%I where %s', t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_a')))), '<=', 0::bigint,
@@ -510,7 +510,7 @@ select cmp_ok(pg_temp.affected(format('delete from public.%I where %s', t.relnam
 
 -- Platform admin at aal1.
 select pg_temp.act_as('u_platform', 'aal1');
-select is(pg_temp.cnt(t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_a'))), 0::bigint, 'platform admin at aal1 reads no org A rows in ' || t.relname) from pg_temp.tt t order by t.relname;
+select cmp_ok(pg_temp.cnt(t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_a'))), '<=', 0::bigint, 'platform admin at aal1 reads no org A rows in ' || t.relname) from pg_temp.tt t order by t.relname;
 select is(pg_temp.try_insert(t.relname, pg_temp.id('org_a')), '42501', 'platform admin at aal1 cannot insert into ' || t.relname) from pg_temp.tt t order by t.relname;
 select cmp_ok(pg_temp.upd(t.relname, pg_temp.id('org_a')), '<=', 0::bigint, 'platform admin at aal1 updates nothing in ' || t.relname) from pg_temp.tt t order by t.relname;
 select cmp_ok(pg_temp.affected(format('delete from public.%I where %s', t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_a')))), '<=', 0::bigint,
@@ -518,7 +518,7 @@ select cmp_ok(pg_temp.affected(format('delete from public.%I where %s', t.relnam
 
 -- No aal claim at all behaves the same (reads and inserts).
 select pg_temp.act_as('u_orgadmin_a', 'none');
-select is(pg_temp.cnt(t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_a'))), 0::bigint, 'org admin A with no aal claim reads no org A rows in ' || t.relname) from pg_temp.tt t order by t.relname;
+select cmp_ok(pg_temp.cnt(t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_a'))), '<=', 0::bigint, 'org admin A with no aal claim reads no org A rows in ' || t.relname) from pg_temp.tt t order by t.relname;
 select is(pg_temp.try_insert(t.relname, pg_temp.id('org_a')), '42501', 'org admin A with no aal claim cannot insert into ' || t.relname) from pg_temp.tt t order by t.relname;
 
 -- Managers and staff are unaffected: the same rows at aal1 as at aal2.
@@ -716,7 +716,9 @@ insert into cases values
   (82, 'submit_accident',              $$public.submit_accident(pg_temp.id('loc_a1'), now(), 'Matrix accident', '{"injured_name":"Matrix","is_minor":false,"body_parts":["hand_left"],"injury_types":["cut"],"treatment_level":"first_aid","description":"Small cut"}', gen_random_uuid())$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
   (83, 'transition_incident',          $$public.transition_incident(pg_temp.id('inc_a'), 'resolved')$$, '^ERR 42501$', '^$'),
   (84, 'add_incident_note',            $$public.add_incident_note(pg_temp.id('inc_a'), 'matrix note')$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
-  (85, 'accident_summaries',           $$(select count(*) from public.accident_summaries(pg_temp.id('loc_a1')))$$, '^ERR 42501$', '^[1-9][0-9]*$');
+  (85, 'accident_summaries',           $$(select count(*) from public.accident_summaries(pg_temp.id('loc_a1')))$$, '^ERR 42501$', '^[1-9][0-9]*$'),
+  -- Phase 4b review fixes (20261209000200): the audited read of injury details (accidents admin at aal2 only)
+  (86, 'get_accident_details',         $$(select count(*) from public.get_accident_details(pg_temp.id('inc_a')))$$, '^ERR 42501$', '^1$');
 
 -- Every function a signed-in user can call through /rpc is in the table above (a new one must be added on purpose).
 select is((select coalesce(string_agg(p.proname, ', ' order by p.proname), '') from pg_proc p

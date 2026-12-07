@@ -281,7 +281,10 @@ export const transitionSchema = z.strictObject({
     .string()
     .nullable()
     .optional()
-    .refine((v) => v == null || charLength(v) <= MAX_NOTE, 'A note is at most 2000 characters'),
+    .refine(
+      (v) => v == null || charLength(v) <= MAX_NOTE,
+      'A note can have at most 2,000 characters',
+    ),
 });
 
 /** add_incident_note */

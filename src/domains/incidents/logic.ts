@@ -141,6 +141,18 @@ export function statusActions(status: string): StatusAction[] {
   }
 }
 
+/**
+ * Whether a status change of this kind of report may carry a note. An incident's reporter reads
+ * the note on a status change; an accident's reporter would too, so the database refuses one
+ * there (20261209000200): admin commentary on an accident is a separate note row.
+ */
+export function statusChangeTakesNote(kind: string): boolean {
+  return kind === 'incident';
+}
+
+/** Shown on a report whose alert was held back by the location's hourly cap. */
+export const ALERT_HELD_BACK = 'Alert held back';
+
 /** What a history row says, without any text a person typed. */
 export function historyLine(row: {
   kind: string;

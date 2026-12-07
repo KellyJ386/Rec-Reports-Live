@@ -27,6 +27,7 @@ import {
   noteSchema,
   reorderLookups,
   saveLookup,
+  statusChangeTakesNote,
   transitionReport,
   transitionSchema,
 } from '@/domains/incidents';
@@ -63,7 +64,12 @@ export async function transitionReportAction(
   });
   if (!parsed.success) return zodProblem(formData, parsed.error);
   const report = await gate(orgId, id);
-  const result = await transitionReport(id, parsed.data.status, parsed.data.note ?? null);
+  const note = parsed.data.note?.trim() ? parsed.data.note : null;
+  // The database refuses this too: the reporter of an accident would read the note.
+  if (note && !statusChangeTakesNote(report.kind)) {
+    return bad(formData, 'An accident status change has no note. Add a note below instead.');
+  }
+  const result = await transitionReport(id, parsed.data.status, note);
   if (result.ok) refreshReport(report.kind, id);
   return fromResult(formData, result, 'Saved.');
 }

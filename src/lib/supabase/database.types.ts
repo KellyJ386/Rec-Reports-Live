@@ -4020,7 +4020,11 @@ export type Database = {
       }
       accident_summaries: {
         Args: { p_location_id: string; p_since?: string | null; p_before?: string | null; p_limit?: number }
-        Returns: { incident_id: string; location_id: string; space_id: string | null; occurred_at: string; status: string; submitted_at: string }[]
+        Returns: { incident_id: string; location_id: string; space_id: string | null; occurred_at: string; status: string; submitted_at: string; events_capped: boolean }[]
+      }
+      get_accident_details: {
+        Args: { p_incident_id: string }
+        Returns: { id: string; incident_id: string; injured_name: string; injured_age: number | null; is_minor: boolean; guardian_name: string | null; guardian_phone: string | null; body_parts: string[]; injury_types: string[]; treatment_level: string; ems_called: boolean; aed_used: boolean; care_refused: boolean; description: string; is_staff_injury: boolean; employee_person_id: string | null; reported_to_supervisor_at: string | null; lost_time: boolean | null }[]
       }
       worker_incident_for_event: {
         Args: { p_event_id: string }

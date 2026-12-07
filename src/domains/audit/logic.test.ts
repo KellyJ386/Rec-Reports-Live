@@ -49,6 +49,7 @@ describe('labels', () => {
   it('uses plain words', () => {
     expect(actionLabel('insert')).toBe('Added');
     expect(actionLabel('delete')).toBe('Removed');
+    expect(actionLabel('view')).toBe('Viewed');
     expect(tableLabel('role_assignments')).toBe('Role assignments');
     expect(tableLabel('mystery')).toBe('mystery');
   });

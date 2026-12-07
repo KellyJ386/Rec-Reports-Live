@@ -6,7 +6,7 @@
 begin;
 -- Needed by `supabase test db` (a no-op if pgTAP is already there, as in scripts/db/test-local.sh).
 create extension if not exists pgtap with schema extensions;
-select plan(102);
+select plan(103);
 
 -- Independent of supabase/seed.sql: clear the mock Phase 2 business rows a seeded database may hold, so counts below see only this file's rows.
 -- Triggers are skipped (replica role) so neither the audit log nor the append-only guards see the cleanup; children go first.
@@ -270,19 +270,21 @@ grant execute on function pg_temp.inc_sql(text, text, text, text, uuid, text), p
 
 -- ===========================================================================
 -- Setup: who is who for accidents at A1 (seeded defaults plus overrides, owner's rights)
---   staff A1      accidents edit (reporter)          manager A1   accidents view, incidents admin
+--   staff A1      accidents edit (reporter)          manager A1   lowered to accidents view (the seeded manager
+--                                                                   default is edit since 20261209000200), incidents admin
 --   loc admin A1  lowered to accidents edit: an incidents admin who is NOT an accidents admin
 --   staff A2      raised to accidents admin at A2: an accidents admin of ANOTHER location
 --   org admin A   accidents admin (org scope)        platform     accidents admin
 -- ===========================================================================
 insert into public.user_permissions (organization_id, person_id, location_id, module_key, level) values
   (pg_temp.id('org_a'), pg_temp.id('p_locadmin_a1'), pg_temp.id('loc_a1'), 'accidents', 'edit'),
-  (pg_temp.id('org_a'), pg_temp.id('p_staff_a2'), pg_temp.id('loc_a2'), 'accidents', 'admin');
+  (pg_temp.id('org_a'), pg_temp.id('p_staff_a2'), pg_temp.id('loc_a2'), 'accidents', 'admin'),
+  (pg_temp.id('org_a'), pg_temp.id('p_manager_a1'), pg_temp.id('loc_a1'), 'accidents', 'view');
 select pg_temp.act_as('u_staff_a1');
 select is(public.effective_permission(pg_temp.id('org_a'), pg_temp.id('loc_a1'), 'accidents'), 'edit', '(setup) staff A1: accidents edit (seeded default)');
 select pg_temp.act_as('u_manager_a1');
 select is(public.effective_permission(pg_temp.id('org_a'), pg_temp.id('loc_a1'), 'accidents') || '/' || public.effective_permission(pg_temp.id('org_a'), pg_temp.id('loc_a1'), 'incidents'),
-  'view/admin', '(setup) manager A1: accidents view, incidents admin (seeded defaults)');
+  'view/admin', '(setup) manager A1: accidents view (override), incidents admin (seeded default)');
 select pg_temp.act_as('u_locadmin_a1');
 select is(public.effective_permission(pg_temp.id('org_a'), pg_temp.id('loc_a1'), 'accidents') || '/' || public.effective_permission(pg_temp.id('org_a'), pg_temp.id('loc_a1'), 'incidents'),
   'edit/admin', '(setup) location admin A1: incidents admin, accidents only edit');
@@ -301,7 +303,7 @@ insert into ids values ('a1', pg_temp.f(pg_temp.acc_sql('loc_a1', jsonb_build_ob
          pg_temp.lk('org_a', 'severity', 'high'), '[{"role":"witness","name":"Wes Secretwitness"}]')))::uuid);
 select isnt(pg_temp.gid('a1'), null, 'staff A1 reports an accident: a minor, head and right wrist, EMS called, one witness');
 select is(pg_temp.f(pg_temp.acc_sql('loc_a1', pg_temp.det(), pg_temp.gid('cs1')))::uuid, pg_temp.gid('a1'), 'a retry with the same submission id returns the same report (nothing new written)');
-select is(pg_temp.cnt('incident_sensitive_details'), 0::bigint, 'THE GATE: the reporter cannot read the injury details back');
+select is(pg_temp.fd(format('select count(*) from public.get_accident_details(%L)', pg_temp.gid('a1'))), '42501 not allowed', 'THE GATE: the reporter cannot read the injury details back');
 select results_eq(format('select kind, status, summary, space_id, incident_type_id from public.incidents where id = %L', pg_temp.gid('a1')),
   format('values (%L::text, %L::text, %L::text, %L::uuid, null::uuid)', 'accident', 'submitted', 'Fell near the pool', pg_temp.id('space_a1')),
   'the reporter reads their own report: the facts they typed in the summary, no incident type');
@@ -326,25 +328,31 @@ insert into sd values
   ('u_noaccount',   'aal2', 0,  'signed in without an account'),
   ('u_disabled_a',  'aal2', 0,  'a disabled account at A1'),
   ('u_orgadmin_a',  'aal1', 0,  'the org admin at aal1 (no second factor yet)'),
-  ('anon',          'aal2', -1, 'anon (no privilege at all)'),
-  ('service_role',  'aal2', -1, 'service_role (no privilege at all)'),
+  ('anon',          'aal2', 0,  'anon (no privilege at all)'),
+  ('service_role',  'aal2', 0,  'service_role (no privilege at all)'),
   ('u_orgadmin_a',  'aal2', 1,  'ALLOWED: org admin A (accidents admin)'),
   ('u_platform',    'aal2', 1,  'ALLOWED: platform admin');
 grant all on sd to public;
-create temp table sd_got (who text, aal text, got bigint, rpt bigint, parties bigint);
+-- got: what get_accident_details gives (0 = refused with 42501); direct: a plain SELECT on the table (-1 = no privilege)
+create temp table sd_got (who text, aal text, got bigint, rpt bigint, parties bigint, direct bigint);
 grant all on sd_got to public;
 do $$
 declare r record;
 begin
   for r in select * from sd loop
     perform pg_temp.act_as(r.who, r.aal);
-    insert into sd_got values (r.who, r.aal, pg_temp.cnt('incident_sensitive_details'),
-      pg_temp.cnt('incidents', format('id = %L', pg_temp.gid('a1'))), pg_temp.cnt('incident_parties', format('incident_id = %L', pg_temp.gid('a1'))));
+    insert into sd_got values (r.who, r.aal,
+      (select case when x ~ '^42501 ' then 0 when x ~ '^[0-9]+$' then x::bigint else -99 end
+       from pg_temp.f(format('select count(*) from public.get_accident_details(%L)', pg_temp.gid('a1'))) x),
+      pg_temp.cnt('incidents', format('id = %L', pg_temp.gid('a1'))), pg_temp.cnt('incident_parties', format('incident_id = %L', pg_temp.gid('a1'))),
+      pg_temp.cnt('incident_sensitive_details'));
   end loop;
   perform pg_temp.act_as('postgres');
 end $$;
 select is((select g.got from sd_got g where g.who = s.who and g.aal = s.aal), s.expect,
   'injury details: ' || s.note || case when s.expect = 1 then ' reads them' else ' cannot read them' end) from sd s;
+select is((select count(*) from sd_got g where g.direct <> -1), 0::bigint,
+  'since 20261209000200 nobody selects incident_sensitive_details directly (the allowed readers included): only get_accident_details');
 select is((select g.rpt || '/' || g.parties from sd_got g where g.who = 'u_manager_a1'), '0/0', 'manager A1 (accidents view) does not see the accident row or its witness either');
 select is((select g.rpt || '/' || g.parties from sd_got g where g.who = 'u_locadmin_a1'), '0/0', 'nor does an incidents admin without accidents admin');
 select is((select g.rpt || '/' || g.parties from sd_got g where g.who = 'u_staff_a2'), '0/0', 'nor an accidents admin of another location');
@@ -353,7 +361,7 @@ select is((select g.rpt || '/' || g.parties from sd_got g where g.who = 'u_staff
 select is((select count(*) from information_schema.role_table_grants where table_schema = 'public' and table_name = 'incident_sensitive_details'
              and grantee in ('anon', 'service_role', 'PUBLIC')), 0::bigint, 'no grant at all on incident_sensitive_details to anon, service_role or PUBLIC');
 select is((select string_agg(privilege_type, ',') from information_schema.role_table_grants where table_schema = 'public'
-             and table_name = 'incident_sensitive_details' and grantee = 'authenticated'), 'SELECT', 'authenticated: SELECT only (row policy: accidents admin at the location)');
+             and table_name = 'incident_sensitive_details' and grantee = 'authenticated'), null, 'authenticated: no privilege at all since 20261209000200 (reads go through get_accident_details)');
 
 -- view level: only time, place, status
 select pg_temp.act_as('u_manager_a1');
@@ -364,8 +372,8 @@ select is((select count(*) from public.accident_summaries(pg_temp.id('loc_a1'), 
 select is((select count(*) from public.accident_summaries(pg_temp.id('loc_a1'), null, now())), 1::bigint, 'p_before bounds it');
 select is(pg_temp.fd(format('select count(*) from public.accident_summaries(%L, null, null, 501)', pg_temp.id('loc_a1'))), '22023 invalid limit', 'at most 500 rows');
 select is(pg_get_function_result('public.accident_summaries(uuid, timestamptz, timestamptz, integer)'::regprocedure),
-  'TABLE(incident_id uuid, location_id uuid, space_id uuid, occurred_at timestamp with time zone, status text, submitted_at timestamp with time zone)',
-  'accident_summaries returns ids, times and the status: no summary, no names, no details');
+  'TABLE(incident_id uuid, location_id uuid, space_id uuid, occurred_at timestamp with time zone, status text, submitted_at timestamp with time zone, events_capped boolean)',
+  'accident_summaries returns ids, times, the status and events_capped (20261209000200): no summary, no names, no details');
 select pg_temp.act_as('u_staff_a2');
 select is(pg_temp.fd(format('select count(*) from public.accident_summaries(%L)', pg_temp.id('loc_a1'))), '42501 not allowed', 'staff A2 (nothing at A1) cannot list A1 accidents');
 select is((select count(*) from public.accident_summaries(pg_temp.id('loc_a2'))), 0::bigint, 'twin: staff A2 lists A2 (none)');
@@ -385,7 +393,7 @@ select is(pg_temp.fd(format('select public.transition_incident(%L, %L)', pg_temp
 select pg_temp.act_as('u_staff_a1');
 select is(pg_temp.fd(format('select public.add_incident_note(%L, %L)', pg_temp.gid('a1'), 'Correction')), '42501 not allowed', 'the reporter of an accident cannot add notes');
 select pg_temp.act_as('u_orgadmin_a');
-select is(pg_temp.fd(format('select public.transition_incident(%L, %L, %L)', pg_temp.gid('a1'), 'in_review', 'Called the parent')), 'ok', 'the accidents admin reviews it');
+select is(pg_temp.fd(format('select public.transition_incident(%L, %L)', pg_temp.gid('a1'), 'in_review')), 'ok', 'the accidents admin reviews it (an accident status change takes no note since 20261209000200)');
 select is(pg_temp.fd(format('select public.add_incident_note(%L, %L)', pg_temp.gid('a1'), 'Parent says the child is fine')), 'ok', 'and adds a note');
 select pg_temp.act_as('u_staff_a1');
 select is((select string_agg(kind, ',' order by kind) from public.incident_history where incident_id = pg_temp.gid('a1')), 'review',
@@ -496,7 +504,7 @@ insert into public.location_modules (organization_id, location_id, module_key, e
 select pg_temp.act_as('u_staff_a1');
 select is(pg_temp.fd(pg_temp.acc_sql('loc_a1', pg_temp.det(), gen_random_uuid())), '42501 not allowed', 'accidents off at A1: staff A1 cannot report there');
 select pg_temp.act_as('u_orgadmin_a');
-select is(pg_temp.cnt('incident_sensitive_details'), 0::bigint, 'and even the org admin reads no A1 details while it is off');
+select is(pg_temp.fd(format('select count(*) from public.get_accident_details(%L)', pg_temp.gid('a1'))), '42501 not allowed', 'and even the org admin reads no A1 details while it is off');
 select pg_temp.act_as('postgres');
 delete from public.location_modules where location_id = pg_temp.id('loc_a1') and module_key = 'accidents';
 select pg_temp.fill('accident_submit', 'u_staff_a1');

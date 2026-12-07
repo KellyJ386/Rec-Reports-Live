@@ -538,8 +538,8 @@ select is(pg_temp.fd(format('select public.add_incident_note(%L, %L)', pg_temp.g
 select pg_temp.act_as('u_manager_a1');
 select is(pg_temp.fd(format('select public.transition_incident(%L, %L)', pg_temp.gid('i1'), 'resolved')), '22023 that change is not allowed [submitted -> resolved]', 'a report is reviewed before it is resolved');
 select is(pg_temp.fd(format('select public.transition_incident(%L, %L)', pg_temp.gid('i1'), 'done')), '22023 invalid status', 'unknown status');
-select is(pg_temp.fd(format('select public.transition_incident(%L, %L)', pg_temp.gid('i1'), 'submitted')), '22023 nothing to change', 'same status');
-select is(pg_temp.fd(format('select public.transition_incident(%L, %L, %L)', pg_temp.gid('i1'), 'in_review', repeat('n', 2001))), '22023 the note is too long', 'a note is at most 2000 characters');
+select is(pg_temp.fd(format('select public.transition_incident(%L, %L)', pg_temp.gid('i1'), 'submitted')), '22023 the report already has that status', 'same status');
+select is(pg_temp.fd(format('select public.transition_incident(%L, %L, %L)', pg_temp.gid('i1'), 'in_review', repeat('n', 2001))), '22023 a note can have at most 2,000 characters', 'a note is at most 2000 characters');
 select is(pg_temp.fd(format('select public.transition_incident(%L, %L, %L)', pg_temp.gid('i1'), 'in_review', 'Checking the camera')), 'ok', 'the manager reviews it, with a note');
 select is(pg_temp.fd(format('select public.add_incident_note(%L, %L)', pg_temp.gid('i1'), 'Internal: talk to the night lead')), 'ok', 'and adds an internal note');
 select is(pg_temp.fd(format('select public.add_incident_note(%L, %L)', pg_temp.gid('i1'), '   ')), '22023 a note needs 1 to 2000 characters', 'a blank note is refused');
@@ -621,9 +621,9 @@ select is((select count(*) from pg_constraint k join pg_class c on c.oid = k.con
   0::bigint, 'incident tables point only at organizations, locations, spaces, people, choices and forms');
 select results_eq($$select r.key, d.module_key, d.level::text from public.role_default_permissions d join public.roles r on r.id = d.role_id
                     where r.organization_id is null and r.key in ('staff', 'manager', 'admin') and d.module_key in ('incidents', 'accidents') order by 2, 1$$,
-  $$values ('admin'::text, 'accidents'::text, 'admin'::text), ('manager', 'accidents', 'view'), ('staff', 'accidents', 'edit'),
+  $$values ('admin'::text, 'accidents'::text, 'admin'::text), ('manager', 'accidents', 'edit'), ('staff', 'accidents', 'edit'),
            ('admin', 'incidents', 'admin'), ('manager', 'incidents', 'admin'), ('staff', 'incidents', 'edit')$$,
-  'seeded defaults (staff / manager / admin): incidents edit / admin / admin, accidents edit / view / admin');
+  'seeded defaults (staff / manager / admin): incidents edit / admin / admin, accidents edit / edit / admin (manager edit since 20261209000200)');
 -- deleting an organization (as the owner) takes its reports and their append-only rows with it
 select pg_temp.act_as('u_manager_a1');
 select pg_temp.act_as('postgres');

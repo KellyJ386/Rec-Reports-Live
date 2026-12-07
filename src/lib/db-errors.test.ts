@@ -479,14 +479,22 @@ describe('Phase 4b messages (incidents and accidents)', () => {
     expect(out).not.toContain('SECRET');
   });
 
-  it('uses the screen text for "nothing to change" and a too-long note', () => {
+  it('maps the review texts of transition_incident on their own (20261209000200)', () => {
+    expect(mapDbError({ code: '22023', message: 'the report already has that status' })).toBe(
+      'It already has that status. Reload the page.',
+    );
+    expect(mapDbError({ code: '22023', message: 'a note can have at most 2,000 characters' })).toBe(
+      'A note can have at most 2,000 characters.',
+    );
     expect(
-      mapDbError({ code: '22023', message: 'nothing to change' }, { nothingToChange: 'Same.' }),
-    ).toBe('Same.');
+      mapDbError({
+        code: '22023',
+        message: 'an accident status change has no note: add a note instead',
+      }),
+    ).toMatch(/Add a note below/);
+    // the older texts keep their own sentences
     expect(mapDbError({ code: '22023', message: 'nothing to change' })).toMatch(/their role/);
-    expect(
-      mapDbError({ code: '22023', message: 'the note is too long' }, { noteTooLong: 'Long.' }),
-    ).toBe('Long.');
+    expect(mapDbError({ code: '22023', message: 'the note is too long' })).toMatch(/500/);
   });
 
   it('still maps the write limit and a refusal to see the row', () => {

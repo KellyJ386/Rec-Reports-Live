@@ -6,6 +6,7 @@ import {
   historyLine,
   partiesFromForm,
   statusActions,
+  statusChangeTakesNote,
   statusLabel,
 } from './logic';
 import { BODY_PARTS, accidentDetailsSchema, partiesSchema } from './schemas';
@@ -26,6 +27,13 @@ describe('bodyGroups', () => {
   it('labels a side in plain words', () => {
     expect(bodyPartLabel('knee_left')).toBe('Left knee');
     expect(bodyPartLabel('abdomen')).toBe('Stomach');
+  });
+});
+
+describe('statusChangeTakesNote', () => {
+  it('lets only an incident status change carry a note', () => {
+    expect(statusChangeTakesNote('incident')).toBe(true);
+    expect(statusChangeTakesNote('accident')).toBe(false);
   });
 });
 

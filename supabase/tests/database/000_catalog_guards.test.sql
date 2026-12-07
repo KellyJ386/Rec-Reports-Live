@@ -319,7 +319,9 @@ select is((select coalesce(string_agg(sig, ', ' order by sig), '') from gf
                                  -- view-level accident readers get (time, place, status)
                                  'save_incident_lookup', 'reorder_incident_lookups', 'archive_incident_lookup',
                                  'submit_incident', 'submit_accident', 'transition_incident', 'add_incident_note',
-                                 'accident_summaries')),
+                                 'accident_summaries',
+                                 -- Phase 4b review fixes (20261209000200): the one audited read of injury details
+                                 'get_accident_details')),
   '', 'only the reviewed SECURITY DEFINER functions in public are callable by authenticated through /rpc (add new ones here on purpose)');
 
 select is((select coalesce(string_agg(x, ', '), '') from unnest(array[
@@ -347,7 +349,9 @@ select is((select coalesce(string_agg(x, ', '), '') from unnest(array[
              -- Phase 4b (20261209000100)
              'save_incident_lookup', 'reorder_incident_lookups', 'archive_incident_lookup',
              'submit_incident', 'submit_accident', 'transition_incident', 'add_incident_note',
-             'accident_summaries']) x
+             'accident_summaries',
+             -- Phase 4b review fixes (20261209000200)
+             'get_accident_details']) x
            where not exists (select 1 from gf where gf.nspname = 'public' and gf.proname = x and gf.prosecdef)),
   '', 'the /rpc allowlist has no stale entries');
 
