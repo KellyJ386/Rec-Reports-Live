@@ -12,6 +12,7 @@ const domains = [
   'staffing',
   'forms',
   'checklists',
+  'incidents',
 ];
 
 const deepDomainImport = (message) => ({

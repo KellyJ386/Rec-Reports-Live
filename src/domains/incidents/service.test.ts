@@ -1,0 +1,175 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+type RpcCall = { name: string; args: Record<string, unknown> };
+const calls: RpcCall[] = [];
+const selects: { table: string; columns: string }[] = [];
+let rpcResult: { data: unknown; error: unknown } = { data: null, error: null };
+let single: unknown = null;
+
+vi.mock('@/lib/supabase/server', () => ({
+  createClient: async () => ({
+    rpc: async (name: string, args: Record<string, unknown>) => {
+      calls.push({ name, args });
+      return rpcResult;
+    },
+    from: (table: string) => ({
+      select: (columns: string) => {
+        selects.push({ table, columns });
+        const chain: Record<string, unknown> = {};
+        const self = () => chain;
+        for (const m of ['eq', 'is', 'in', 'gte', 'order', 'limit']) chain[m] = self;
+        chain.range = async () => ({ data: [], error: null, count: 0 });
+        chain.maybeSingle = async () => ({ data: single, error: null });
+        chain.then = (r: (v: unknown) => unknown) => r({ data: [], error: null });
+        return chain;
+      },
+    }),
+  }),
+}));
+
+import {
+  addReportNote,
+  getSensitiveDetails,
+  listAccidentSummaries,
+  listReports,
+  submitAccident,
+  submitIncident,
+  transitionReport,
+} from './service';
+
+const ID = '11111111-1111-4111-8111-111111111111';
+const ID2 = '22222222-2222-4222-8222-222222222222';
+
+beforeEach(() => {
+  calls.length = 0;
+  selects.length = 0;
+  single = null;
+  rpcResult = { data: null, error: null };
+});
+
+describe('submit', () => {
+  it('submit_incident passes every argument and trims the summary', async () => {
+    rpcResult = { data: ID2, error: null };
+    const res = await submitIncident({
+      location_id: ID,
+      occurred_at: '2026-12-01T10:00:00.000Z',
+      incident_type_id: ID,
+      severity_id: ID2,
+      summary: '  Fell  ',
+      client_submission_id: ID2,
+      parties: [{ role: 'witness', name: 'Pat' }],
+    });
+    expect(res).toEqual({ ok: true, data: ID2 });
+    expect(calls[0]?.name).toBe('submit_incident');
+    expect(calls[0]?.args).toMatchObject({
+      p_summary: 'Fell',
+      p_space_id: null,
+      p_form_version_id: null,
+    });
+  });
+
+  it('submit_accident sends the details object', async () => {
+    rpcResult = { data: ID2, error: null };
+    await submitAccident({
+      location_id: ID,
+      occurred_at: '2026-12-01T10:00:00.000Z',
+      summary: 'Fell',
+      client_submission_id: ID2,
+      details: {
+        injured_name: 'Sam',
+        is_minor: false,
+        body_parts: ['head'],
+        injury_types: ['cut'],
+        treatment_level: 'none',
+        description: 'Cut',
+      },
+    });
+    expect(calls[0]?.name).toBe('submit_accident');
+    expect(calls[0]?.args.p_details).toMatchObject({ injured_name: 'Sam' });
+  });
+
+  it('turns a refusal into plain words that hold none of the report', async () => {
+    rpcResult = {
+      data: null,
+      error: { code: '22023', message: 'some injury details are not valid', details: 'body_parts' },
+    };
+    const res = await submitAccident({
+      location_id: ID,
+      occurred_at: '2026-12-01T10:00:00.000Z',
+      summary: 'SECRET-SUMMARY',
+      client_submission_id: ID2,
+      details: {
+        injured_name: 'SECRET-NAME',
+        is_minor: false,
+        body_parts: ['head'],
+        injury_types: ['cut'],
+        treatment_level: 'none',
+        description: 'SECRET-DESC',
+      },
+    });
+    expect(res).toEqual({ ok: false, message: 'Check the injury details and try again.' });
+  });
+
+  it('never logs when a submission fails with an unknown error', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    rpcResult = { data: null, error: { code: 'XX000', message: 'injured_name SECRET-NAME' } };
+    await submitAccident({
+      location_id: ID,
+      occurred_at: '2026-12-01T10:00:00.000Z',
+      summary: 'x',
+      client_submission_id: ID2,
+      details: {
+        injured_name: 'SECRET-NAME',
+        is_minor: false,
+        body_parts: ['head'],
+        injury_types: ['cut'],
+        treatment_level: 'none',
+        description: 'd',
+      },
+    });
+    expect(JSON.stringify(spy.mock.calls)).not.toContain('SECRET');
+    spy.mockRestore();
+  });
+});
+
+describe('status and notes', () => {
+  it('transition sends the status and a blank note as null', async () => {
+    await transitionReport(ID, 'in_review', '  ');
+    expect(calls[0]).toEqual({
+      name: 'transition_incident',
+      args: { p_incident_id: ID, p_status: 'in_review', p_note: null },
+    });
+  });
+  it('says "already in that status" for nothing to change', async () => {
+    rpcResult = { data: null, error: { code: '22023', message: 'nothing to change' } };
+    const res = await transitionReport(ID, 'in_review', null);
+    expect(res.ok ? '' : res.message).toMatch(/already in that status/);
+  });
+  it('adds a note', async () => {
+    rpcResult = { data: ID2, error: null };
+    expect((await addReportNote(ID, 'Called the family')).ok).toBe(true);
+    expect(calls[0]?.name).toBe('add_incident_note');
+  });
+});
+
+describe('reads', () => {
+  it('lists reports without the summary or answers', async () => {
+    await listReports(ID, { kind: 'incident' }, 1);
+    const cols = selects[0]?.columns ?? '';
+    expect(cols).not.toMatch(/summary|answers/);
+  });
+  it('summaries come from accident_summaries only', async () => {
+    rpcResult = { data: [], error: null };
+    await listAccidentSummaries(ID, 50);
+    expect(calls[0]).toEqual({
+      name: 'accident_summaries',
+      args: { p_location_id: ID, p_limit: 50 },
+    });
+  });
+  it('reads injury details only from the restricted table, one report at a time', async () => {
+    single = { id: ID };
+    const res = await getSensitiveDetails(ID, ID2);
+    expect(res.ok).toBe(true);
+    expect(selects[0]?.table).toBe('incident_sensitive_details');
+  });
+});

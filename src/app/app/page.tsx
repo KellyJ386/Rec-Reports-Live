@@ -129,6 +129,11 @@ export default async function AppHomePage() {
                 {typeof openChecklists === 'number' ? `: ${openChecklists} open now` : ''}
               </li>
             ) : null}
+            {staff.report ? (
+              <li>
+                <Link href="/app/report">Report</Link>: an incident or an accident
+              </li>
+            ) : null}
             {staff.comms ? (
               <li>
                 <Link href="/app/notices">Notices</Link>

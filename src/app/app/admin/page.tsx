@@ -108,6 +108,24 @@ export default async function AdminIndexPage() {
             where, when and on which days
           </li>
         ) : null}
+        {access.canIncidents ? (
+          <li>
+            <Link href="/app/admin/incidents">Incidents</Link>: reports from staff, to review and
+            close
+          </li>
+        ) : null}
+        {access.canAccidents ? (
+          <li>
+            <Link href="/app/admin/accidents">Accidents</Link>: accident reports (details only for
+            accident admins)
+          </li>
+        ) : null}
+        {access.canIncidentChoices ? (
+          <li>
+            <Link href="/app/admin/incident-choices">Report choices</Link>: the types, levels and
+            activities on report forms
+          </li>
+        ) : null}
         {access.canAudit ? (
           <li>
             <Link href="/app/admin/jobs">Failed jobs</Link>: notices, tasks and messages that did

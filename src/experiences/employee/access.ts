@@ -26,20 +26,48 @@ export type StaffAccess = {
   checklists: boolean;
   /** checklists >= edit somewhere: may fill them in. */
   checklistsEdit: boolean;
+  /** incidents >= edit somewhere: may report an incident and read their own reports. */
+  incidentsEdit: boolean;
+  /** accidents >= edit somewhere: may report an accident. */
+  accidentsEdit: boolean;
+  /** Either of the two: sees "Report". */
+  report: boolean;
 };
 
 export const getStaffAccess = cache(async (orgId: string): Promise<StaffAccess> => {
-  const [tasks, tasksEdit, comms, commsEdit, schedule, checklists, checklistsEdit] =
-    await Promise.all([
-      permissionAnywhere(orgId, 'tasks', 'view'),
-      permissionAnywhere(orgId, 'tasks', 'edit'),
-      permissionAnywhere(orgId, 'communications', 'view'),
-      permissionAnywhere(orgId, 'communications', 'edit'),
-      permissionAnywhere(orgId, 'staff_schedule', 'view'),
-      permissionAnywhere(orgId, 'checklists', 'view'),
-      permissionAnywhere(orgId, 'checklists', 'edit'),
-    ]);
-  return { tasks, tasksEdit, comms, commsEdit, schedule, checklists, checklistsEdit };
+  const [
+    tasks,
+    tasksEdit,
+    comms,
+    commsEdit,
+    schedule,
+    checklists,
+    checklistsEdit,
+    incidentsEdit,
+    accidentsEdit,
+  ] = await Promise.all([
+    permissionAnywhere(orgId, 'tasks', 'view'),
+    permissionAnywhere(orgId, 'tasks', 'edit'),
+    permissionAnywhere(orgId, 'communications', 'view'),
+    permissionAnywhere(orgId, 'communications', 'edit'),
+    permissionAnywhere(orgId, 'staff_schedule', 'view'),
+    permissionAnywhere(orgId, 'checklists', 'view'),
+    permissionAnywhere(orgId, 'checklists', 'edit'),
+    permissionAnywhere(orgId, 'incidents', 'edit'),
+    permissionAnywhere(orgId, 'accidents', 'edit'),
+  ]);
+  return {
+    tasks,
+    tasksEdit,
+    comms,
+    commsEdit,
+    schedule,
+    checklists,
+    checklistsEdit,
+    incidentsEdit,
+    accidentsEdit,
+    report: incidentsEdit || accidentsEdit,
+  };
 });
 
 export type StaffContext = {

@@ -20,6 +20,10 @@ export type ErrorContext = {
   foreignKey?: string;
   /** Shown when no row matched. */
   notFound?: string;
+  /** For "nothing to change", whose old role text does not fit everywhere. */
+  nothingToChange?: string;
+  /** For "the note is too long", whose limit differs by screen. */
+  noteTooLong?: string;
 };
 
 /**
@@ -39,6 +43,50 @@ export const NO_CHANGE_ERROR =
 
 // Trigger messages raised by our migrations, matched by a lowercase fragment.
 const TRIGGER_MESSAGES: ReadonlyArray<readonly [string, string]> = [
+  // Phase 4b (20261209000100): incidents and accidents. No text here ever holds a value from a
+  // report, and none of these sentences repeats one. They come first because a few share a
+  // shorter older fragment ("this location is archived", "that change is not allowed").
+  ['a report needs a submission id', 'Reload the page and try again.'],
+  ['this location is archived', 'This location is archived, so nothing can be reported there.'],
+  ['a report needs the time it happened', 'Enter the time it happened.'],
+  ['the time it happened is in the future', 'The time it happened cannot be in the future.'],
+  [
+    'the time it happened is more than a year ago',
+    'The time it happened is more than a year ago. Check the date.',
+  ],
+  ['a summary needs 1 to 4000 characters', 'Describe what happened in 1 to 4000 characters.'],
+  ['choose a type', 'Choose a type.'],
+  ['choose a severity', 'Choose how serious it was.'],
+  ['an accident has no incident type', 'An accident report has no incident type.'],
+  ['unknown incident type', 'That type is not available.'],
+  ['unknown severity', 'That level is not available.'],
+  ['unknown activity', 'That activity is not available.'],
+  [
+    'some people are not valid',
+    'Check the people you listed. Each needs a name, and phone and email must be real.',
+  ],
+  ['send a form and its answers together', 'Send the form and its answers together.'],
+  ['unknown incident form at this location', 'That form is not available at this location.'],
+  ['not an incident form of this location', 'That form is not available at this location.'],
+  ['an accident needs the injury details', 'An accident report needs the injury details.'],
+  ['an accident needs its injury details', 'An accident report needs the injury details.'],
+  ['some injury details are not valid', 'Check the injury details and try again.'],
+  ['an incident has no injury details', 'An incident report has no injury details.'],
+  ['invalid status', 'Pick a status from the list.'],
+  ['that change is not allowed', 'That status change is not allowed.'],
+  ['a note needs 1 to 2000 characters', 'A note needs 1 to 2000 characters.'],
+  ['this report is archived', 'This report is archived. It cannot be changed.'],
+  ['invalid limit', 'That is not a valid number of rows.'],
+  ['invalid time', 'That time is not valid.'],
+  ['a label needs 1 to 100 characters', 'A label needs 1 to 100 characters.'],
+  ['invalid order', 'The order is not valid. Reload the page and try again.'],
+  ['the kind of a choice cannot change', 'The kind of a choice cannot change.'],
+  ['this choice is archived', 'This choice is archived. Restore it first.'],
+  ['a choice with that label already exists', 'A choice with that label already exists.'],
+  ['list every active choice once', 'The order is out of date. Reload the page and try again.'],
+  ['keep at least one choice', 'Keep at least one choice in each list.'],
+  ['at most 100 choices of each kind', 'There are already 100 choices in that list. Archive one.'],
+  ['a choice of the wrong kind', 'That choice belongs to a different list.'],
   // Staff scheduling texts that contain a shorter older fragment ("cannot be changed", "note is
   // too long") come first.
   // Phase 4a (20261208000100): modules, forms and checklists. The two trigger texts contain
@@ -304,6 +352,7 @@ const RULE_DETAIL_TEXT: Readonly<Record<string, string>> = {
   too_many_shifts: 'That week already has the most shifts it can hold (2000). Remove some first.',
   has_shifts: 'That person has shifts on those days. Give those shifts to someone else first.',
   too_many_assignments: 'This location already has 300 checklists set up. Archive one first.',
+  too_many_lookups: 'There are already 100 choices in that list. Archive one.',
 };
 
 export function mapDbError(
@@ -314,6 +363,10 @@ export function mapDbError(
   const message = (error.message ?? '').toLowerCase();
   const code = error.code ?? '';
 
+  if (context.nothingToChange && message.includes('nothing to change')) {
+    return context.nothingToChange;
+  }
+  if (context.noteTooLong && message.includes('the note is too long')) return context.noteTooLong;
   for (const [fragment, text] of TRIGGER_MESSAGES) {
     if (message.includes(fragment)) return text;
   }

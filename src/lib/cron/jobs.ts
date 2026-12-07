@@ -24,6 +24,7 @@ import {
   deliverNotifications,
 } from '@/domains/communications';
 import { createStaffingHandlers, createStaffingPort } from '@/domains/staffing';
+import { createIncidentHandlers, createIncidentPort } from '@/domains/incidents';
 import { createChecklistPort, runChecklistSweep } from '@/domains/checklists';
 import {
   CHECKLIST_HORIZON_HOURS,
@@ -56,6 +57,7 @@ export async function runDrainOutbox(): Promise<CronSummary> {
       { type: 'notice.published', handler: createNoticeNotifyHandler({ notices, notifier }) },
       { type: 'message.sent', handler: createMessageNotifyHandler({ notifier }) },
       ...createStaffingHandlers({ staffing: createStaffingPort(client), notifier }),
+      ...createIncidentHandlers({ incidents: createIncidentPort(client), notifier }),
     ],
   });
   const summary = await drainOutbox(createOutboxPort(client), registry, {

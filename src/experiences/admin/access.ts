@@ -45,6 +45,12 @@ export type AdminAccess = {
   canForms: boolean;
   /** checklists = admin somewhere (assignments). */
   canChecklists: boolean;
+  /** incidents = admin somewhere (review incident reports). */
+  canIncidents: boolean;
+  /** accidents >= view somewhere (see that accidents happened; details need admin). */
+  canAccidents: boolean;
+  /** incidents = admin at organization scope (the choices on the report forms). */
+  canIncidentChoices: boolean;
 };
 
 const hasRole = cache(async (orgId: string, locationId: string | null, role: string) => {
@@ -111,6 +117,9 @@ export const getAdminAccess = cache(async (orgId: string): Promise<AdminAccess> 
     timeOffAdmin,
     canForms,
     canChecklists,
+    canIncidents,
+    canAccidents,
+    canIncidentChoices,
   ] = await Promise.all([
     hasRole(orgId, null, 'admin'),
     Promise.all(locations.map((id) => hasRole(orgId, id, 'admin'))).then((r) => r.some(Boolean)),
@@ -127,6 +136,9 @@ export const getAdminAccess = cache(async (orgId: string): Promise<AdminAccess> 
     permissionAnywhere(orgId, 'availability_time_off', 'admin'),
     permissionAnywhere(orgId, 'forms', 'view'),
     permissionAnywhere(orgId, 'checklists', 'admin'),
+    permissionAnywhere(orgId, 'incidents', 'admin'),
+    permissionAnywhere(orgId, 'accidents', 'view'),
+    hasPermission(orgId, null, 'incidents', 'admin'),
   ]);
   return {
     isOrgAdmin,
@@ -143,6 +155,9 @@ export const getAdminAccess = cache(async (orgId: string): Promise<AdminAccess> 
     canScheduleRequests: swapsAdmin || timeOffAdmin,
     canForms,
     canChecklists,
+    canIncidents,
+    canAccidents,
+    canIncidentChoices,
   };
 });
 

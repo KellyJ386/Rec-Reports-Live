@@ -416,3 +416,81 @@ describe('Phase 4a review fix messages (20261208000200)', () => {
     );
   });
 });
+
+describe('Phase 4b messages (incidents and accidents)', () => {
+  const texts = [
+    'a report needs a submission id',
+    'this location is archived',
+    'a report needs the time it happened',
+    'the time it happened is in the future',
+    'the time it happened is more than a year ago',
+    'a summary needs 1 to 4000 characters',
+    'choose a type',
+    'choose a severity',
+    'an accident has no incident type',
+    'unknown incident type',
+    'unknown severity',
+    'unknown activity',
+    'some people are not valid',
+    'send a form and its answers together',
+    'unknown incident form at this location',
+    'not an incident form of this location',
+    'an accident needs the injury details',
+    'some injury details are not valid',
+    'an incident has no injury details',
+    'invalid status',
+    'that change is not allowed',
+    'a note needs 1 to 2000 characters',
+    'this report is archived',
+    'invalid limit',
+    'invalid time',
+    'a label needs 1 to 100 characters',
+    'invalid order',
+    'the kind of a choice cannot change',
+    'this choice is archived',
+    'a choice with that label already exists',
+    'list every active choice once',
+    'keep at least one choice',
+    'at most 100 choices of each kind',
+    'a choice of the wrong kind',
+  ];
+
+  it('gives every refusal its own plain sentence, never the generic one', () => {
+    for (const message of texts) {
+      const out = mapDbError({ code: '22023', message });
+      expect(out, message).not.toBe(GENERIC_ERROR);
+      expect(out, message).not.toBe('A value is not in the right format.');
+    }
+  });
+
+  it('maps the trigger texts and the 100-choice cap by detail', () => {
+    expect(mapDbError({ code: '23514', message: 'an accident needs its injury details' })).toMatch(
+      /injury details/,
+    );
+    expect(mapDbError({ code: '23514', message: 'x', details: 'too_many_lookups' })).toMatch(/100/);
+  });
+
+  it('never repeats a value the database put in the DETAIL', () => {
+    const out = mapDbError({
+      code: '22023',
+      message: 'some injury details are not valid',
+      details: 'injured_name=SECRET',
+    });
+    expect(out).not.toContain('SECRET');
+  });
+
+  it('uses the screen text for "nothing to change" and a too-long note', () => {
+    expect(
+      mapDbError({ code: '22023', message: 'nothing to change' }, { nothingToChange: 'Same.' }),
+    ).toBe('Same.');
+    expect(mapDbError({ code: '22023', message: 'nothing to change' })).toMatch(/their role/);
+    expect(
+      mapDbError({ code: '22023', message: 'the note is too long' }, { noteTooLong: 'Long.' }),
+    ).toBe('Long.');
+  });
+
+  it('still maps the write limit and a refusal to see the row', () => {
+    expect(mapDbError({ code: 'PT429', message: 'x' })).toBe(TOO_FAST_ERROR);
+    expect(mapDbError({ code: '42501', message: 'not allowed' })).toBe(DENIED_ERROR);
+  });
+});
