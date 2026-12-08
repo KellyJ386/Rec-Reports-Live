@@ -167,11 +167,6 @@ export function applyResults(
   return change;
 }
 
-/** Records on this phone that belong to someone other than the signed-in person. */
-export function notOwnedBy<T extends { owner: string }>(records: readonly T[], owner: string): T[] {
-  return records.filter((r) => r.owner !== owner);
-}
-
 /** A short label for an incident draft: the start of the summary. */
 export function draftLabel(entries: readonly Entry[]): string {
   const summary = entryValue(entries, 'summary').trim().replace(/\s+/g, ' ');

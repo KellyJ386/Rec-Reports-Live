@@ -73,12 +73,9 @@ export default async function AppHomePage({
   return (
     <main>
       <h1>Rec Reports</h1>
-      {staff ? (
-        <>
-          <OfflineSetup owner={ctx.userId} />
-          <QueuePanel owner={ctx.userId} />
-        </>
-      ) : null}
+      {/* For everyone signed in, so the phone's cleanup runs for every account (staff or not). */}
+      <OfflineSetup owner={ctx.userId} keep />
+      {staff ? <QueuePanel owner={ctx.userId} /> : null}
       <p>
         Signed in as {ctx.email ?? 'unknown email'}
         {ctx.isPlatformAdmin ? ' (platform admin)' : ''}.
@@ -221,7 +218,7 @@ export default async function AppHomePage({
         <Link href="/app/security">Two-step sign-in</Link>
       </p>
 
-      <SignOutForm />
+      <SignOutForm owner={ctx.userId} />
     </main>
   );
 }

@@ -100,7 +100,7 @@ export default async function ChecklistsPage({
     <main>
       <h1>Checklists</h1>
       <StaffNav access={access} />
-      <OfflineSetup owner={userId} />
+      <OfflineSetup owner={userId} keep={open.ok && finished.ok} />
       <QueuePanel owner={userId} />
       {access.checklistsEdit ? (
         <p>

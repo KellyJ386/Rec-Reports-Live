@@ -51,7 +51,8 @@ export default async function RunPage({
     <main>
       <h1>{version?.template_name ?? 'Checklist'}</h1>
       <StaffNav access={access} />
-      <OfflineSetup owner={userId} />
+      {/* Kept for offline use only when the run and its form loaded (no error render). */}
+      <OfflineSetup owner={userId} keep={version !== undefined} />
       <p>
         <Link href="/app/checklists">All checklists</Link>
       </p>

@@ -92,6 +92,27 @@ export const hasPermission = cache(
   },
 );
 
+/**
+ * The same question as hasPermission, with a failed lookup kept apart from a "no": callers that
+ * must not turn a database error into a refusal (the offline sync answers `retry`) use this.
+ */
+export async function checkPermission(
+  orgId: string,
+  locationId: string | null,
+  moduleKey: string,
+  level: PermissionLevel,
+): Promise<'yes' | 'no' | 'error'> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc('has_permission', {
+    p_organization_id: orgId,
+    p_location_id: locationId,
+    p_module_key: moduleKey,
+    p_min_level: level,
+  });
+  if (error) return 'error';
+  return data === true ? 'yes' : 'no';
+}
+
 async function myLocationIds(orgId: string): Promise<string[]> {
   const ctx = await getSessionContext();
   const ids = ctx.roleAssignments

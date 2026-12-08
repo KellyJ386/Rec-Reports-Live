@@ -35,8 +35,10 @@ import {
   keepRun,
   listQueue,
   offlineStorageAvailable,
+  queueGateFor,
   saveDraft,
 } from '@/lib/offline/store';
+import { PHONE_FULL, SIGN_IN_AGAIN, type QueueGate } from '@/lib/offline/owners';
 import { requestBackgroundSync, syncNow } from '@/lib/offline/sync';
 
 type Action = (previous: AdminFormState, formData: FormData) => Promise<AdminFormState>;
@@ -60,6 +62,11 @@ const QUEUED: Record<QueueKind, string> = {
   incident: "Saved on this phone. The report will send when you're back online.",
 };
 const NOT_KEPT = 'This phone could not keep it. Try again when you are back online.';
+
+/** Why the phone will not keep a form now (src/lib/offline/owners.ts queueGate). */
+function gateMessage(gate: QueueGate): string | null {
+  return gate === 'ok' ? null : gate === 'full' ? PHONE_FULL : SIGN_IN_AGAIN;
+}
 
 /** Next.js redirect and not-found signals carry a digest; they must reach the router. */
 function isFrameworkSignal(error: unknown): error is { digest: string } {
@@ -108,15 +115,21 @@ export function OfflineFillForm({
   // Keep the run's form for this person, and say so if this run is already waiting to send.
   useEffect(() => {
     if (!storage || !run) return;
-    void keepRun({
-      key: `${owner}:${run.id}`,
-      owner,
-      orgId,
-      runId: run.id,
-      templateName: run.name,
-      fields: run.fields,
-      savedAt: Date.now(),
-    }).catch(() => null);
+    void queueGateFor(owner)
+      .then((gate) =>
+        gate === 'ok'
+          ? keepRun({
+              key: `${owner}:${run.id}`,
+              owner,
+              orgId,
+              runId: run.id,
+              templateName: run.name,
+              fields: run.fields,
+              savedAt: Date.now(),
+            })
+          : undefined,
+      )
+      .catch(() => null);
     void listQueue(owner)
       .then((items) => setWaiting(items.some((i) => i.runId === run.id && i.status === 'waiting')))
       .catch(() => null);
@@ -148,6 +161,10 @@ export function OfflineFillForm({
 
   async function queue(data: FormData): Promise<AdminFormState> {
     if (!storage) return { ok: false, message: NOT_KEPT };
+    // The page may be a copy the worker kept for someone else's eyes: keep the form only for the
+    // phone's current owner, verified online in the last 12 hours.
+    const refusal = gateMessage(await queueGateFor(owner).catch((): QueueGate => 'sign_in'));
+    if (refusal) return { ok: false, message: refusal };
     const typed = data.get('client_submission_id');
     const csid = typeof typed === 'string' && typed ? typed : newId();
     const answers = entriesFrom(data.entries());
@@ -199,6 +216,11 @@ export function OfflineFillForm({
     if (!form || !draftLocationId || !storage) return;
     const answers = entriesFrom(new FormData(form).entries());
     const id = draftId.current ?? newId();
+    const refusal = gateMessage(await queueGateFor(owner).catch((): QueueGate => 'sign_in'));
+    if (refusal) {
+      setState({ ok: false, message: refusal });
+      return;
+    }
     try {
       await saveDraft({
         id,

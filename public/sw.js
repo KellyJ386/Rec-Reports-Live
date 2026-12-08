@@ -7,10 +7,20 @@
 // Offline (docs/ARCHITECTURE.md "Offline", docs/SECURITY.md "Offline"):
 // - Files under /_next/static/ are kept (cache first). They hold no one's data.
 // - Pages: only GET navigations to /app, /app/checklists and /app/checklists/<run id> are kept,
-//   network first, and only when the server marked the response with X-Offline-Cache: page
-//   (next.config.ts). Nothing else is ever stored: no API or Server Action response, no RSC data,
-//   no accident or incident page, no admin page. Offline, any other /app page gets /offline.
-// - Sign-out (and a different person signing in) sends 'clear-caches': every cache is deleted.
+//   and only when the server marked the response with X-Offline-Cache: page (next.config.ts) AND
+//   the page rendered without an error, which the page says with exactly one success marker
+//   naming its owner (<div hidden data-rr-offline-page="<auth user id>">, OfflineSetup `keep`).
+//   Nothing else is ever stored: no API or Server Action response, no RSC data, no accident or
+//   incident page, no admin page.
+// - Owners (src/lib/offline/owners.ts): a kept page is stored under its owner (in the cache key
+//   and an X-Offline-Owner header) and served only to the phone's current owner. The current
+//   owner is set from a page the server just rendered (its marker) or by OfflineSetup after the
+//   server confirmed the session ('set-owner'). A navigation to /sign-in, or 'signed-out' from a
+//   page, forgets the owner and deletes every kept page. When the owner changes, the other
+//   person's kept pages are deleted (pages only: their queue and drafts stay theirs).
+// - A kept page is served only when the network fails (offline). Online, the server always
+//   answers, however slow. Offline, any other /app page gets /offline.
+// - Sign-out sends 'clear-caches': every cache is deleted.
 // - Background Sync ('rr-offline-sync') sends the IndexedDB queue to /api/offline-sync, the same
 //   way src/lib/offline/sync.ts does from the page. The database and store layout must match
 //   src/lib/offline/store.ts.
@@ -20,7 +30,10 @@ const PAGE_CACHE = 'rr-pages-v1';
 const OFFLINE_URL = '/offline';
 const OUR_CACHES = [STATIC_CACHE, PAGE_CACHE];
 const MAX_STATIC_ENTRIES = 300;
-const NAVIGATION_TIMEOUT_MS = 10000;
+const OWNER_HEADER = 'X-Offline-Owner';
+const MARKER =
+  /\sdata-rr-offline-page="([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})"/gi;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const DB_NAME = 'rec-reports-offline';
 const DB_VERSION = 1;
@@ -106,29 +119,29 @@ self.addEventListener('activate', (event) => {
 // ---------------------------------------------------------------------------------------------
 // Caching
 
-function withTimeout(promise, ms) {
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error('timeout')), ms);
-    promise.then(
-      (value) => {
-        clearTimeout(timer);
-        resolve(value);
-      },
-      (error) => {
-        clearTimeout(timer);
-        reject(error);
-      },
-    );
-  });
-}
-
-/** Keep a page only if it is the page asked for (not a redirect to sign-in) and marked. */
+/** The header and path checks: a kept page is the page asked for, marked by the server. */
 function shouldKeepPage(request, response) {
-  if (!response || !response.ok || response.redirected || response.type !== 'basic') return false;
+  if (!response || response.status !== 200 || response.redirected || response.type !== 'basic')
+    return false;
   if (response.headers.get('X-Offline-Cache') !== 'page') return false;
   const asked = new URL(request.url);
   const got = new URL(response.url);
   return got.origin === self.location.origin && got.pathname === asked.pathname;
+}
+
+/**
+ * The owner named by the page's success marker, or null. Exactly one marker must be in the HTML:
+ * an error render has none. Text a person typed cannot forge it (React escapes quotes in text
+ * and attributes, and the RSC data in the page escapes them as \").
+ */
+function markerOwner(html) {
+  const found = [...String(html).matchAll(MARKER)].map((m) => m[1].toLowerCase());
+  return found.length === 1 ? found[0] : null;
+}
+
+/** A page is kept under its path and its owner: ?saved=1 and the like share one copy. */
+function pageKey(url, owner) {
+  return new Request(`${url.origin}${url.pathname}?rr-owner=${encodeURIComponent(owner)}`);
 }
 
 async function offlineFallback() {
@@ -142,32 +155,73 @@ async function offlineFallback() {
   );
 }
 
+/** Deletes every kept page except those of `owner` (null: all of them). The offline page stays. */
+async function deletePagesExcept(owner) {
+  const cache = await caches.open(PAGE_CACHE);
+  for (const key of await cache.keys()) {
+    const url = new URL(key.url);
+    if (url.pathname === OFFLINE_URL) continue;
+    if (owner && url.searchParams.get('rr-owner') === owner) continue;
+    await cache.delete(key);
+  }
+}
+
+/** Nobody is signed in on this phone any more: no current owner, no kept pages. */
+async function forgetOwner() {
+  await Promise.all([deletePagesExcept(null), forgetOwnerData().catch(() => undefined)]);
+}
+
+/** `owner` is signed in (the server said so): their pages stay, any other person's go. */
+async function adoptOwner(owner, verified) {
+  await deletePagesExcept(owner);
+  await writeOwner(owner, verified ? Date.now() : null).catch(() => undefined);
+}
+
+/** The kept copy of this page for the phone's current owner, or null. */
+async function keptPage(url) {
+  const owner = await readOwner().catch(() => null);
+  if (!owner) return null;
+  const cached = await caches.match(pageKey(url, owner), { cacheName: PAGE_CACHE });
+  return cached && cached.headers.get(OWNER_HEADER) === owner ? cached : null;
+}
+
+/** Keeps a page the server just rendered, under the owner its marker names. */
+async function keepPage(request, response) {
+  if (!shouldKeepPage(request, response)) return false;
+  const html = await response.text();
+  const owner = markerOwner(html);
+  if (!owner) return false;
+  // The server rendered this page for this person's session just now.
+  await adoptOwner(owner, true);
+  const headers = new Headers(response.headers);
+  headers.set(OWNER_HEADER, owner);
+  const cache = await caches.open(PAGE_CACHE);
+  await cache.put(
+    pageKey(new URL(request.url), owner),
+    new Response(html, { status: 200, statusText: response.statusText, headers }),
+  );
+  return true;
+}
+
 async function navigate(event, url) {
-  const keep = isCacheablePage(url.pathname);
-  // A page is kept under its path alone: ?saved=1 and the like share one copy.
-  const key = new Request(url.origin + url.pathname);
-  const kept = () => (keep ? caches.match(key, { cacheName: PAGE_CACHE }) : Promise.resolve(null));
-  const network = fetch(event.request);
-  network.catch(() => undefined); // handled below; this only silences a late failure
   let response;
   try {
-    // A page with a kept copy gives up on a very slow network and shows the copy; a page
-    // without one waits for the server.
-    response = keep ? await withTimeout(network, NAVIGATION_TIMEOUT_MS) : await network;
+    response = await fetch(event.request);
   } catch {
-    const cached = await kept();
-    if (cached) return cached;
-    try {
-      response = await network;
-    } catch {
-      return offlineFallback();
-    }
+    // No network: a kept page of the current owner, or the offline page.
+    const cached = isCacheablePage(url.pathname) ? await keptPage(url) : null;
+    return cached || offlineFallback();
   }
-  if (keep && shouldKeepPage(event.request, response)) {
+  if (isCacheablePage(url.pathname)) {
     const copy = response.clone();
-    event.waitUntil(caches.open(PAGE_CACHE).then((cache) => cache.put(key, copy)));
+    event.waitUntil(keepPage(event.request, copy).catch(() => false));
   }
   return response;
+}
+
+/** /sign-in and its steps: whoever was signed in is not any more. */
+function isSignInPage(pathname) {
+  return pathname === '/sign-in' || pathname.startsWith('/sign-in/');
 }
 
 async function trimStatic(cache) {
@@ -196,6 +250,11 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(staticFile(event));
     return;
   }
+  if (request.mode === 'navigate' && isSignInPage(url.pathname)) {
+    // The browser loads the sign-in page itself; the worker only forgets the owner.
+    event.waitUntil(forgetOwner().catch(() => undefined));
+    return;
+  }
   // RSC fetches (client-side navigation data) are never kept: only real page loads are.
   if (request.mode === 'navigate' && isAppPage(url.pathname) && !request.headers.get('RSC')) {
     event.respondWith(navigate(event, url));
@@ -204,7 +263,19 @@ self.addEventListener('fetch', (event) => {
 
 self.addEventListener('message', (event) => {
   const data = event.data;
-  if (!data || data.type !== 'clear-caches') return;
+  if (!data) return;
+  if (event.origin && event.origin !== self.location.origin) return;
+  if (data.type === 'set-owner') {
+    // Sent by OfflineSetup only after GET /api/offline-sync named this owner.
+    if (typeof data.owner === 'string' && UUID.test(data.owner))
+      event.waitUntil(adoptOwner(data.owner.toLowerCase(), false).catch(() => undefined));
+    return;
+  }
+  if (data.type === 'signed-out') {
+    event.waitUntil(forgetOwner().catch(() => undefined));
+    return;
+  }
+  if (data.type !== 'clear-caches') return;
   const port = event.ports && event.ports[0];
   event.waitUntil(
     caches
@@ -247,6 +318,62 @@ function request(req) {
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
   });
+}
+
+// The phone's current owner and verified sessions, in the `meta` store (src/lib/offline/store.ts
+// and owners.ts use the same keys).
+
+async function readOwner() {
+  const db = await openDb();
+  try {
+    const t = db.transaction(['meta'], 'readonly');
+    const meta = await request(t.objectStore('meta').get('owner'));
+    return meta && typeof meta.value === 'string' ? meta.value : null;
+  } finally {
+    db.close();
+  }
+}
+
+function done(t) {
+  return new Promise((resolve, reject) => {
+    t.oncomplete = resolve;
+    t.onerror = () => reject(t.error);
+    t.onabort = () => reject(t.error);
+  });
+}
+
+/** Records the current owner; with `verifiedAt`, also that their session was confirmed then. */
+async function writeOwner(owner, verifiedAt) {
+  const db = await openDb();
+  try {
+    const t = db.transaction(['meta'], 'readwrite');
+    const meta = t.objectStore('meta');
+    meta.put({ key: 'owner', value: owner });
+    if (verifiedAt) {
+      meta.put({ key: `seen:${owner}`, value: verifiedAt });
+      meta.put({ key: `verified:${owner}`, value: verifiedAt });
+    }
+    await done(t);
+  } finally {
+    db.close();
+  }
+}
+
+/** No current owner, no verified session, no kept forms. Queue and drafts stay with their owner. */
+async function forgetOwnerData() {
+  const db = await openDb();
+  try {
+    const t = db.transaction(['meta', 'runs'], 'readwrite');
+    const meta = t.objectStore('meta');
+    const keys = await request(meta.getAllKeys());
+    for (const key of keys) {
+      if (key === 'owner' || String(key).startsWith('verified:')) meta.delete(key);
+    }
+    t.objectStore('runs').clear();
+    await done(t);
+  } finally {
+    db.close();
+  }
 }
 
 async function readQueue() {

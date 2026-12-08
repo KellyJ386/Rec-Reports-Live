@@ -1,21 +1,43 @@
 'use client';
 
-// Mounted on the pages that work offline (/app, /app/checklists, a checklist run, a new incident
-// report). It registers the one service worker (/sw.js, the same file and scope as push), tells
-// this phone's storage who is signed in (someone else's leftovers are deleted, with the worker's
-// page cache), drops drafts older than 7 days, and sends the queue on load and when the
-// connection comes back. Never mounted on an accident page.
+// Mounted on /app for every signed-in person, and on the pages that work offline
+// (/app/checklists, a checklist run, a new incident report). It registers the one service worker
+// (/sw.js, the same file and scope as push), then asks the server who is signed in
+// (GET /api/offline-sync) and only then tells this phone's storage and the worker (src/lib/offline
+// /owners.ts). The `owner` written in this page proves nothing: the page may be a copy the worker
+// kept. When the server confirms the owner, their stale data is pruned and the queue is sent;
+// when the server says nobody is signed in, the worker forgets its owner and its kept pages.
+// Offline nothing changes. Never mounted on an accident page.
+//
+// `keep` renders the success marker the worker needs before it keeps a page for offline use
+// (public/sw.js, `data-rr-offline-page`): pass it only on a page that rendered without an error.
 import { useEffect } from 'react';
-import { CHANGE_EVENT, offlineStorageAvailable, prepareForOwner } from '@/lib/offline/store';
-import { clearWorkerCaches, syncNow } from '@/lib/offline/sync';
+import {
+  CHANGE_EVENT,
+  confirmOwner,
+  forgetSession,
+  offlineStorageAvailable,
+} from '@/lib/offline/store';
+import { syncNow, tellWorker, verifySession } from '@/lib/offline/sync';
 
-export function OfflineSetup({ owner }: { owner: string }) {
+export function OfflineSetup({ owner, keep = false }: { owner: string; keep?: boolean }) {
   useEffect(() => {
     if (!offlineStorageAvailable()) return;
     let cancelled = false;
-    const send = () => {
-      if (navigator.onLine) void syncNow(owner).catch(() => null);
+    const check = async () => {
+      const answer = await verifySession();
+      if (cancelled) return;
+      if (answer.kind === 'signed_in') {
+        await confirmOwner(answer.owner).catch(() => null);
+        await tellWorker({ type: 'set-owner', owner: answer.owner });
+        if (!cancelled && answer.owner === owner && navigator.onLine)
+          void syncNow(owner).catch(() => null);
+      } else if (answer.kind === 'signed_out') {
+        await forgetSession().catch(() => null);
+        await tellWorker({ type: 'signed-out' });
+      }
     };
+    const onOnline = () => void check();
     const onWorkerMessage = (event: MessageEvent) => {
       if (event.data && event.data.type === 'queue-changed')
         window.dispatchEvent(new Event(CHANGE_EVENT));
@@ -25,17 +47,15 @@ export function OfflineSetup({ owner }: { owner: string }) {
         await navigator.serviceWorker.register('/sw.js').catch(() => null);
         navigator.serviceWorker.addEventListener('message', onWorkerMessage);
       }
-      const someoneElse = await prepareForOwner(owner).catch(() => false);
-      if (someoneElse) await clearWorkerCaches();
-      if (!cancelled) send();
+      if (!cancelled) await check();
     })();
-    window.addEventListener('online', send);
+    window.addEventListener('online', onOnline);
     return () => {
       cancelled = true;
-      window.removeEventListener('online', send);
+      window.removeEventListener('online', onOnline);
       if ('serviceWorker' in navigator)
         navigator.serviceWorker.removeEventListener('message', onWorkerMessage);
     };
   }, [owner]);
-  return null;
+  return keep ? <div hidden data-rr-offline-page={owner} /> : null;
 }

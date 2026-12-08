@@ -56,12 +56,13 @@ export type SyncDeps = {
   userId: string;
   /** The caller's organizations and their person in each. */
   memberships: readonly { organizationId: string; personId: string | null }[];
-  hasPermission(
+  /** 'error' (the lookup failed) is not a refusal: the item is tried again later. */
+  checkPermission(
     orgId: string,
     locationId: string,
     module: 'checklists' | 'incidents',
     level: 'edit',
-  ): Promise<boolean>;
+  ): Promise<'yes' | 'no' | 'error'>;
   /** The run this person already completed with this submission id, if any. */
   findRunBySubmission(
     orgId: string,
@@ -119,6 +120,12 @@ const refused = (csid: string, message: string): SyncResult => ({
   message,
 });
 
+const retry = (csid: string): SyncResult => ({
+  client_submission_id: csid,
+  status: 'retry',
+  message: GENERIC_ERROR,
+});
+
 async function syncChecklist(item: ChecklistItem, personId: string, deps: SyncDeps) {
   const csid = item.client_submission_id;
   const prior = await deps.findRunBySubmission(item.org_id, personId, csid);
@@ -128,8 +135,14 @@ async function syncChecklist(item: ChecklistItem, personId: string, deps: SyncDe
   const run = await deps.getRun(item.org_id, item.run_id);
   if (!run.ok) return resultFromFailure(csid, run.message);
   if (!run.data) return refused(csid, RUN_GONE);
-  if (!(await deps.hasPermission(item.org_id, run.data.location_id, 'checklists', 'edit')))
-    return refused(csid, NO_CHECKLIST_ACCESS);
+  const allowed = await deps.checkPermission(
+    item.org_id,
+    run.data.location_id,
+    'checklists',
+    'edit',
+  );
+  if (allowed === 'error') return retry(csid);
+  if (allowed === 'no') return refused(csid, NO_CHECKLIST_ACCESS);
   const checked = await deps.checkRunAnswers(
     item.org_id,
     run.data.template_version_id,
@@ -150,8 +163,9 @@ async function syncIncident(item: IncidentItem, personId: string, deps: SyncDeps
   const form = formFrom(item.answers, csid);
   const location = z.guid().safeParse(String(form.get('location_id') ?? '').trim());
   if (!location.success) return refused(csid, BAD_PLACE);
-  if (!(await deps.hasPermission(item.org_id, location.data, 'incidents', 'edit')))
-    return refused(csid, NO_INCIDENT_ACCESS);
+  const allowed = await deps.checkPermission(item.org_id, location.data, 'incidents', 'edit');
+  if (allowed === 'error') return retry(csid);
+  if (allowed === 'no') return refused(csid, NO_INCIDENT_ACCESS);
   const sent = await deps.submitIncident(item.org_id, location.data, form);
   if (!sent.ok) return resultFromFailure(csid, sent.message);
   return { client_submission_id: csid, status: 'ok', id: sent.data } as const;

@@ -14,7 +14,7 @@ export default async function VerifyPage({
 }: {
   searchParams: Promise<{ next?: string }>;
 }) {
-  await requireUser();
+  const user = await requireUser();
   const next = safeNextPath((await searchParams).next);
   const { step } = await getMfaState();
   if (step === 'none') redirect(next);
@@ -25,7 +25,7 @@ export default async function VerifyPage({
       <h1>Enter your code</h1>
       <p>Open your authenticator app and type the 6-digit code for Rec Reports.</p>
       <VerifyForm next={next} />
-      <SignOutForm />
+      <SignOutForm owner={user.id} />
     </main>
   );
 }

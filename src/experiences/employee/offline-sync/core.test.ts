@@ -14,7 +14,14 @@ import {
   type SyncDeps,
   type SyncRequest,
 } from './core';
-import { sameOriginJson } from './request-checks';
+import {
+  MAX_BODY_BYTES,
+  byteLength,
+  declaredTooLarge,
+  expectedOrigin,
+  readBodyLimited,
+  sameOriginJson,
+} from './request-checks';
 
 const USER = '11111111-1111-4111-8111-111111111111';
 const ORG = '22222222-2222-4222-8222-222222222222';
@@ -32,7 +39,7 @@ function deps(over: Partial<SyncDeps> = {}): SyncDeps & { calls: string[] } {
   const d: SyncDeps = {
     userId: USER,
     memberships: [{ organizationId: ORG, personId: PERSON }],
-    hasPermission: vi.fn(async () => true),
+    checkPermission: vi.fn(async () => 'yes' as const),
     findRunBySubmission: vi.fn(async () => ({ ok: true as const, data: null })),
     getRun: vi.fn(async () => ({
       ok: true as const,
@@ -131,7 +138,7 @@ describe('runOfflineSync: checklists', () => {
     expect(results).toEqual([{ client_submission_id: SUB, status: 'ok', id: RUN }]);
     expect(d.calls).toEqual([`submit_checklist_run ${RUN} ${SUB}`]);
     expect(d.submitRun).toHaveBeenCalledWith(RUN, { temp: 4 }, SUB);
-    expect(d.hasPermission).toHaveBeenCalledWith(ORG, LOC, 'checklists', 'edit');
+    expect(d.checkPermission).toHaveBeenCalledWith(ORG, LOC, 'checklists', 'edit');
   });
 
   it('answers replayed, without calling the RPC, when the run was already sent', async () => {
@@ -151,7 +158,7 @@ describe('runOfflineSync: checklists', () => {
     expect(
       await runOfflineSync(
         { owner: USER, items: [checklist()] },
-        deps({ hasPermission: async () => false }),
+        deps({ checkPermission: async () => 'no' as const }),
       ),
     ).toEqual([{ client_submission_id: SUB, status: 'refused', message: NO_CHECKLIST_ACCESS }]);
     const d = deps({
@@ -195,7 +202,7 @@ describe('runOfflineSync: incidents', () => {
       { client_submission_id: SUB2, status: 'ok', id: NEW_ID },
     ]);
     expect(d.calls).toEqual([`submit_incident ${LOC} ${SUB2}`]);
-    expect(d.hasPermission).toHaveBeenCalledWith(ORG, LOC, 'incidents', 'edit');
+    expect(d.checkPermission).toHaveBeenCalledWith(ORG, LOC, 'incidents', 'edit');
   });
 
   it('answers replayed for a report already sent', async () => {
@@ -214,7 +221,7 @@ describe('runOfflineSync: incidents', () => {
     expect(
       await runOfflineSync(
         { owner: USER, items: [incident()] },
-        deps({ hasPermission: async () => false }),
+        deps({ checkPermission: async () => 'no' as const }),
       ),
     ).toEqual([{ client_submission_id: SUB2, status: 'refused', message: NO_INCIDENT_ACCESS }]);
   });
@@ -255,27 +262,130 @@ describe('runOfflineSync: who and where', () => {
   });
 });
 
+describe('runOfflineSync: a failed permission lookup', () => {
+  it('answers retry, not refused, for a checklist and an incident', async () => {
+    const d = deps({ checkPermission: async () => 'error' as const });
+    expect(await runOfflineSync({ owner: USER, items: [checklist(), incident()] }, d)).toEqual([
+      { client_submission_id: SUB, status: 'retry', message: GENERIC_ERROR },
+      { client_submission_id: SUB2, status: 'retry', message: GENERIC_ERROR },
+    ]);
+    expect(d.calls).toEqual([]);
+  });
+});
+
+describe('expectedOrigin', () => {
+  it('uses SITE_URL in production and never the request', () => {
+    expect(
+      expectedOrigin({
+        production: true,
+        siteUrl: 'https://rec.example/',
+        requestOrigin: 'https://evil.example',
+      }),
+    ).toBe('https://rec.example');
+    expect(
+      expectedOrigin({
+        production: true,
+        siteUrl: undefined,
+        requestOrigin: 'https://rec.example',
+      }),
+    ).toBeNull();
+    expect(
+      expectedOrigin({
+        production: true,
+        siteUrl: 'not a url',
+        requestOrigin: 'https://x.example',
+      }),
+    ).toBeNull();
+  });
+  it('falls back to the request origin only in development', () => {
+    expect(
+      expectedOrigin({
+        production: false,
+        siteUrl: undefined,
+        requestOrigin: 'http://localhost:3000',
+      }),
+    ).toBe('http://localhost:3000');
+    expect(
+      expectedOrigin({
+        production: false,
+        siteUrl: 'http://localhost:4000',
+        requestOrigin: 'http://localhost:3000',
+      }),
+    ).toBe('http://localhost:4000');
+  });
+});
+
 describe('sameOriginJson', () => {
+  const SITE = 'https://rec.example';
   const good = {
     origin: 'https://rec.example',
-    host: 'rec.example',
     contentType: 'application/json; charset=utf-8',
     fetchSite: 'same-origin',
   };
   it('accepts a same-origin JSON request', () => {
-    expect(sameOriginJson(good)).toEqual({ ok: true });
-    expect(sameOriginJson({ ...good, fetchSite: null })).toEqual({ ok: true });
+    expect(sameOriginJson(good, SITE)).toEqual({ ok: true });
+    expect(sameOriginJson({ ...good, fetchSite: null }, SITE)).toEqual({ ok: true });
   });
-  it('refuses forms, other sites and a missing origin', () => {
-    expect(sameOriginJson({ ...good, contentType: 'text/plain' })).toMatchObject({ status: 415 });
+  it('refuses forms, other sites, a missing origin and a missing SITE_URL', () => {
+    expect(sameOriginJson({ ...good, contentType: 'text/plain' }, SITE)).toMatchObject({
+      status: 415,
+    });
     expect(
-      sameOriginJson({ ...good, contentType: 'application/x-www-form-urlencoded' }),
+      sameOriginJson({ ...good, contentType: 'application/x-www-form-urlencoded' }, SITE),
     ).toMatchObject({ status: 415 });
-    expect(sameOriginJson({ ...good, origin: 'https://evil.example' })).toMatchObject({
+    expect(sameOriginJson({ ...good, origin: 'https://evil.example' }, SITE)).toMatchObject({
       status: 403,
     });
-    expect(sameOriginJson({ ...good, fetchSite: 'cross-site' })).toMatchObject({ status: 403 });
-    expect(sameOriginJson({ ...good, origin: null })).toMatchObject({ status: 403 });
-    expect(sameOriginJson({ ...good, origin: 'null' })).toMatchObject({ status: 403 });
+    expect(sameOriginJson({ ...good, fetchSite: 'cross-site' }, SITE)).toMatchObject({
+      status: 403,
+    });
+    expect(sameOriginJson({ ...good, origin: null }, SITE)).toMatchObject({ status: 403 });
+    expect(sameOriginJson({ ...good, origin: 'null' }, SITE)).toMatchObject({ status: 403 });
+    expect(sameOriginJson(good, null)).toMatchObject({ status: 403 });
+  });
+  it('compares the whole origin: scheme and port count, a forwarded host does not', () => {
+    expect(sameOriginJson({ ...good, origin: 'http://rec.example' }, SITE)).toMatchObject({
+      status: 403,
+    });
+    expect(sameOriginJson({ ...good, origin: 'https://rec.example:8443' }, SITE)).toMatchObject({
+      status: 403,
+    });
+    expect(
+      sameOriginJson({ ...good, origin: 'https://evil.example' }, 'https://rec.example'),
+    ).toMatchObject({ status: 403 });
+  });
+});
+
+describe('body size', () => {
+  const stream = (bytes: Uint8Array, chunk = 64 * 1024) =>
+    new ReadableStream<Uint8Array>({
+      start(c) {
+        for (let i = 0; i < bytes.length; i += chunk) c.enqueue(bytes.slice(i, i + chunk));
+        c.close();
+      },
+    });
+
+  it('refuses a declared Content-Length over 512 kB or one that is not a number', () => {
+    expect(declaredTooLarge(String(MAX_BODY_BYTES))).toBe(false);
+    expect(declaredTooLarge(String(MAX_BODY_BYTES + 1))).toBe(true);
+    expect(declaredTooLarge('abc')).toBe(true);
+    expect(declaredTooLarge(null)).toBe(false);
+  });
+
+  it('counts bytes, not characters', () => {
+    const wide = '€'.repeat(200 * 1024); // 200k characters, 600 kB in UTF-8
+    expect(wide.length).toBeLessThan(MAX_BODY_BYTES);
+    expect(byteLength(wide)).toBeGreaterThan(MAX_BODY_BYTES);
+  });
+
+  it('stops reading a body as soon as it passes the limit', async () => {
+    const wide = new TextEncoder().encode('€'.repeat(200 * 1024));
+    expect(await readBodyLimited(stream(wide))).toEqual({ ok: false });
+    const fine = new TextEncoder().encode(JSON.stringify({ owner: USER, items: [] }));
+    expect(await readBodyLimited(stream(fine))).toEqual({
+      ok: true,
+      text: JSON.stringify({ owner: USER, items: [] }),
+    });
+    expect(await readBodyLimited(null)).toEqual({ ok: true, text: '' });
   });
 });

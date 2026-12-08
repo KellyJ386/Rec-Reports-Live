@@ -1,9 +1,22 @@
 // IndexedDB for slice 5d (browser only; import from 'use client' files). One database per
-// browser, every record tagged with its owner (the signed-in auth user id). public/sw.js opens the
+// browser, every record tagged with its owner (the signed-in auth user id) and partitioned by it:
+// the rules of who may delete what are in ./owners.ts. public/sw.js opens the
 // same database with the same version and stores for Background Sync: change both together.
 //
 // Never import this from accident code: src/lib/accident-offline-guard.test.ts refuses it.
-import { isExpired, notOwnedBy, type Draft, type KeptRun, type QueueItem } from './queue-logic';
+import {
+  META_OWNER,
+  hasRoomFor,
+  metaSeenKey,
+  metaVerifiedKey,
+  prunePlan,
+  queueGate,
+  signOutPlan,
+  type DeletePlan,
+  type PhoneRecords,
+  type QueueGate,
+} from './owners';
+import { isExpired, type Draft, type KeptRun, type QueueItem } from './queue-logic';
 
 export const DB_NAME = 'rec-reports-offline';
 const DB_VERSION = 1;
@@ -75,29 +88,96 @@ function changed() {
   if (typeof window !== 'undefined') window.dispatchEvent(new Event(CHANGE_EVENT));
 }
 
+type Meta = { key: string; value: unknown };
+
+async function readRecords(t: IDBTransaction): Promise<PhoneRecords> {
+  const [queue, drafts, runs, meta] = await Promise.all([
+    all<QueueItem>(t, 'queue'),
+    all<Draft>(t, 'drafts'),
+    all<KeptRun>(t, 'runs'),
+    all<Meta>(t, 'meta'),
+  ]);
+  const seen = new Map<string, number>();
+  for (const m of meta) {
+    if (m.key.startsWith('seen:') && typeof m.value === 'number') seen.set(m.key.slice(5), m.value);
+  }
+  return { queue, drafts, runs, seen };
+}
+
+function applyPlan(t: IDBTransaction, plan: DeletePlan) {
+  for (const id of plan.queue) t.objectStore('queue').delete(id);
+  for (const id of plan.drafts) t.objectStore('drafts').delete(id);
+  for (const key of plan.runs) t.objectStore('runs').delete(key);
+  for (const o of plan.owners) {
+    t.objectStore('meta').delete(metaSeenKey(o));
+    t.objectStore('meta').delete(metaVerifiedKey(o));
+  }
+}
+
 /**
- * Called when an /app page loads: records who is signed in, deletes anything another person left
- * on this phone, and drops drafts and kept checklist forms older than 7 days. Returns true when
- * someone else's data was removed (the worker's page cache is then cleared as well).
+ * The server has just confirmed that `owner` is signed in (GET /api/offline-sync answered with
+ * this id). Records them as this phone's current owner, seen and verified now, and drops their
+ * own expired drafts and kept forms and everything of anyone not seen for 30 days. Never deletes
+ * anything else of another person. Only ever called with an owner the server named, never with
+ * the owner written in a page (which may be a cached copy).
  */
-export async function prepareForOwner(owner: string, now = Date.now()): Promise<boolean> {
-  const otherOwner = await tx(['queue', 'drafts', 'runs', 'meta'], 'readwrite', async (t) => {
-    const meta = await one<{ key: string; value: string }>(t, 'meta', 'owner');
-    const queue = await all<QueueItem>(t, 'queue');
-    const drafts = await all<Draft>(t, 'drafts');
-    const runs = await all<KeptRun>(t, 'runs');
-    for (const q of notOwnedBy(queue, owner)) t.objectStore('queue').delete(q.clientSubmissionId);
-    for (const d of drafts) {
-      if (d.owner !== owner || isExpired(d.savedAt, now)) t.objectStore('drafts').delete(d.id);
-    }
-    for (const r of runs) {
-      if (r.owner !== owner || isExpired(r.savedAt, now)) t.objectStore('runs').delete(r.key);
-    }
-    t.objectStore('meta').put({ key: 'owner', value: owner });
-    return meta !== undefined && meta.value !== owner;
+export async function confirmOwner(owner: string, now = Date.now()): Promise<void> {
+  await tx(['queue', 'drafts', 'runs', 'meta'], 'readwrite', async (t) => {
+    const records = await readRecords(t);
+    applyPlan(t, prunePlan(records, owner, now));
+    t.objectStore('meta').put({ key: META_OWNER, value: owner });
+    t.objectStore('meta').put({ key: metaSeenKey(owner), value: now });
+    t.objectStore('meta').put({ key: metaVerifiedKey(owner), value: now });
   });
   changed();
-  return otherOwner;
+}
+
+/**
+ * Nobody is signed in any more (the sign-in page loaded, or the server said so): no current
+ * owner, no verified session, no kept checklist forms. Queued items and drafts stay, each with its
+ * owner: they are that person's unsent work and are sent only when that person signs in again.
+ */
+export async function forgetSession(): Promise<void> {
+  await tx(['runs', 'meta'], 'readwrite', async (t) => {
+    const meta = await all<Meta>(t, 'meta');
+    for (const m of meta) {
+      if (m.key === META_OWNER || m.key.startsWith('verified:'))
+        t.objectStore('meta').delete(m.key);
+    }
+    t.objectStore('runs').clear();
+  });
+  changed();
+}
+
+/** The person's own sign-out: deletes their records and marks, never anyone else's. */
+export async function deleteOwnerData(owner: string): Promise<void> {
+  await tx(['queue', 'drafts', 'runs', 'meta'], 'readwrite', async (t) => {
+    const records = await readRecords(t);
+    applyPlan(t, signOutPlan(records, owner));
+    const current = await one<Meta>(t, 'meta', META_OWNER);
+    if (current?.value === owner) t.objectStore('meta').delete(META_OWNER);
+  });
+  changed();
+}
+
+/**
+ * Whether a form on a page rendered for `pageOwner` may be kept on this phone now: the worker's
+ * current owner must be that person, verified online in the last 12 hours, and the phone must have
+ * room for them (src/lib/offline/owners.ts).
+ */
+export async function queueGateFor(pageOwner: string, now = Date.now()): Promise<QueueGate> {
+  return tx(['queue', 'drafts', 'runs', 'meta'], 'readonly', async (t) => {
+    const records = await readRecords(t);
+    const current = await one<Meta>(t, 'meta', META_OWNER);
+    const verified = await one<Meta>(t, 'meta', metaVerifiedKey(pageOwner));
+    return queueGate({
+      pageOwner,
+      currentOwner: typeof current?.value === 'string' ? current.value : null,
+      verifiedAt: typeof verified?.value === 'number' ? verified.value : null,
+      room: hasRoomFor(records, pageOwner, now),
+      now,
+    });
+  });
 }
 
 export async function listQueue(owner: string): Promise<QueueItem[]> {
@@ -161,23 +241,8 @@ export async function keepRun(run: KeptRun): Promise<void> {
   });
 }
 
-/** How many items wait to send on this phone, whoever saved them (asked before sign-out). */
-export async function countWaiting(): Promise<number> {
+/** How many of this person's items wait to send (asked before their sign-out). */
+export async function countWaiting(owner: string): Promise<number> {
   const items = await tx(['queue'], 'readonly', (t) => all<QueueItem>(t, 'queue'));
-  return items.filter((i) => i.status === 'waiting').length;
-}
-
-/** Deletes the whole database (sign-out). Resolves even if it is blocked or fails. */
-export function deleteOfflineDatabase(): Promise<void> {
-  return new Promise((resolve) => {
-    if (!offlineStorageAvailable()) return resolve();
-    try {
-      const req = indexedDB.deleteDatabase(DB_NAME);
-      req.onsuccess = () => resolve();
-      req.onerror = () => resolve();
-      req.onblocked = () => resolve();
-    } catch {
-      resolve();
-    }
-  });
+  return items.filter((i) => i.owner === owner && i.status === 'waiting').length;
 }

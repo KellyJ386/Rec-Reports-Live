@@ -14,7 +14,14 @@ import { createContext, runInContext } from 'node:vm';
 const SRC = join(__dirname, '..');
 const ROOT = join(SRC, '..');
 
-const ENTRY_DIRS = ['app/app/accidents', 'app/app/admin/accidents'];
+// The accident screens, plus the pages that show or start one: an incident page shows an
+// accident's restricted section, and /app/report starts either kind.
+const ENTRY_DIRS = [
+  'app/app/accidents',
+  'app/app/admin/accidents',
+  'app/app/incidents/[id]',
+  'app/app/report',
+];
 const ENTRY_FILES = [
   'experiences/incidents/accident-fields.tsx',
   'experiences/incidents/restricted-section.tsx',
@@ -28,6 +35,7 @@ const FORBIDDEN: readonly [string, RegExp][] = [
   ['Cache Storage', /\bcaches\s*\.|\bCacheStorage\b/],
   ['the service worker', /\bserviceWorker\b|sw\.js/],
   ['the offline modules', /@\/lib\/offline|lib\/offline\/|experiences\/offline/],
+  ['a dynamic import of offline code', /import\s*\(\s*[^)]*offline/],
 ];
 
 function filesIn(dir: string): string[] {
@@ -56,6 +64,8 @@ function resolveImport(from: string, spec: string): string | null {
 }
 
 const IMPORT = /(?:import|export)\s+(?:type\s+)?(?:[^'";]*?\sfrom\s+)?['"]([^'"]+)['"]/g;
+// import('...') and next/dynamic(() => import('...')) are followed too.
+const DYNAMIC_IMPORT = /\bimport\s*\(\s*['"`]([^'"`]+)['"`]\s*\)/g;
 
 function reachable(entries: string[]): string[] {
   const seen = new Set<string>();
@@ -65,7 +75,7 @@ function reachable(entries: string[]): string[] {
     if (seen.has(file)) continue;
     seen.add(file);
     const text = readFileSync(file, 'utf8');
-    for (const m of text.matchAll(IMPORT)) {
+    for (const m of [...text.matchAll(IMPORT), ...text.matchAll(DYNAMIC_IMPORT)]) {
       const target = resolveImport(file, m[1] as string);
       if (target && /\.(ts|tsx)$/.test(target) && !seen.has(target)) stack.push(target);
     }
@@ -108,6 +118,20 @@ describe('accidents keep nothing on the phone', () => {
     const sample = "await indexedDB.open('x'); localStorage.setItem('a', 'b'); caches.open('c')";
     const caught = FORBIDDEN.filter(([, p]) => p.test(sample)).map(([w]) => w);
     expect(caught).toEqual(['IndexedDB', 'localStorage', 'Cache Storage']);
+  });
+
+  it('the guard would catch a dynamic import of offline code, and follows dynamic imports', () => {
+    for (const sample of [
+      "const m = await import('@/lib/offline/store');",
+      "const Form = dynamic(() => import('../offline/offline-fill-form'));",
+      'const m = await import(`@/experiences/offline/queue-panel`);',
+    ]) {
+      const caught = FORBIDDEN.filter(([, p]) => p.test(sample)).map(([w]) => w);
+      expect(caught, sample).toContain('a dynamic import of offline code');
+    }
+    expect(
+      [..."x = import('./a'); y = import(`./b`)".matchAll(DYNAMIC_IMPORT)].map((m) => m[1]),
+    ).toEqual(['./a', './b']);
   });
 });
 

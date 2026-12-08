@@ -2,6 +2,7 @@
 // service worker replays on Background Sync where the browser has it. Both take the same Web Lock,
 // and the server is idempotent on client_submission_id, so a double send writes nothing twice.
 import { applyResults, batchesToSend, syncBody, type SyncResult } from './queue-logic';
+import { sessionAnswer, type SessionAnswer } from './owners';
 import { listQueue, removeFromQueue, updateQueue } from './store';
 
 export const SYNC_PATH = '/api/offline-sync';
@@ -84,8 +85,41 @@ export async function requestBackgroundSync(): Promise<void> {
 }
 
 /**
+ * Asks the server who is signed in on this browser (GET /api/offline-sync). Offline or on a
+ * network error the answer is 'unknown' and nothing on the phone changes.
+ */
+export async function verifySession(): Promise<SessionAnswer> {
+  try {
+    const res = await fetch(SYNC_PATH, {
+      method: 'GET',
+      credentials: 'same-origin',
+      redirect: 'manual',
+      cache: 'no-store',
+    });
+    const body: unknown = res.status === 200 ? await res.json().catch(() => null) : null;
+    return sessionAnswer({ type: res.type, status: res.status, body });
+  } catch {
+    return { kind: 'unknown' };
+  }
+}
+
+type WorkerMessage = { type: 'set-owner'; owner: string } | { type: 'signed-out' };
+
+/** Tells the worker who the server says is signed in, or that nobody is. Best effort. */
+export async function tellWorker(message: WorkerMessage): Promise<void> {
+  try {
+    if (!('serviceWorker' in navigator)) return;
+    const registration = await navigator.serviceWorker.getRegistration('/sw.js');
+    const worker = registration?.active ?? registration?.waiting ?? registration?.installing;
+    worker?.postMessage(message);
+  } catch {
+    // The worker reads the owner from IndexedDB as well.
+  }
+}
+
+/**
  * Tells the worker to delete its page and file caches, and waits for its answer (at most 2.5
- * seconds). Used on sign-out and when someone else's data is found on this phone.
+ * seconds). Used on sign-out.
  */
 export async function clearWorkerCaches(): Promise<void> {
   try {

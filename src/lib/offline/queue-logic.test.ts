@@ -10,7 +10,6 @@ import {
   enqueue,
   entriesFrom,
   isExpired,
-  notOwnedBy,
   partyNumbers,
   syncBody,
   type QueueItem,
@@ -158,13 +157,7 @@ describe('applyResults', () => {
   });
 });
 
-describe('ownership and labels', () => {
-  it("finds someone else's records", () => {
-    expect(notOwnedBy([item('a'), item('b', { owner: OTHER })], ME).map((i) => i.owner)).toEqual([
-      OTHER,
-    ]);
-  });
-
+describe('labels', () => {
   it('labels a draft by the start of its summary', () => {
     expect(draftLabel([['summary', '  Wet   floor by the door ']])).toBe('Wet floor by the door');
     expect(draftLabel([['summary', 'x'.repeat(80)]])).toHaveLength(60);

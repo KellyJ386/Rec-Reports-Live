@@ -3,7 +3,7 @@ import 'server-only';
 // services and the same form readers as the online Server Actions. RLS applies to every read and
 // the RPCs check permission, limits and replays again.
 import { getSessionContext } from '@/lib/auth';
-import { hasPermission } from '@/experiences/admin/access';
+import { checkPermission } from '@/experiences/admin/access';
 import { optionalGuid } from '@/experiences/admin/actions/helpers';
 import { incidentFromForm } from '@/experiences/employee/report-input';
 import { answersFromForm, findRunBySubmission, getRun, submitRun } from '@/domains/checklists';
@@ -24,8 +24,8 @@ export async function realSyncDeps(): Promise<SyncDeps> {
       organizationId: m.organizationId,
       personId: m.personId,
     })),
-    hasPermission: (orgId, locationId, module, level) =>
-      hasPermission(orgId, locationId, module, level),
+    checkPermission: (orgId, locationId, module, level) =>
+      checkPermission(orgId, locationId, module, level),
     findRunBySubmission,
     async getRun(orgId, runId) {
       const run = await getRun(orgId, runId);

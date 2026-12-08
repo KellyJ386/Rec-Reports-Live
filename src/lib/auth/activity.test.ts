@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  stampsActivity,
   IDLE_TIMEOUT_SECONDS,
   classifyActivity,
   idleVerdict,
@@ -82,5 +83,14 @@ describe('idleVerdict', () => {
     expect(needsAdminTierLookup('stale')).toBe(true);
     expect(needsAdminTierLookup('missing')).toBe(true);
     expect(needsAdminTierLookup('invalid')).toBe(true);
+  });
+});
+
+describe('stampsActivity', () => {
+  it('does not let the offline sync keep a session active', () => {
+    expect(stampsActivity('/api/offline-sync')).toBe(false);
+    expect(stampsActivity('/api/offline-sync/x')).toBe(false);
+    expect(stampsActivity('/app')).toBe(true);
+    expect(stampsActivity('/api/offline-syncx')).toBe(true);
   });
 });
