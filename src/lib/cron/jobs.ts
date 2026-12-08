@@ -28,8 +28,10 @@ import { createIncidentHandlers, createIncidentPort } from '@/domains/incidents'
 import { createHandoffHandlers, createHandoffPort } from '@/domains/daily-log';
 import { createOverCapacityHandlers, createOverCapacityPort } from '@/domains/headcounts';
 import { createChecklistPort, runChecklistSweep } from '@/domains/checklists';
+import { createBookingHandlers, createBookingPort } from '@/domains/scheduling';
 import {
   CHECKLIST_HORIZON_HOURS,
+  COVERAGE_WITHIN_HOURS,
   DELIVERY_BATCH_SIZE,
   HARD_BUDGET_MS,
   LOCK_SECONDS,
@@ -62,6 +64,7 @@ export async function runDrainOutbox(): Promise<CronSummary> {
       ...createIncidentHandlers({ incidents: createIncidentPort(client), notifier }),
       ...createHandoffHandlers({ handoffs: createHandoffPort(client), notifier }),
       ...createOverCapacityHandlers({ counts: createOverCapacityPort(client), notifier }),
+      ...createBookingHandlers({ bookings: createBookingPort(client), notifier }),
     ],
   });
   const summary = await drainOutbox(createOutboxPort(client), registry, {
@@ -125,4 +128,11 @@ export async function runChecklists(): Promise<CronSummary> {
     CHECKLIST_HORIZON_HOURS,
   );
   return { generated, missed };
+}
+
+/** Emits booking.coverage_gap for bookings in the next 48 hours that are short of staff (the drain turns those into notifications). */
+export async function runCoverage(): Promise<CronSummary> {
+  const emitted =
+    await createBookingPort(createAdminClient()).emitCoverageGaps(COVERAGE_WITHIN_HOURS);
+  return { emitted };
 }

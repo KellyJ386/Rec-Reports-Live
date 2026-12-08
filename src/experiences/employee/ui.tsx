@@ -50,6 +50,11 @@ export function StaffNav({ access }: { access: StaffAccess }) {
             <Link href="/app/headcounts">Headcounts</Link>
           </li>
         ) : null}
+        {access.facility ? (
+          <li>
+            <Link href="/app/facility">Facility</Link>
+          </li>
+        ) : null}
         {access.schedule ? (
           <li>
             <Link href="/app/schedule">Schedule</Link>

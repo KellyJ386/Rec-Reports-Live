@@ -189,6 +189,12 @@ export default async function AdminIndexPage({
             count people
           </li>
         ) : null}
+        {access.canFacility ? (
+          <li>
+            <Link href="/app/admin/facility">Facility bookings</Link>: tasks made for each booking,
+            staff each booking needs, and bookings short of staff
+          </li>
+        ) : null}
         {access.canAudit ? (
           <li>
             <Link href="/app/admin/jobs">Failed jobs</Link>: notices, tasks and messages that did

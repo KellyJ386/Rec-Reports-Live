@@ -237,6 +237,7 @@ export type AdminAttention = {
   pending_swaps_and_claims: number | null;
   handoffs_unread_by_me: number | null;
   over_capacity_today: number | null;
+  coverage_gaps_48h: number | null;
 };
 
 export async function getAdminAttention(locationId: string): Promise<Result<AdminAttention>> {
@@ -258,6 +259,7 @@ export async function getAdminAttention(locationId: string): Promise<Result<Admi
     pending_swaps_and_claims: num(row.pending_swaps_and_claims),
     handoffs_unread_by_me: num(row.handoffs_unread_by_me),
     over_capacity_today: num(row.over_capacity_today),
+    coverage_gaps_48h: num(row.coverage_gaps_48h),
   });
 }
 
@@ -273,5 +275,6 @@ export function emptyAttention(): AdminAttention {
     pending_swaps_and_claims: null,
     handoffs_unread_by_me: null,
     over_capacity_today: null,
+    coverage_gaps_48h: null,
   };
 }

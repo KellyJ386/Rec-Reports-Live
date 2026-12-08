@@ -394,6 +394,68 @@ const TRIGGER_MESSAGES: ReadonlyArray<readonly [string, string]> = [
   ],
   ['those days are too far in the past or future', 'Those days are too far in the past or future.'],
   ['this request can no longer be cancelled', 'This request can no longer be cancelled.'],
+  // Phase 5a (20261211000100): the facility schedule. The clash (23P01) and the hours and
+  // space-move refusals (23514 with a DETAIL code) carry their own plain sentence, which names a
+  // space and a time but never a title or a contact: they are shown as written, in mapDbError.
+  // None of the texts below repeats a title, a contact name or a note.
+  [
+    'only a facility schedule admin can book outside opening hours',
+    'Only a facility schedule admin can book outside opening hours or in a closure.',
+  ],
+  ['a booking needs a submission id', 'Reload the page and try again.'],
+  ['a series needs a submission id', 'Reload the page and try again.'],
+  ['a title needs 1 to 200 characters', 'A title needs 1 to 200 characters.'],
+  ['choose a kind of booking', 'Choose a kind of booking.'],
+  ['a booking ends after it starts', 'A booking must end after it starts.'],
+  ['a booking lasts at most 24 hours', 'A booking lasts at most 24 hours.'],
+  ['a booking must end in the future', 'A booking must end in the future.'],
+  ['a booking starts at most 2 years ahead', 'A booking can start at most 2 years ahead.'],
+  ['setup and cleanup are 0 to 240 minutes', 'Setup and cleanup are 0 to 240 minutes.'],
+  ['a contact name has at most 200 characters', 'A contact name has at most 200 characters.'],
+  ['a contact note has at most 500 characters', 'A contact note has at most 500 characters.'],
+  [
+    'do not enter card or account numbers',
+    'Do not enter card or account numbers. Take them off the contact name and note.',
+  ],
+  ['this booking is already cancelled', 'This booking is already cancelled.'],
+  ['this booking is cancelled', 'This booking is cancelled, so it cannot be changed.'],
+  ['a booking that has ended cannot be cancelled', 'A booking that has ended cannot be cancelled.'],
+  ['a booking that has ended cannot change', 'A booking that has ended cannot be changed.'],
+  ['choose days of the week', 'Choose one or more days of the week.'],
+  ['choose a start time', 'Choose a start time.'],
+  ['a booking lasts 1 to 1440 minutes', 'A booking lasts 1 to 1440 minutes.'],
+  ['a series starts today or later', 'A weekly booking starts today or later.'],
+  ['a series ends on or after its first day', 'The last day must be on or after the first day.'],
+  ['a series spans at most 52 weeks', 'A weekly booking spans at most 52 weeks.'],
+  ['no dates match those days', 'None of those days fall between the first and last day.'],
+  ['a series holds at most 400 bookings', 'A weekly booking holds at most 400 bookings.'],
+  ['choose a date', 'Choose a date.'],
+  ['invalid date', 'That date is not valid.'],
+  ['invalid window', 'That window is not valid.'],
+  ['look at most 31 days at a time', 'Look at most 31 days at a time.'],
+  ['choose before the start or after the end', 'Choose before the start or after the end.'],
+  ['the offset is 0 to 1440 minutes', 'The offset is 0 to 1440 minutes.'],
+  [
+    'the kind and the task template cannot change',
+    'The kind of booking and the task template cannot change.',
+  ],
+  ['this booking task is archived', 'This booking task is archived. Restore it first.'],
+  ['unknown task template', 'That task template is not available.'],
+  [
+    'that task is already made for this kind of booking',
+    'That task is already made for this kind of booking.',
+  ],
+  ['at most 5 tasks per kind of booking', 'There are already 5 tasks for this kind of booking.'],
+  ['the minimum is 1 to 20 people', 'The minimum is 1 to 20 people.'],
+  ['choose a space or a kind of space, not both', 'Choose a space or a kind of space, not both.'],
+  ['unknown position', 'That position is not available at this location.'],
+  ['unknown kind of space', 'That kind of space is not available.'],
+  ['this coverage rule is archived', 'This coverage rule is archived. Restore it first.'],
+  ['a rule like that already exists', 'A rule like that already exists.'],
+  [
+    'a location holds at most 100 coverage rules',
+    'This location already has 100 coverage rules. Archive one first.',
+  ],
 ];
 
 const RULE_DETAIL_TEXT: Readonly<Record<string, string>> = {
@@ -409,7 +471,38 @@ const RULE_DETAIL_TEXT: Readonly<Record<string, string>> = {
   too_many_lookups: 'There are already 100 choices in that list. Archive one.',
   too_many_categories: 'There are already 50 categories. Archive one first.',
   too_many_points: 'This location already has 100 counting points. Archive one first.',
+  too_many_booking_tasks: 'There are already 5 tasks for this kind of booking.',
+  too_many_coverage_rules: 'This location already has 100 coverage rules. Archive one first.',
 };
+
+/** The clash text when the database gave none we can show (a raw constraint message). */
+export const BOOKING_CLASH_ERROR = 'That space is already booked at that time.';
+
+/**
+ * 23514 DETAIL codes of the facility schedule whose message is already plain words naming the
+ * space and the time ("Court A is closed at that time"): shown as the database wrote it.
+ */
+const SHOW_AS_WRITTEN_DETAILS: ReadonlySet<string> = new Set([
+  'closed',
+  'outside_hours',
+  'space_has_bookings',
+]);
+
+/**
+ * A 23P01 from the booking functions reads "Court A is already booked Fri Dec 11, 6:00 PM to
+ * 7:00 PM" (or "... has bookings at the same time as bookings of the whole space"). It names a
+ * space and a time, never a title or a contact, so it is shown as written. A raw constraint
+ * message (anything else) gets the general sentence.
+ */
+function clashText(message: string | null | undefined): string {
+  const text = (message ?? '').trim();
+  const plain =
+    text !== '' &&
+    text.length <= 300 &&
+    !text.toLowerCase().includes('violates') &&
+    (/ is already booked /.test(text) || / has bookings at the same time /.test(text));
+  return plain ? text : BOOKING_CLASH_ERROR;
+}
 
 export function mapDbError(
   error: DbErrorLike | null | undefined,
@@ -422,9 +515,14 @@ export function mapDbError(
   for (const [fragment, text] of TRIGGER_MESSAGES) {
     if (message.includes(fragment)) return text;
   }
+  if (code === '23P01') return clashText(error.message);
   // A 23514 from the schedule rules carries the rule code in DETAIL.
   if (code === '23514') {
-    const rule = RULE_DETAIL_TEXT[(error.details ?? '').trim()];
+    const detail = (error.details ?? '').trim();
+    if (SHOW_AS_WRITTEN_DETAILS.has(detail) && (error.message ?? '').trim() !== '') {
+      return (error.message ?? '').trim();
+    }
+    const rule = RULE_DETAIL_TEXT[detail];
     if (rule) return rule;
   }
   if (code === 'PT429' || code === '429' || error.status === 429) return TOO_FAST_ERROR;

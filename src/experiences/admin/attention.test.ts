@@ -24,10 +24,11 @@ describe('attentionItems', () => {
         pending_swaps_and_claims: 7,
         handoffs_unread_by_me: 8,
         over_capacity_today: 9,
+        coverage_gaps_48h: 10,
       },
       LOC,
     );
-    expect(items).toHaveLength(10);
+    expect(items).toHaveLength(11);
     const href = Object.fromEntries(items.map((i) => [i.key, i.href]));
     expect(href.overdue_tasks).toBe(`/app/admin/tasks?location=${LOC}`);
     expect(href.uncovered_shifts_48h).toBe(`/app/admin/schedule?location=${LOC}`);
@@ -39,6 +40,7 @@ describe('attentionItems', () => {
     expect(href.pending_swaps_and_claims).toBe(`/app/admin/schedule/requests?location=${LOC}`);
     expect(href.handoffs_unread_by_me).toBe(`/app/log?location=${LOC}`);
     expect(href.over_capacity_today).toBe(`/app/headcounts?location=${LOC}`);
+    expect(href.coverage_gaps_48h).toBe(`/app/admin/facility?location=${LOC}`);
     expect(items.find((i) => i.key === 'missed_checklists_today')?.count).toBe(0);
   });
 

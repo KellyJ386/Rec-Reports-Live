@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  BOOKING_CLASH_ERROR,
   DENIED_ERROR,
   GENERIC_ERROR,
   GRANT_EXCEEDS_ERROR,
@@ -550,5 +551,116 @@ describe('Phase 4b messages (incidents and accidents)', () => {
   it('still maps the write limit and a refusal to see the row', () => {
     expect(mapDbError({ code: 'PT429', message: 'x' })).toBe(TOO_FAST_ERROR);
     expect(mapDbError({ code: '42501', message: 'not allowed' })).toBe(DENIED_ERROR);
+  });
+});
+
+describe('Phase 5a messages (facility schedule)', () => {
+  it('shows a booking clash as the database wrote it', () => {
+    const message = 'Court A is already booked Fri Dec 11, 6:00 PM to 7:00 PM';
+    expect(mapDbError({ code: '23P01', message })).toBe(message);
+    const buffered =
+      'Gym is already booked Fri Dec 11, 6:00 PM to 7:00 PM (held 5:30 PM to 7:30 PM with setup and cleanup)';
+    expect(mapDbError({ code: '23P01', message: buffered })).toBe(buffered);
+    const restored = 'Court B has bookings at the same time as bookings of the whole space';
+    expect(mapDbError({ code: '23P01', message: restored })).toBe(restored);
+  });
+
+  it('never shows a raw exclusion constraint message', () => {
+    const out = mapDbError({
+      code: '23P01',
+      message:
+        'conflicting key value violates exclusion constraint "booking_space_holds_no_overlap"',
+    });
+    expect(out).toBe(BOOKING_CLASH_ERROR);
+    expect(out).not.toMatch(/constraint|holds/);
+    expect(mapDbError({ code: '23P01', message: '' })).toBe(BOOKING_CLASH_ERROR);
+    expect(mapDbError({ code: '23P01', message: null })).toBe(BOOKING_CLASH_ERROR);
+  });
+
+  it('shows the closed, outside-hours and space-move refusals as written', () => {
+    for (const [message, details] of [
+      ['Court A is closed at that time', 'closed'],
+      ['that time is outside the opening hours of Court A', 'outside_hours'],
+      ['a space with future bookings cannot move to or from a parent space', 'space_has_bookings'],
+    ] as const) {
+      expect(mapDbError({ code: '23514', message, details })).toBe(message);
+    }
+  });
+
+  it('maps the booking caps by detail', () => {
+    expect(
+      mapDbError({
+        code: '23514',
+        message: 'at most 5 tasks per kind of booking',
+        details: 'too_many_booking_tasks',
+      }),
+    ).toMatch(/5 tasks/);
+    expect(
+      mapDbError({
+        code: '23514',
+        message: 'a location holds at most 100 coverage rules',
+        details: 'too_many_coverage_rules',
+      }),
+    ).toMatch(/100 coverage rules/);
+  });
+
+  it('gives every other refusal of the migration its own plain sentence', () => {
+    const texts = [
+      'a booking needs a submission id',
+      'a series needs a submission id',
+      'a title needs 1 to 200 characters',
+      'choose a kind of booking',
+      'invalid time',
+      'a booking ends after it starts',
+      'a booking lasts at most 24 hours',
+      'a booking must end in the future',
+      'a booking starts at most 2 years ahead',
+      'setup and cleanup are 0 to 240 minutes',
+      'a contact name has at most 200 characters',
+      'a contact note has at most 500 characters',
+      'do not enter card or account numbers',
+      'this booking is cancelled',
+      'this booking is already cancelled',
+      'a booking that has ended cannot change',
+      'a booking that has ended cannot be cancelled',
+      'choose days of the week',
+      'choose a start time',
+      'a booking lasts 1 to 1440 minutes',
+      'invalid date',
+      'a series starts today or later',
+      'a series ends on or after its first day',
+      'a series spans at most 52 weeks',
+      'no dates match those days',
+      'a series holds at most 400 bookings',
+      'choose a date',
+      'choose before the start or after the end',
+      'the offset is 0 to 1440 minutes',
+      'the kind and the task template cannot change',
+      'this booking task is archived',
+      'unknown task template',
+      'that task is already made for this kind of booking',
+      'the minimum is 1 to 20 people',
+      'choose a space or a kind of space, not both',
+      'unknown position',
+      'unknown kind of space',
+      'this coverage rule is archived',
+      'a rule like that already exists',
+      'look at most 31 days at a time',
+      'invalid window',
+      'that submission id was already used',
+      'this location is archived',
+      'unknown space at this location',
+    ];
+    for (const message of texts) {
+      const out = mapDbError({ code: '22023', message });
+      expect(out, message).not.toBe(GENERIC_ERROR);
+      expect(out, message).not.toBe('A value is not in the right format.');
+    }
+    expect(
+      mapDbError({
+        code: '42501',
+        message: 'only a facility schedule admin can book outside opening hours',
+      }),
+    ).toMatch(/facility schedule admin/);
   });
 });

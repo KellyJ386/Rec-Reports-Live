@@ -123,6 +123,11 @@ export default async function AdminLayout({ children }: { children: React.ReactN
                 <Link href="/app/admin/headcount-points">Counting points</Link>
               </li>
             ) : null}
+            {access.canFacility ? (
+              <li>
+                <Link href="/app/admin/facility">Facility bookings</Link>
+              </li>
+            ) : null}
             {access.canAudit ? (
               <li>
                 <Link href="/app/admin/jobs">Failed jobs</Link>

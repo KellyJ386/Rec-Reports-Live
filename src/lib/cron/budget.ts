@@ -23,3 +23,5 @@ export const OVERDUE_SWEEP_LIMIT = 500;
 export const UNCOVERED_WITHIN_HOURS = 48;
 /** Checklist runs are made this many hours ahead of their due time (the job runs every 15 minutes). */
 export const CHECKLIST_HORIZON_HOURS = 24;
+/** A confirmed booking starting within this many hours is checked for a coverage gap (the job runs every 15 minutes). */
+export const COVERAGE_WITHIN_HOURS = 48;

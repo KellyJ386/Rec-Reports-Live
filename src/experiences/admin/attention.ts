@@ -34,6 +34,11 @@ const SPECS: readonly Spec[] = [
     params: { status: 'submitted' },
   },
   { key: 'over_capacity_today', label: 'Counts over capacity today', path: '/app/headcounts' },
+  {
+    key: 'coverage_gaps_48h',
+    label: 'Bookings short of staff in the next 48 hours',
+    path: '/app/admin/facility',
+  },
   { key: 'overdue_tasks', label: 'Overdue tasks', path: '/app/admin/tasks' },
   {
     key: 'uncovered_shifts_48h',

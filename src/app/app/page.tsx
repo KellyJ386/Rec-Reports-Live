@@ -144,6 +144,11 @@ export default async function AppHomePage() {
                 <Link href="/app/headcounts">Headcounts</Link>: count people in a space
               </li>
             ) : null}
+            {staff.facility ? (
+              <li>
+                <Link href="/app/facility">Facility</Link>: bookings by space and day
+              </li>
+            ) : null}
             {staff.comms ? (
               <li>
                 <Link href="/app/notices">Notices</Link>

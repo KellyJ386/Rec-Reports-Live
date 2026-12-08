@@ -1,0 +1,311 @@
+import Link from 'next/link';
+import { z } from 'zod';
+import { getLocationsWithPermission, requireAdminArea } from '@/experiences/admin/access';
+import { ActionForm } from '@/experiences/admin/action-form';
+import {
+  archiveBookingTaskAction,
+  archiveCoverageRuleAction,
+  saveBookingTaskAction,
+  saveCoverageRuleAction,
+} from '@/experiences/admin/actions/facility';
+import { ArchivedMark, ErrorMessage } from '@/experiences/admin/ui';
+import { currentTimeMs } from '@/experiences/employee/clock';
+import { KindSelect, LocationLinks, SpaceSelect } from '@/experiences/facility/ui';
+import { listSpaceKinds, listSpaces } from '@/domains/resources';
+import { listPositions } from '@/domains/staffing';
+import { listTemplateChoices } from '@/domains/workflows';
+import {
+  anchorLabel,
+  coverageGaps,
+  formatBookingSpan,
+  kindLabel,
+  listBookingTaskTemplates,
+  listCoverageRules,
+} from '@/domains/scheduling';
+import { buildHref, firstParam } from '@/lib/paging';
+
+export const metadata = { title: 'Facility bookings | Rec Reports' };
+export const dynamic = 'force-dynamic';
+
+const PATH = '/app/admin/facility';
+const HOURS_48 = 48 * 3_600_000;
+
+export default async function AdminFacilityPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const { orgId } = await requireAdminArea('canFacility');
+  const places = await getLocationsWithPermission(orgId, 'facility_schedule', 'admin');
+  if (!places.ok) return <ErrorMessage message={places.message} />;
+  if (places.data.length === 0)
+    return <p>You do not manage the facility schedule at any location.</p>;
+  const asked = z.guid().safeParse(firstParam((await searchParams).location));
+  const location =
+    (asked.success ? places.data.find((l) => l.id === asked.data) : undefined) ?? places.data[0];
+  if (!location) return <p>You do not manage the facility schedule at any location.</p>;
+
+  const now = currentTimeMs();
+  const [templates, rules, gaps, spaces, kinds, positions, taskChoices] = await Promise.all([
+    listBookingTaskTemplates(orgId, location.id, true),
+    listCoverageRules(orgId, location.id, true),
+    coverageGaps(location.id, {
+      from: new Date(now).toISOString(),
+      to: new Date(now + HOURS_48).toISOString(),
+    }),
+    listSpaces(orgId, location.id),
+    listSpaceKinds(orgId),
+    listPositions(orgId, { locationId: location.id }),
+    listTemplateChoices(orgId),
+  ]);
+  if (!templates.ok) return <ErrorMessage message={templates.message} />;
+  if (!rules.ok) return <ErrorMessage message={rules.message} />;
+
+  const spaceList = spaces.ok ? spaces.data : [];
+  const spaceName = new Map(spaceList.map((s) => [s.id, s.name]));
+  const kindName = new Map((kinds.ok ? kinds.data : []).map((k) => [k.id, k.name]));
+  const positionName = new Map((positions.ok ? positions.data : []).map((p) => [p.id, p.name]));
+  const choices = (taskChoices.ok ? taskChoices.data : []).filter(
+    (t) => t.archived_at === null && (t.location_id === null || t.location_id === location.id),
+  );
+  const taskTitle = new Map((taskChoices.ok ? taskChoices.data : []).map((t) => [t.id, t.title]));
+  const zone = location.timezone;
+
+  return (
+    <main>
+      <h1>Facility bookings</h1>
+      <LocationLinks places={places.data} currentId={location.id} path={PATH} />
+      <p>
+        <Link href={buildHref('/app/facility', { location: location.id })}>
+          See the facility schedule
+        </Link>
+      </p>
+
+      <section>
+        <h2>Bookings short of staff in the next 48 hours</h2>
+        <p>
+          Times are in the time zone of {location.name} ({zone}).
+        </p>
+        {!gaps.ok ? <ErrorMessage message={gaps.message} /> : null}
+        {gaps.ok && gaps.data.length === 0 ? <p>No booking is short of staff.</p> : null}
+        {gaps.ok ? (
+          <ul>
+            {gaps.data.map((g) => (
+              <li key={`${g.booking_id}:${g.position_id}`}>
+                <Link href={`/app/facility/bookings/${g.booking_id}`}>
+                  {kindLabel(g.kind)}, {spaceName.get(g.space_id) ?? 'A space'},{' '}
+                  {formatBookingSpan(g.start_at, g.end_at, zone)}
+                </Link>
+                <br />
+                {positionName.get(g.position_id) ?? 'A position'}: needs {g.required}, scheduled{' '}
+                {g.scheduled}.
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        <p>
+          <Link href={buildHref('/app/admin/schedule', { location: location.id })}>
+            Open the staff schedule
+          </Link>
+        </p>
+      </section>
+
+      <section>
+        <h2>Tasks made for each booking</h2>
+        <p>
+          When a booking is made, each task here is made too, due this many minutes before the start
+          or after the end. Moving a booking moves them; cancelling cancels the ones not done. At
+          most 5 per kind of booking.
+        </p>
+        {templates.data.length === 0 ? <p>No booking tasks yet.</p> : null}
+        <ul>
+          {templates.data.map((t) => (
+            <li key={t.id}>
+              <p>
+                {kindLabel(t.booking_kind)}:{' '}
+                {taskTitle.get(t.task_template_id) ?? 'A task template'}, {t.offset_minutes} minutes{' '}
+                {anchorLabel(t.anchor)}
+                <ArchivedMark archivedAt={t.archived_at} />
+              </p>
+              {t.archived_at ? null : (
+                <ActionForm action={saveBookingTaskAction} submitLabel="Save">
+                  <input type="hidden" name="location_id" value={location.id} />
+                  <input type="hidden" name="booking_task_template_id" value={t.id} />
+                  <input type="hidden" name="booking_kind" value={t.booking_kind} />
+                  <input type="hidden" name="task_template_id" value={t.task_template_id} />
+                  <AnchorFields anchor={t.anchor} offset={t.offset_minutes} />
+                </ActionForm>
+              )}
+              <ActionForm
+                action={archiveBookingTaskAction}
+                submitLabel={t.archived_at ? 'Restore' : 'Archive'}
+              >
+                <input type="hidden" name="location_id" value={location.id} />
+                <input type="hidden" name="booking_task_template_id" value={t.id} />
+                <input type="hidden" name="archived" value={t.archived_at ? 'no' : 'yes'} />
+              </ActionForm>
+            </li>
+          ))}
+        </ul>
+        <h3>Add a booking task</h3>
+        {choices.length === 0 ? (
+          <p>
+            There are no task templates to use yet.{' '}
+            <Link href="/app/admin/task-templates">Add a task template</Link> first.
+          </p>
+        ) : (
+          <ActionForm action={saveBookingTaskAction} submitLabel="Add">
+            <input type="hidden" name="location_id" value={location.id} />
+            <p>
+              <label>
+                Kind of booking <KindSelect name="booking_kind" />
+              </label>
+            </p>
+            <p>
+              <label>
+                Task template{' '}
+                <select name="task_template_id" required defaultValue="">
+                  <option value="" disabled>
+                    Choose one
+                  </option>
+                  {choices.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.title}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </p>
+            <AnchorFields anchor="before_start" offset={60} />
+          </ActionForm>
+        )}
+      </section>
+
+      <section>
+        <h2>Staff each booking needs</h2>
+        <p>
+          A coverage rule asks for at least this many people in a position on the staff schedule
+          while a matching booking runs. Leave the space and kind blank to match every booking.
+        </p>
+        {rules.data.length === 0 ? <p>No coverage rules yet.</p> : null}
+        <ul>
+          {rules.data.map((r) => (
+            <li key={r.id}>
+              <p>
+                {positionName.get(r.position_id) ?? 'A position'}: at least {r.min_staff}.{' '}
+                {r.booking_kind ? kindLabel(r.booking_kind) : 'Every kind'}.{' '}
+                {r.space_id
+                  ? (spaceName.get(r.space_id) ?? 'A space')
+                  : r.space_kind_id
+                    ? `Every ${kindName.get(r.space_kind_id) ?? 'kind of space'}`
+                    : 'Every space'}
+                <ArchivedMark archivedAt={r.archived_at} />
+              </p>
+              <ActionForm
+                action={archiveCoverageRuleAction}
+                submitLabel={r.archived_at ? 'Restore' : 'Archive'}
+              >
+                <input type="hidden" name="location_id" value={location.id} />
+                <input type="hidden" name="rule_id" value={r.id} />
+                <input type="hidden" name="archived" value={r.archived_at ? 'no' : 'yes'} />
+              </ActionForm>
+            </li>
+          ))}
+        </ul>
+        <h3>Add a coverage rule</h3>
+        {(positions.ok ? positions.data : []).length === 0 ? (
+          <p>
+            This location has no positions yet. <Link href="/app/admin/positions">Add one</Link>{' '}
+            first.
+          </p>
+        ) : (
+          <ActionForm action={saveCoverageRuleAction} submitLabel="Add">
+            <input type="hidden" name="location_id" value={location.id} />
+            <p>
+              <label>
+                Position{' '}
+                <select name="position_id" required defaultValue="">
+                  <option value="" disabled>
+                    Choose one
+                  </option>
+                  {(positions.ok ? positions.data : []).map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </p>
+            <p>
+              <label>
+                At least this many people{' '}
+                <input
+                  name="min_staff"
+                  type="text"
+                  inputMode="numeric"
+                  pattern="[0-9]*"
+                  required
+                  maxLength={2}
+                  size={3}
+                  defaultValue="1"
+                />
+              </label>
+            </p>
+            <p>
+              <label>
+                Kind of booking{' '}
+                <KindSelect name="booking_kind" required={false} anyLabel="Every kind" />
+              </label>
+            </p>
+            <p>
+              <label>
+                Space <SpaceSelect spaces={spaceList} required={false} />
+              </label>
+            </p>
+            <p>
+              <label>
+                or kind of space{' '}
+                <select name="space_kind_id" defaultValue="">
+                  <option value="">Any kind of space</option>
+                  {(kinds.ok ? kinds.data : []).map((k) => (
+                    <option key={k.id} value={k.id}>
+                      {k.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <br />
+              <small>Choose a space or a kind of space, not both.</small>
+            </p>
+          </ActionForm>
+        )}
+      </section>
+    </main>
+  );
+}
+
+function AnchorFields({ anchor, offset }: { anchor: string; offset: number }) {
+  return (
+    <>
+      <p>
+        <label>
+          Minutes{' '}
+          <input
+            name="offset_minutes"
+            type="text"
+            inputMode="numeric"
+            pattern="[0-9]*"
+            required
+            maxLength={4}
+            size={5}
+            defaultValue={String(offset)}
+          />
+        </label>{' '}
+        <select name="anchor" defaultValue={anchor} aria-label="Before the start or after the end">
+          <option value="before_start">before the start</option>
+          <option value="after_end">after the end</option>
+        </select>
+      </p>
+    </>
+  );
+}
