@@ -342,6 +342,89 @@ select pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id(v.sp), pg_temp.id('hcp_'
 from (values ('a', 'org_a', 'loc_a1', 'space_a1', 'p_staff_a1'), ('b', 'org_b', 'loc_b1', 'space_b1', 'p_staff_b1')) v (k, org, loc, sp, person);
 -- END PHASE 4C ROWS
 
+-- BEGIN PHASE 5A ROWS: byte-identical in every file that uses it (020, 050, 090, 100).
+-- Phase 5a rows: in each organization (A1, B1) a weekly series with one booking of the pool and its hold, a task template with
+-- a booking task template for practices, a coverage rule for the Phase 3 position and one coverage alert, written with the
+-- owner's rights (the API roles cannot write these tables). Far-future fixed week (Tuesday 2030-01-08).
+insert into public.booking_series (id, organization_id, location_id, space_id, title, kind, days_of_week, start_time,
+                                   duration_minutes, starts_on, ends_on, booking_count, created_by_person_id, client_submission_id)
+select pg_temp.id('bser_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id(v.sp), 'Swim team ' || v.k, 'practice', '{2}',
+       time '10:00', 60, date '2030-01-08', date '2030-01-08', 1, pg_temp.id(v.person), pg_temp.id('bser_csid_' || v.k)
+from (values ('a', 'org_a', 'loc_a1', 'space_a1', 'p_orgadmin_a'), ('b', 'org_b', 'loc_b1', 'space_b1', 'p_orgadmin_b')) v (k, org, loc, sp, person);
+insert into public.bookings (id, organization_id, location_id, space_id, series_id, title, kind, start_at, end_at,
+                             contact_name, created_by_person_id)
+select pg_temp.id('bk_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id(v.sp), pg_temp.id('bser_' || v.k), 'Swim team ' || v.k,
+       'practice', v.s::timestamptz, v.s::timestamptz + interval '1 hour', 'Coach ' || v.k, pg_temp.id(v.person)
+from (values ('a', 'org_a', 'loc_a1', 'space_a1', 'p_orgadmin_a', '2030-01-08 10:00-05'),
+             ('b', 'org_b', 'loc_b1', 'space_b1', 'p_orgadmin_b', '2030-01-08 10:00-07')) v (k, org, loc, sp, person, s);
+insert into public.booking_space_holds (organization_id, location_id, booking_id, space_id, held_range)
+select b.organization_id, b.location_id, b.id, b.space_id, tstzrange(b.start_at, b.end_at, '[)')
+from public.bookings b where b.id in (pg_temp.id('bk_a'), pg_temp.id('bk_b'));
+insert into public.task_templates (id, organization_id, location_id, title)
+select pg_temp.id('btt_tt_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), 'Set up lanes ' || v.k
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+insert into public.booking_task_templates (id, organization_id, location_id, booking_kind, task_template_id, anchor, offset_minutes)
+select pg_temp.id('btt_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), 'practice', pg_temp.id('btt_tt_' || v.k), 'before_start', 30
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+insert into public.coverage_rules (id, organization_id, location_id, space_id, position_id, min_staff)
+select pg_temp.id('cov_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id(v.sp), pg_temp.id('pos_' || v.k), 2
+from (values ('a', 'org_a', 'loc_a1', 'space_a1'), ('b', 'org_b', 'loc_b1', 'space_b1')) v (k, org, loc, sp);
+insert into public.booking_coverage_alerts (organization_id, location_id, booking_id, position_id, booking_start_at, required,
+                                            scheduled, event_id)
+select b.organization_id, b.location_id, b.id, pg_temp.id('pos_' || v.k), b.start_at, 2, 1, pg_temp.id('bca_ev_' || v.k)
+from (values ('a'), ('b')) v (k) join public.bookings b on b.id = pg_temp.id('bk_' || v.k);
+-- END PHASE 5A ROWS
+
+-- BEGIN PHASE 5B ROWS: byte-identical in every file that uses it (020, 050, 090, 100).
+-- Phase 5b rows: in each organization (A1, B1) one asset in the pool (category 'hvac'), one new request about it by staff, a
+-- manual work order for it assigned to staff with its 'created' history row, and a monthly preventive plan, written with the
+-- owner's rights (the API roles cannot write these tables). asset_categories already has rows: every organization gets the
+-- default categories.
+insert into public.assets (id, organization_id, location_id, space_id, category_id, name, tag)
+select pg_temp.id('ast_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id(v.sp),
+       (select c.id from public.asset_categories c where c.organization_id = pg_temp.id(v.org) and c.key = 'hvac'),
+       'Pool heater ' || v.k, 'PH-' || v.k
+from (values ('a', 'org_a', 'loc_a1', 'space_a1'), ('b', 'org_b', 'loc_b1', 'space_b1')) v (k, org, loc, sp);
+insert into public.maintenance_requests (id, organization_id, location_id, space_id, asset_id, summary, urgency,
+                                         reported_by_person_id, client_submission_id)
+select pg_temp.id('mreq_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id(v.sp), pg_temp.id('ast_' || v.k),
+       'Heater is noisy ' || v.k, 'normal', pg_temp.id(v.person), pg_temp.id('mreq_csid_' || v.k)
+from (values ('a', 'org_a', 'loc_a1', 'space_a1', 'p_staff_a1'), ('b', 'org_b', 'loc_b1', 'space_b1', 'p_staff_b1')) v (k, org, loc, sp, person);
+insert into public.work_orders (id, organization_id, location_id, asset_id, space_id, source, title, priority,
+                                assigned_person_id)
+select pg_temp.id('wo_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('ast_' || v.k), pg_temp.id(v.sp), 'manual',
+       'Service the heater ' || v.k, 'normal', pg_temp.id(v.person)
+from (values ('a', 'org_a', 'loc_a1', 'space_a1', 'p_staff_a1'), ('b', 'org_b', 'loc_b1', 'space_b1', 'p_staff_b1')) v (k, org, loc, sp, person);
+insert into public.work_order_updates (organization_id, location_id, work_order_id, kind, to_status)
+select pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('wo_' || v.k), 'created', 'open'
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+insert into public.maintenance_plans (id, organization_id, location_id, asset_id, title, interval_count, interval_unit,
+                                      next_due_on)
+select pg_temp.id('mplan_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('ast_' || v.k), 'Check the heater ' || v.k,
+       1, 'month', date '2030-01-08'
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+-- END PHASE 5B ROWS
+
+-- BEGIN PHASE 5C ROWS: byte-identical in every file that uses it (020, 050, 090, 100).
+-- Phase 5c rows: in each organization (A1, B1) one closed app punch by staff for their Phase 3 published shift, one fix of it
+-- by the organization admin, and the sweep's no-show memory row for that shift, written with the owner's rights (the API roles
+-- cannot write these tables). Far-future fixed week (Tuesday 2030-01-08).
+insert into public.time_punches (id, organization_id, location_id, person_id, shift_id, clock_in_at, clock_out_at, break_minutes,
+                                 source, client_submission_id)
+select pg_temp.id('tp_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id(v.person), pg_temp.id('shift_' || v.k || '1'),
+       v.s::timestamptz, v.e::timestamptz, 30, 'app', pg_temp.id('tp_csid_' || v.k)
+from (values ('a', 'org_a', 'loc_a1', 'p_staff_a1', '2030-01-08 09:10-05', '2030-01-08 17:00-05'),
+             ('b', 'org_b', 'loc_b1', 'p_staff_b1', '2030-01-08 09:10-07', '2030-01-08 17:00-07')) v (k, org, loc, person, s, e);
+insert into public.time_punch_edits (organization_id, location_id, punch_id, old_clock_in_at, old_clock_out_at, old_break_minutes,
+                                     new_clock_in_at, new_clock_out_at, new_break_minutes, reason, edited_by_person_id)
+select p.organization_id, p.location_id, p.id, p.clock_in_at - interval '5 minutes', p.clock_out_at, 30, p.clock_in_at, p.clock_out_at, 30,
+       'Clocked in late on the kiosk ' || v.k, pg_temp.id(v.admin)
+from (values ('a', 'p_orgadmin_a'), ('b', 'p_orgadmin_b')) v (k, admin) join public.time_punches p on p.id = pg_temp.id('tp_' || v.k);
+insert into public.time_clock_no_shows (organization_id, location_id, shift_id, person_id, shift_starts_at)
+select s.organization_id, s.location_id, s.id, s.assigned_person_id, s.starts_at
+from (values ('a'), ('b')) v (k) join public.shifts s on s.id = pg_temp.id('shift_' || v.k || '1');
+-- END PHASE 5C ROWS
+
 -- Tables that are private by design: only the person they belong to (sender/recipient/owner) reads them.
 -- No role of the organization (not even an organization admin) and no platform admin can.
 create temp view private_tt as

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  BOOKING_CLASH_ERROR,
   DENIED_ERROR,
   GENERIC_ERROR,
   GRANT_EXCEEDS_ERROR,
@@ -550,5 +551,271 @@ describe('Phase 4b messages (incidents and accidents)', () => {
   it('still maps the write limit and a refusal to see the row', () => {
     expect(mapDbError({ code: 'PT429', message: 'x' })).toBe(TOO_FAST_ERROR);
     expect(mapDbError({ code: '42501', message: 'not allowed' })).toBe(DENIED_ERROR);
+  });
+});
+
+describe('Phase 5a messages (facility schedule)', () => {
+  it('shows a booking clash as the database wrote it', () => {
+    const message = 'Court A is already booked Fri Dec 11, 6:00 PM to 7:00 PM';
+    expect(mapDbError({ code: '23P01', message })).toBe(message);
+    const buffered =
+      'Gym is already booked Fri Dec 11, 6:00 PM to 7:00 PM (held 5:30 PM to 7:30 PM with setup and cleanup)';
+    expect(mapDbError({ code: '23P01', message: buffered })).toBe(buffered);
+    const restored = 'Court B has bookings at the same time as bookings of the whole space';
+    expect(mapDbError({ code: '23P01', message: restored })).toBe(restored);
+  });
+
+  it('never shows a raw exclusion constraint message', () => {
+    const out = mapDbError({
+      code: '23P01',
+      message:
+        'conflicting key value violates exclusion constraint "booking_space_holds_no_overlap"',
+    });
+    expect(out).toBe(BOOKING_CLASH_ERROR);
+    expect(out).not.toMatch(/constraint|holds/);
+    expect(mapDbError({ code: '23P01', message: '' })).toBe(BOOKING_CLASH_ERROR);
+    expect(mapDbError({ code: '23P01', message: null })).toBe(BOOKING_CLASH_ERROR);
+  });
+
+  it('shows the closed, outside-hours and space-move refusals as written', () => {
+    for (const [message, details] of [
+      ['Court A is closed at that time', 'closed'],
+      ['that time is outside the opening hours of Court A', 'outside_hours'],
+      ['a space with future bookings cannot move to or from a parent space', 'space_has_bookings'],
+      // Phase 5a review fixes (20261211000200)
+      ['Court A is closed during the setup or cleanup time', 'closed'],
+      [
+        'Court A has future bookings. Cancel or move its future bookings first.',
+        'space_has_bookings',
+      ],
+    ] as const) {
+      expect(mapDbError({ code: '23514', message, details })).toBe(message);
+    }
+  });
+
+  it('maps the booking caps by detail', () => {
+    expect(
+      mapDbError({
+        code: '23514',
+        message: 'at most 5 tasks per kind of booking',
+        details: 'too_many_booking_tasks',
+      }),
+    ).toMatch(/5 tasks/);
+    expect(
+      mapDbError({
+        code: '23514',
+        message: 'a location holds at most 100 coverage rules',
+        details: 'too_many_coverage_rules',
+      }),
+    ).toMatch(/100 coverage rules/);
+  });
+
+  it('gives every other refusal of the migration its own plain sentence', () => {
+    const texts = [
+      'a booking needs a submission id',
+      'a series needs a submission id',
+      'a title needs 1 to 200 characters',
+      'choose a kind of booking',
+      'invalid time',
+      'a booking ends after it starts',
+      'a booking lasts at most 24 hours',
+      'a booking must end in the future',
+      'a booking starts at most 2 years ahead',
+      'setup and cleanup are 0 to 240 minutes',
+      'a contact name has at most 200 characters',
+      'a contact note has at most 500 characters',
+      'do not enter card or account numbers',
+      'this booking is cancelled',
+      'this booking is already cancelled',
+      'a booking that has ended cannot change',
+      'a booking that has ended cannot be cancelled',
+      'choose days of the week',
+      'choose a start time',
+      'a booking lasts 1 to 1440 minutes',
+      'invalid date',
+      'a series starts today or later',
+      'a series ends on or after its first day',
+      'a series spans at most 52 weeks',
+      'no dates match those days',
+      'a series holds at most 400 bookings',
+      'choose a date',
+      'choose before the start or after the end',
+      'the offset is 0 to 1440 minutes',
+      'the kind and the task template cannot change',
+      'this booking task is archived',
+      'unknown task template',
+      'that task is already made for this kind of booking',
+      'the minimum is 1 to 20 people',
+      'choose a space or a kind of space, not both',
+      'unknown position',
+      'unknown kind of space',
+      'this coverage rule is archived',
+      'a rule like that already exists',
+      'look at most 31 days at a time',
+      'invalid window',
+      'that submission id was already used',
+      'this location is archived',
+      'unknown space at this location',
+      'the space of this booking is archived: cancel the booking, or restore the space first',
+    ];
+    for (const message of texts) {
+      const out = mapDbError({ code: '22023', message });
+      expect(out, message).not.toBe(GENERIC_ERROR);
+      expect(out, message).not.toBe('A value is not in the right format.');
+    }
+    expect(
+      mapDbError({
+        code: '42501',
+        message: 'only a facility schedule admin can book outside opening hours',
+      }),
+    ).toMatch(/facility schedule admin/);
+  });
+});
+
+describe('mapDbError: equipment and maintenance (Phase 5b)', () => {
+  it('turns every refusal text of the migration into a plain sentence', () => {
+    const texts = [
+      'a name needs 1 to 200 characters',
+      'a tag has at most 50 characters',
+      'make, model and serial have at most 100 characters each',
+      'invalid install date',
+      'an asset with that tag already exists',
+      'a location holds at most 5000 assets',
+      'this asset is archived or retired',
+      'this asset is archived',
+      'unknown asset at this location',
+      'choose in service, out of service or retired',
+      'say why it is out of service (1 to 500 characters)',
+      'a reason is only for out of service',
+      'describe the problem in 1 to 2000 characters',
+      'choose low, normal or urgent',
+      'say why (1 to 500 characters)',
+      'this request was already handled',
+      'a description has at most 2000 characters',
+      'choose a priority',
+      'that person cannot take work orders at this location',
+      'choose open, in progress, on hold or done',
+      'this work order is already cancelled',
+      'this work order is cancelled',
+      'this work order is done',
+      'add a note, a status or the parts used',
+      'a note has at most 2000 characters',
+      'parts used has at most 500 characters',
+      'the asset of a plan cannot change',
+      'this plan is archived',
+      'repeat every 1 to 365',
+      'choose days, weeks or months',
+      'the next due date is at most a year back and 5 years ahead',
+      'a location holds at most 500 maintenance plans',
+      'a category with that label already exists',
+      'at most 50 categories',
+      'keep at least one category',
+      'unknown category',
+      'this category is archived',
+      'a report needs a submission id',
+    ];
+    for (const message of texts) {
+      const out = mapDbError({ code: '22023', message });
+      expect(out, message).not.toBe(GENERIC_ERROR);
+      expect(out, message).not.toBe('A value is not in the right format.');
+    }
+  });
+
+  it('keeps the two asset archived texts and the two cancelled texts apart', () => {
+    expect(mapDbError({ message: 'this asset is archived or retired' })).toMatch(/retired/);
+    expect(mapDbError({ message: 'this asset is archived' })).toMatch(/Restore/);
+    expect(mapDbError({ message: 'this work order is already cancelled' })).toMatch(/already/);
+    expect(mapDbError({ message: 'this work order is cancelled' })).toMatch(/cannot be changed/);
+  });
+
+  it('maps the time clock refusals (Phase 5c) to their own sentences', () => {
+    const cases: [string, string, RegExp][] = [
+      ['42501', 'you cannot fix your own punches', /your own punches/],
+      ['22023', 'a punch needs a submission id', /Reload/],
+      ['22023', 'that submission id was already used', /Reload/],
+      ['22023', 'you are already clocked in', /already clocked in/],
+      ['42501', 'you can only fix the punches of people below you', /below your level/],
+      ['22023', 'that person already has a punch at that time', /already has a punch at that time/],
+      ['22023', 'you are not clocked in', /not clocked in/],
+      ['22023', 'that overlaps another punch', /overlaps another punch/],
+      ['22023', 'that is not your shift here', /not yours/],
+      ['22023', 'this punch is over 24 hours long; ask a manager to fix it', /Ask a manager/],
+      ['22023', 'enter the clock-in time', /clock-in time/],
+      ['22023', 'enter the clock-out time', /clock-out time/],
+      ['22023', 'a punch cannot be in the future', /future/],
+      ['22023', 'a punch is at most a year back', /year back/],
+      ['22023', 'clock-out must be after clock-in', /after clock-in/],
+      ['22023', 'a punch is at most 24 hours long', /24 hours/],
+      ['22023', 'a break is 0 to 480 minutes', /0 to 480/],
+      ['22023', 'a break is entered at clock-out', /Leave it at 0/],
+      ['22023', 'the break must be shorter than the time worked', /shorter/],
+      ['22023', 'the punch already has those times', /already has those times/],
+      ['22023', 'that person cannot use the time clock here', /time clock/],
+      ['22023', 'choose at most 31 days', /31 days/],
+    ];
+    for (const [code, message, text] of cases) {
+      expect(mapDbError({ code, message }), message).toMatch(text);
+    }
+  });
+
+  it('names the location of your own open punch when you are already clocked in (Phase 5c review)', () => {
+    expect(mapDbError({ code: '22023', message: 'you are already clocked in at A1 Arena' })).toBe(
+      'You are already clocked in at A1 Arena. Clock out there first.',
+    );
+    expect(mapDbError({ code: '22023', message: 'you are already clocked in' })).toBe(
+      'You are already clocked in. Reload the page.',
+    );
+  });
+
+  it('reads a punch that raced past the checks as a punch clash, not a booking clash', () => {
+    expect(
+      mapDbError({
+        code: '23P01',
+        message: 'conflicting key value violates exclusion constraint "time_punches_no_overlap"',
+      }),
+    ).toBe('That overlaps another punch of this person.');
+    expect(
+      mapDbError({
+        code: '23505',
+        message: 'duplicate key value violates unique constraint "time_punches_one_open_key"',
+      }),
+    ).toMatch(/already clocked in/);
+  });
+
+  it('maps the DETAIL codes of the limits and the assignee check', () => {
+    expect(mapDbError({ code: '23514', message: 'x', details: 'too_many_assets' })).toMatch(
+      /5,000/,
+    );
+    expect(mapDbError({ code: '23514', message: 'x', details: 'too_many_plans' })).toMatch(/500/);
+    expect(mapDbError({ code: '22023', message: 'x', details: 'invalid_assignee' })).toBe(
+      'That person cannot take work orders at this location.',
+    );
+  });
+
+  it('explains a form refused for its work order settings, and still hides the field number text otherwise', () => {
+    expect(
+      mapDbError({
+        code: '22023',
+        message: 'invalid form fields',
+        details: 'field 2: only a checklist can open work orders',
+      }),
+    ).toMatch(/Only a checklist/);
+    expect(
+      mapDbError({
+        code: '22023',
+        message: 'invalid form fields',
+        details: 'field 2: unknown asset',
+      }),
+    ).toMatch(/asset/);
+    expect(
+      mapDbError({
+        code: '22023',
+        message: 'invalid form fields',
+        details: 'field 1: a form for every location cannot name an asset',
+      }),
+    ).toBe('A form for every location cannot name an asset. Save it again without one.');
+    expect(
+      mapDbError({ code: '22023', message: 'invalid form fields', details: 'field 2: x' }),
+    ).toBe('The form fields are not valid.');
   });
 });

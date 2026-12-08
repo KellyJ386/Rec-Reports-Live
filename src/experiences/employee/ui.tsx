@@ -35,9 +35,14 @@ export function StaffNav({ access }: { access: StaffAccess }) {
             <Link href="/app/checklists">Checklists</Link>
           </li>
         ) : null}
-        {access.report ? (
+        {access.report || access.maintenanceEdit ? (
           <li>
             <Link href="/app/report">Report</Link>
+          </li>
+        ) : null}
+        {access.maintenanceEdit ? (
+          <li>
+            <Link href="/app/maintenance">Maintenance</Link>
           </li>
         ) : null}
         {access.log ? (
@@ -50,9 +55,19 @@ export function StaffNav({ access }: { access: StaffAccess }) {
             <Link href="/app/headcounts">Headcounts</Link>
           </li>
         ) : null}
+        {access.facility ? (
+          <li>
+            <Link href="/app/facility">Facility</Link>
+          </li>
+        ) : null}
         {access.schedule ? (
           <li>
             <Link href="/app/schedule">Schedule</Link>
+          </li>
+        ) : null}
+        {access.timeClock ? (
+          <li>
+            <Link href="/app/time">My time</Link>
           </li>
         ) : null}
         {access.comms ? (

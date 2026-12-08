@@ -485,11 +485,11 @@ select is(pg_temp.fd(pg_temp.acc_sql('loc_a1', null, gen_random_uuid())), '22023
 select is(pg_temp.fd(format('select public.submit_accident(%L, now(), %L, %L, gen_random_uuid())', pg_temp.id('loc_a1'), '  ', pg_temp.det())),
   '22023 a summary needs 1 to 4000 characters', 'a summary is required');
 insert into ids values ('a_staff', pg_temp.f(pg_temp.acc_sql('loc_a1', pg_temp.det(jsonb_build_object('injured_name', 'Sam StaffA1', 'is_staff_injury', true,
-  'employee_person_id', pg_temp.id('p_staff_a1'), 'reported_to_supervisor_at', '2026-12-07T09:30:00Z', 'lost_time', true)), gen_random_uuid()))::uuid);
+  'employee_person_id', pg_temp.id('p_staff_a1'), 'reported_to_supervisor_at', to_char(date_trunc('minute', now() - interval '1 hour') at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'), 'lost_time', true)), gen_random_uuid()))::uuid);
 select isnt(pg_temp.gid('a_staff'), null, 'a staff injury with the workers'' comp fields');
 select pg_temp.act_as('postgres');
 select results_eq(format('select is_staff_injury, employee_person_id, reported_to_supervisor_at, lost_time from public.incident_sensitive_details where incident_id = %L', pg_temp.gid('a_staff')),
-  format('values (true, %L::uuid, %L::timestamptz, true)', pg_temp.id('p_staff_a1'), '2026-12-07T09:30:00Z'), 'stored with the details');
+  format('values (true, %L::uuid, %L::timestamptz, true)', pg_temp.id('p_staff_a1'), to_char(date_trunc('minute', now() - interval '1 hour') at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')), 'stored with the details');
 select is((select count(*) from public.incidents where reported_by_person_id = pg_temp.id('p_staff_a1')), 2::bigint, 'the refused submissions wrote nothing (two accidents only)');
 
 -- who may report an accident

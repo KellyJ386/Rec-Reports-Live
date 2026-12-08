@@ -5,7 +5,11 @@ import { requireStaffArea } from '@/experiences/employee/access';
 import { submitIncidentAction } from '@/experiences/employee/actions/reports';
 import { StaffNav } from '@/experiences/employee/ui';
 import { newSubmissionId } from '@/experiences/checklists/ids';
-import { FillForm } from '@/experiences/checklists/fill-form';
+import { OfflineFillForm } from '@/experiences/offline/offline-fill-form';
+import { OfflineSetup } from '@/experiences/offline/offline-setup';
+import { IncidentDrafts } from '@/experiences/offline/incident-drafts';
+import { QueuePanel } from '@/experiences/offline/queue-panel';
+import { getSessionContext } from '@/lib/auth';
 import { CommonFields, SummaryField } from '@/experiences/incidents/common-fields';
 import { loadReportFormContext } from '@/experiences/incidents/context';
 import { PartiesEditor } from '@/experiences/incidents/parties-editor';
@@ -21,6 +25,7 @@ export default async function NewIncidentPage({
 }) {
   const { orgId, access } = await requireStaffArea();
   if (!access.incidentsEdit) notFound();
+  const { userId } = await getSessionContext();
   const ctx = await loadReportFormContext(
     orgId,
     'incidents',
@@ -30,6 +35,9 @@ export default async function NewIncidentPage({
     <main>
       <h1>Report an incident</h1>
       <StaffNav access={access} />
+      <OfflineSetup owner={userId} />
+      <QueuePanel owner={userId} />
+      <IncidentDrafts owner={userId} orgId={orgId} />
       {ctx.kind === 'error' ? <ErrorMessage message={ctx.message} /> : null}
       {ctx.kind === 'none' ? <p>You cannot report an incident at any location.</p> : null}
       {ctx.kind === 'pick' ? (
@@ -45,7 +53,14 @@ export default async function NewIncidentPage({
         </>
       ) : null}
       {ctx.kind === 'ready' ? (
-        <FillForm action={submitIncidentAction} submitLabel="Send report">
+        <OfflineFillForm
+          action={submitIncidentAction}
+          submitLabel="Send report"
+          owner={userId}
+          orgId={orgId}
+          kind="incident"
+          draftLocationId={ctx.location.id}
+        >
           <input type="hidden" name="location_id" value={ctx.location.id} />
           <input type="hidden" name="client_submission_id" value={newSubmissionId()} />
           {ctx.moreThanOnePlace ? (
@@ -92,7 +107,7 @@ export default async function NewIncidentPage({
           </p>
           <SummaryField />
           <PartiesEditor />
-        </FillForm>
+        </OfflineFillForm>
       ) : null}
     </main>
   );

@@ -3,6 +3,9 @@ import { notFound } from 'next/navigation';
 import { ErrorMessage, Pager } from '@/experiences/admin/ui';
 import { requireStaffArea } from '@/experiences/employee/access';
 import { StaffNav } from '@/experiences/employee/ui';
+import { OfflineSetup } from '@/experiences/offline/offline-setup';
+import { QueuePanel } from '@/experiences/offline/queue-panel';
+import { getSessionContext } from '@/lib/auth';
 import {
   loadRunLookups,
   placeName,
@@ -77,6 +80,7 @@ export default async function ChecklistsPage({
 }) {
   const { orgId, access } = await requireStaffArea();
   if (!access.checklists) notFound();
+  const { userId } = await getSessionContext();
   const page = parsePage((await searchParams).page);
   const [open, finished] = await Promise.all([
     listOpenRuns(orgId),
@@ -96,6 +100,8 @@ export default async function ChecklistsPage({
     <main>
       <h1>Checklists</h1>
       <StaffNav access={access} />
+      <OfflineSetup owner={userId} keep={open.ok && finished.ok} />
+      <QueuePanel owner={userId} />
       {access.checklistsEdit ? (
         <p>
           <Link href="/app/checklists/now">Do a checklist now</Link>

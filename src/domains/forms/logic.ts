@@ -42,6 +42,10 @@ export type FieldRow = {
   max: string;
   help: string;
   failCreatesTask: boolean;
+  /** Phase 5b: a failed item opens a work order (checklists). */
+  failCreatesWorkOrder: boolean;
+  /** The asset of that work order (an asset id), or blank. */
+  assetId: string;
   /** Where the row goes in the form; rows sort by this, then by their place in the list. */
   position: string;
   remove: boolean;
@@ -57,6 +61,8 @@ export const EMPTY_FIELD_ROW: FieldRow = {
   max: '',
   help: '',
   failCreatesTask: false,
+  failCreatesWorkOrder: false,
+  assetId: '',
   position: '',
   remove: false,
 };
@@ -112,9 +118,22 @@ export function fieldsFromRows(rows: readonly FieldRow[]): Record<string, unknow
       if (max !== null) field.max = max === undefined ? row.max.trim() : max;
     }
     if (type === 'pass_fail' && row.failCreatesTask) field.fail_creates_task = true;
+    if (type === 'pass_fail' && row.failCreatesWorkOrder) {
+      field.fail_creates_work_order = true;
+      if (row.assetId.trim() !== '') field.asset_id = row.assetId.trim();
+    }
     fields.push(field);
   }
   return fields;
+}
+
+/**
+ * The rows of a form for every location (no location) name no asset: the database refuses one
+ * there (20261212000200), and the editor offers no asset picker, so an asset id that came back
+ * from an older draft is dropped rather than sent again.
+ */
+export function rowsForFormScope(rows: readonly FieldRow[], hasLocation: boolean): FieldRow[] {
+  return hasLocation ? [...rows] : rows.map((r) => ({ ...r, assetId: '' }));
 }
 
 /** The editor row for a saved field. */
@@ -129,6 +148,8 @@ export function rowFromField(
     max?: number | null;
     help?: string;
     fail_creates_task?: boolean;
+    fail_creates_work_order?: boolean;
+    asset_id?: string;
   },
   position: number,
 ): FieldRow {
@@ -142,6 +163,8 @@ export function rowFromField(
     max: typeof field.max === 'number' ? String(field.max) : '',
     help: field.help ?? '',
     failCreatesTask: field.fail_creates_task === true,
+    failCreatesWorkOrder: field.fail_creates_work_order === true,
+    assetId: field.asset_id ?? '',
     position: String(position),
     remove: false,
   };

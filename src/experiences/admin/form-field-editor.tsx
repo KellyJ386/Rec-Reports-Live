@@ -11,7 +11,23 @@ import {
 
 const SPARE_ROWS = 3;
 
-export function FormFieldEditor({ fields }: { fields: readonly FormField[] }) {
+export type AssetChoice = { id: string; label: string };
+
+/**
+ * `workOrders` is true for a checklist: a pass or fail field may then open a work order when it
+ * fails, with an optional asset from `assets` (the assets of the form's location; null when the
+ * form covers every location: no asset can be named there (20261212000200), so there is no picker
+ * and no hidden field, and an asset saved earlier is dropped on the next save).
+ */
+export function FormFieldEditor({
+  fields,
+  workOrders = false,
+  assets = null,
+}: {
+  fields: readonly FormField[];
+  workOrders?: boolean;
+  assets?: readonly AssetChoice[] | null;
+}) {
   const rows = [
     ...fields.map((f, i) => rowFromField(f, i + 1)),
     ...Array.from({ length: SPARE_ROWS }, (_, i) => ({
@@ -83,6 +99,39 @@ export function FormFieldEditor({ fields }: { fields: readonly FormField[] }) {
                 Make a task when this fails (for pass or fail)
               </label>
             </p>
+            {workOrders ? (
+              <>
+                <p>
+                  <label>
+                    <input
+                      type="checkbox"
+                      name={`${n}wo`}
+                      value="yes"
+                      defaultChecked={row.failCreatesWorkOrder}
+                    />{' '}
+                    Open a work order if failed (for pass or fail)
+                  </label>
+                </p>
+                {assets ? (
+                  <p>
+                    <label>
+                      Asset for that work order (optional){' '}
+                      <select name={`${n}asset`} defaultValue={row.assetId}>
+                        <option value="">No asset</option>
+                        {row.assetId !== '' && !assets.some((a) => a.id === row.assetId) ? (
+                          <option value={row.assetId}>The asset already chosen</option>
+                        ) : null}
+                        {assets.map((a) => (
+                          <option key={a.id} value={a.id}>
+                            {a.label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  </p>
+                ) : null}
+              </>
+            ) : null}
             <p>
               <label>
                 Help text (optional){' '}

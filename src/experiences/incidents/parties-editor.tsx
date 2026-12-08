@@ -2,13 +2,16 @@
 
 // Witnesses and people involved: rows that can be added (up to 20) and removed. Plain inputs,
 // named party_<field>_<n>; the server reads them with partiesFromForm and checks every one.
-import { useState } from 'react';
+import { useContext, useState } from 'react';
+import { RestoredPartiesContext } from './restore-context';
 
 const MAX = 20;
 
 export function PartiesEditor() {
-  const [rows, setRows] = useState<number[]>([]);
-  const [next, setNext] = useState(1);
+  // A resumed draft remounts this editor with its rows (see OfflineFillForm).
+  const restored = useContext(RestoredPartiesContext);
+  const [rows, setRows] = useState<number[]>(() => (restored ?? []).slice(0, MAX));
+  const [next, setNext] = useState(() => Math.max(0, ...(restored ?? [])) + 1);
   return (
     <fieldset>
       <legend>Witnesses and people involved (up to {MAX})</legend>

@@ -394,6 +394,167 @@ const TRIGGER_MESSAGES: ReadonlyArray<readonly [string, string]> = [
   ],
   ['those days are too far in the past or future', 'Those days are too far in the past or future.'],
   ['this request can no longer be cancelled', 'This request can no longer be cancelled.'],
+  // Phase 5a (20261211000100): the facility schedule. The clash (23P01) and the hours and
+  // space-move refusals (23514 with a DETAIL code) carry their own plain sentence, which names a
+  // space and a time but never a title or a contact: they are shown as written, in mapDbError.
+  // None of the texts below repeats a title, a contact name or a note.
+  [
+    'only a facility schedule admin can book outside opening hours',
+    'Only a facility schedule admin can book outside opening hours or in a closure.',
+  ],
+  ['a booking needs a submission id', 'Reload the page and try again.'],
+  // Phase 5a review fixes (20261211000200).
+  [
+    'the space of this booking is archived',
+    'The space of this booking is archived. Cancel the booking, or restore the space first.',
+  ],
+  ['a series needs a submission id', 'Reload the page and try again.'],
+  ['a title needs 1 to 200 characters', 'A title needs 1 to 200 characters.'],
+  ['choose a kind of booking', 'Choose a kind of booking.'],
+  ['a booking ends after it starts', 'A booking must end after it starts.'],
+  ['a booking lasts at most 24 hours', 'A booking lasts at most 24 hours.'],
+  ['a booking must end in the future', 'A booking must end in the future.'],
+  ['a booking starts at most 2 years ahead', 'A booking can start at most 2 years ahead.'],
+  ['setup and cleanup are 0 to 240 minutes', 'Setup and cleanup are 0 to 240 minutes.'],
+  ['a contact name has at most 200 characters', 'A contact name has at most 200 characters.'],
+  ['a contact note has at most 500 characters', 'A contact note has at most 500 characters.'],
+  [
+    'do not enter card or account numbers',
+    'Do not enter card or account numbers. Take them off the contact name and note.',
+  ],
+  ['this booking is already cancelled', 'This booking is already cancelled.'],
+  ['this booking is cancelled', 'This booking is cancelled, so it cannot be changed.'],
+  ['a booking that has ended cannot be cancelled', 'A booking that has ended cannot be cancelled.'],
+  ['a booking that has ended cannot change', 'A booking that has ended cannot be changed.'],
+  ['choose days of the week', 'Choose one or more days of the week.'],
+  ['choose a start time', 'Choose a start time.'],
+  ['a booking lasts 1 to 1440 minutes', 'A booking lasts 1 to 1440 minutes.'],
+  ['a series starts today or later', 'A weekly booking starts today or later.'],
+  ['a series ends on or after its first day', 'The last day must be on or after the first day.'],
+  ['a series spans at most 52 weeks', 'A weekly booking spans at most 52 weeks.'],
+  ['no dates match those days', 'None of those days fall between the first and last day.'],
+  ['a series holds at most 400 bookings', 'A weekly booking holds at most 400 bookings.'],
+  ['choose a date', 'Choose a date.'],
+  ['invalid date', 'That date is not valid.'],
+  ['invalid window', 'That window is not valid.'],
+  ['look at most 31 days at a time', 'Look at most 31 days at a time.'],
+  ['choose before the start or after the end', 'Choose before the start or after the end.'],
+  ['the offset is 0 to 1440 minutes', 'The offset is 0 to 1440 minutes.'],
+  [
+    'the kind and the task template cannot change',
+    'The kind of booking and the task template cannot change.',
+  ],
+  ['this booking task is archived', 'This booking task is archived. Restore it first.'],
+  ['unknown task template', 'That task template is not available.'],
+  [
+    'that task is already made for this kind of booking',
+    'That task is already made for this kind of booking.',
+  ],
+  ['at most 5 tasks per kind of booking', 'There are already 5 tasks for this kind of booking.'],
+  ['the minimum is 1 to 20 people', 'The minimum is 1 to 20 people.'],
+  ['choose a space or a kind of space, not both', 'Choose a space or a kind of space, not both.'],
+  ['unknown position', 'That position is not available at this location.'],
+  ['unknown kind of space', 'That kind of space is not available.'],
+  ['this coverage rule is archived', 'This coverage rule is archived. Restore it first.'],
+  ['a rule like that already exists', 'A rule like that already exists.'],
+  [
+    'a location holds at most 100 coverage rules',
+    'This location already has 100 coverage rules. Archive one first.',
+  ],
+  // Phase 5b (20261212000100): equipment and maintenance. None of these texts repeats a summary,
+  // a note, a reason, a tag or a title. The longer "archived or retired" text comes before the
+  // shorter one only because both are different strings; neither contains the other.
+  ['a name needs 1 to 200 characters', 'A name needs 1 to 200 characters.'],
+  ['a tag has at most 50 characters', 'A tag has at most 50 characters.'],
+  [
+    'make, model and serial have at most 100 characters each',
+    'Make, model and serial have at most 100 characters each.',
+  ],
+  ['invalid install date', 'That install date is not valid.'],
+  ['an asset with that tag already exists', 'An asset with that tag already exists.'],
+  [
+    'a location holds at most 5000 assets',
+    'This location already has 5,000 assets. Archive some first.',
+  ],
+  ['this asset is archived or retired', 'This asset is archived or retired.'],
+  ['this asset is archived', 'This asset is archived. Restore it first.'],
+  ['unknown asset at this location', 'That asset is not at this location.'],
+  ['choose in service, out of service or retired', 'Choose in service, out of service or retired.'],
+  [
+    'say why it is out of service (1 to 500 characters)',
+    'Say why it is out of service (1 to 500 characters).',
+  ],
+  ['a reason is only for out of service', 'A reason is only for an asset that is out of service.'],
+  ['describe the problem in 1 to 2000 characters', 'Describe the problem in 1 to 2000 characters.'],
+  ['choose low, normal or urgent', 'Choose low, normal or urgent.'],
+  ['say why (1 to 500 characters)', 'Say why (1 to 500 characters).'],
+  ['this request was already handled', 'Someone already handled this request. Reload the page.'],
+  ['a description has at most 2000 characters', 'A description has at most 2000 characters.'],
+  ['choose a priority', 'Choose a priority.'],
+  [
+    'that person cannot take work orders at this location',
+    'That person cannot take work orders at this location.',
+  ],
+  ['choose open, in progress, on hold or done', 'Choose open, in progress, on hold or done.'],
+  ['this work order is already cancelled', 'This work order is already cancelled.'],
+  ['this work order is cancelled', 'This work order is cancelled, so it cannot be changed.'],
+  ['this work order is done', 'This work order is done, so it cannot be cancelled.'],
+  ['add a note, a status or the parts used', 'Add a note, a status or the parts used.'],
+  ['a note has at most 2000 characters', 'A note has at most 2,000 characters.'],
+  ['parts used has at most 500 characters', 'Parts used has at most 500 characters.'],
+  ['the asset of a plan cannot change', 'The asset of a plan cannot change.'],
+  ['this plan is archived', 'This plan is archived. Restore it first.'],
+  ['repeat every 1 to 365', 'Repeat every 1 to 365.'],
+  ['choose days, weeks or months', 'Choose days, weeks or months.'],
+  [
+    'the next due date is at most a year back and 5 years ahead',
+    'The next due date is at most a year back and 5 years ahead.',
+  ],
+  [
+    'a location holds at most 500 maintenance plans',
+    'This location already has 500 maintenance plans. Archive one first.',
+  ],
+  // Phase 5c (20261213000100): the time clock. None of these texts repeats a reason. The first is
+  // a 42501, so it comes before the plain "not allowed" mapping. The two constraint names catch a
+  // second punch that raced past the checks (23P01 would otherwise read as a booking clash).
+  ['you cannot fix your own punches', 'You cannot fix your own punches. Ask another manager.'],
+  // 20261213000200 (L1, L3): the tier rule (a 42501, so before "not allowed") and an overlap with a
+  // punch at another location (the database names no location, and neither does this).
+  [
+    'you can only fix the punches of people below you',
+    'You can only fix the punches of people below your level. Ask someone above them.',
+  ],
+  ['that person already has a punch at that time', 'That person already has a punch at that time.'],
+  ['a punch needs a submission id', 'Reload the page and try again.'],
+  ['that submission id was already used', 'Reload the page and try again.'],
+  ['you are already clocked in', 'You are already clocked in. Reload the page.'],
+  ['time_punches_one_open_key', 'You are already clocked in. Reload the page.'],
+  ['you are not clocked in', 'You are not clocked in. Reload the page.'],
+  ['that overlaps another punch', 'That overlaps another punch of this person.'],
+  ['time_punches_no_overlap', 'That overlaps another punch of this person.'],
+  ['that is not your shift here', 'That shift is not yours at this location, or not now.'],
+  [
+    'this punch is over 24 hours long; ask a manager to fix it',
+    'You have been clocked in for over 24 hours. Ask a manager to fix your time.',
+  ],
+  ['enter the clock-in time', 'Enter the clock-in time.'],
+  ['enter the clock-out time', 'Enter the clock-out time.'],
+  ['a punch cannot be in the future', 'A time cannot be in the future.'],
+  ['a punch is at most a year back', 'A time is at most a year back. Check the date.'],
+  ['clock-out must be after clock-in', 'Clock-out must be after clock-in.'],
+  ['a punch is at most 24 hours long', 'A punch is at most 24 hours long.'],
+  ['a break is 0 to 480 minutes', 'A break is 0 to 480 minutes.'],
+  ['a break is entered at clock-out', 'A break is entered at clock-out. Leave it at 0.'],
+  [
+    'the break must be shorter than the time worked',
+    'The break must be shorter than the time worked.',
+  ],
+  ['the punch already has those times', 'Nothing changed: the punch already has those times.'],
+  [
+    'that person cannot use the time clock here',
+    'That person cannot use the time clock at this location.',
+  ],
+  ['choose at most 31 days', 'Choose at most 31 days.'],
 ];
 
 const RULE_DETAIL_TEXT: Readonly<Record<string, string>> = {
@@ -409,7 +570,44 @@ const RULE_DETAIL_TEXT: Readonly<Record<string, string>> = {
   too_many_lookups: 'There are already 100 choices in that list. Archive one.',
   too_many_categories: 'There are already 50 categories. Archive one first.',
   too_many_points: 'This location already has 100 counting points. Archive one first.',
+  too_many_booking_tasks: 'There are already 5 tasks for this kind of booking.',
+  too_many_coverage_rules: 'This location already has 100 coverage rules. Archive one first.',
+  too_many_assets: 'This location already has 5,000 assets. Archive some first.',
+  too_many_plans: 'This location already has 500 maintenance plans. Archive one first.',
+  invalid_assignee: 'That person cannot take work orders at this location.',
 };
+
+/** The clash text when the database gave none we can show (a raw constraint message). */
+export const BOOKING_CLASH_ERROR = 'That space is already booked at that time.';
+
+/**
+ * 23514 DETAIL codes of the facility schedule whose message is already plain words naming the
+ * space and the time ("Court A is closed at that time"): shown as the database wrote it.
+ */
+const SHOW_AS_WRITTEN_DETAILS: ReadonlySet<string> = new Set([
+  'closed',
+  'outside_hours',
+  'space_has_bookings',
+]);
+
+/**
+ * A 23P01 from the booking functions reads "Court A is already booked Fri Dec 11, 6:00 PM to
+ * 7:00 PM" (or "... has bookings at the same time as bookings of the whole space"). It names a
+ * space and a time, never a title or a contact, so it is shown as written. A raw constraint
+ * message (anything else) gets the general sentence.
+ */
+function clashText(message: string | null | undefined): string {
+  const text = (message ?? '').trim();
+  const plain =
+    text !== '' &&
+    text.length <= 300 &&
+    !text.toLowerCase().includes('violates') &&
+    (/ is already booked /.test(text) || / has bookings at the same time /.test(text));
+  return plain ? text : BOOKING_CLASH_ERROR;
+}
+
+/** "you are already clocked in at <location>": the location of the caller's own open punch. */
+const CLOCKED_IN_AT = /^you are already clocked in at (.{1,200})$/;
 
 export function mapDbError(
   error: DbErrorLike | null | undefined,
@@ -419,11 +617,39 @@ export function mapDbError(
   const message = (error.message ?? '').toLowerCase();
   const code = error.code ?? '';
 
+  // A form with a work order setting the database refused (the DETAIL names the field number only).
+  if (message.includes('invalid form fields')) {
+    const detail = (error.details ?? '').toLowerCase();
+    if (detail.includes('only a checklist can open work orders')) {
+      return 'Only a checklist can open a work order when an item fails.';
+    }
+    if (detail.includes('unknown asset')) {
+      return "The asset on a field is not an active asset of this form's location.";
+    }
+    if (detail.includes('a form for every location cannot name an asset')) {
+      return 'A form for every location cannot name an asset. Save it again without one.';
+    }
+  }
+
+  // clock_in names the location of the caller's own open punch (20261213000200 L6).
+  const clockedIn = CLOCKED_IN_AT.exec((error.message ?? '').trim());
+  if (clockedIn) return `You are already clocked in at ${clockedIn[1]}. Clock out there first.`;
+
   for (const [fragment, text] of TRIGGER_MESSAGES) {
     if (message.includes(fragment)) return text;
   }
+  if (code === '23P01') return clashText(error.message);
   // A 23514 from the schedule rules carries the rule code in DETAIL.
   if (code === '23514') {
+    const detail = (error.details ?? '').trim();
+    if (SHOW_AS_WRITTEN_DETAILS.has(detail) && (error.message ?? '').trim() !== '') {
+      return (error.message ?? '').trim();
+    }
+    const rule = RULE_DETAIL_TEXT[detail];
+    if (rule) return rule;
+  }
+  // 22023 with a code in DETAIL (the assignee check of a work order).
+  if (code === '22023') {
     const rule = RULE_DETAIL_TEXT[(error.details ?? '').trim()];
     if (rule) return rule;
   }

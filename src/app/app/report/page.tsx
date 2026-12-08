@@ -7,7 +7,7 @@ export const metadata = { title: 'Report | Rec Reports' };
 
 export default async function ReportLandingPage() {
   const { access } = await requireStaffArea();
-  if (!access.report) notFound();
+  if (!access.report && !access.maintenanceEdit) notFound();
   return (
     <main>
       <h1>Report</h1>
@@ -30,7 +30,20 @@ export default async function ReportLandingPage() {
             <p>Someone was hurt.</p>
           </li>
         ) : null}
+        {access.maintenanceEdit ? (
+          <li>
+            <h2>
+              <Link href="/app/report/problem">Report a problem</Link>
+            </h2>
+            <p>Something is broken or needs fixing.</p>
+          </li>
+        ) : null}
       </ul>
+      {access.maintenanceEdit ? (
+        <p>
+          <Link href="/app/maintenance">My problem reports and work orders</Link>
+        </p>
+      ) : null}
       {access.incidentsEdit ? (
         <p>
           <Link href="/app/incidents">My reports</Link>

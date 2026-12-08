@@ -9,6 +9,7 @@ import {
   idleVerdict,
   needsAdminTierLookup,
   signActivity,
+  stampsActivity,
 } from '@/lib/auth/activity';
 import { loadAdminTier } from '@/lib/auth/admin-tier-loader';
 import { getSessionSecret } from '@/lib/env';
@@ -21,7 +22,8 @@ import { getSessionSecret } from '@/lib/env';
  * Idle timeout: a signed-in request carries a signed last-activity cookie. Fresh: re-stamp and
  * go on, no lookup. Stale, missing or invalid: look up whether the session holds admin-tier
  * access; if so sign out and send the person to /sign-in, otherwise re-stamp. Every matched
- * request counts as activity, including page prefetches.
+ * request counts as activity, including page prefetches, except /api/offline-sync
+ * (stampsActivity).
  */
 export async function proxy(request: NextRequest) {
   const session = await updateSession(request);
@@ -48,7 +50,8 @@ export async function proxy(request: NextRequest) {
         return redirect;
       }
     }
-    stamp = signActivity(session.userId, now, secret);
+    // The offline sync is not the person's activity (it runs by itself): never re-stamp for it.
+    if (stampsActivity(pathname)) stamp = signActivity(session.userId, now, secret);
   }
 
   const target = proxyRedirect(pathname, search, session.signedIn);

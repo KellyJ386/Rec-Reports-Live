@@ -13,11 +13,20 @@ import {
 import { countMyOpenTasks } from '@/domains/workflows';
 import { formatShiftRange, getMyNextShift } from '@/domains/staffing';
 import { canFillIn, listOpenRuns, runTiming } from '@/domains/checklists';
+import { ClockCard } from '@/experiences/time-clock/clock-card';
+import { firstParam } from '@/lib/paging';
 import { switchOrganization } from './actions';
 import { SignOutForm } from './sign-out-form';
+import { OfflineSetup } from '@/experiences/offline/offline-setup';
+import { QueuePanel } from '@/experiences/offline/queue-panel';
 
-export default async function AppHomePage() {
+export default async function AppHomePage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   await redirectIfMfaPending();
+  const clockStatus = firstParam((await searchParams).clock);
   const ctx = await getSessionContext();
   const active = await getActiveOrganization();
   const orgName = (id: string) =>
@@ -64,6 +73,9 @@ export default async function AppHomePage() {
   return (
     <main>
       <h1>Rec Reports</h1>
+      {/* For everyone signed in, so the phone's cleanup runs for every account (staff or not). */}
+      <OfflineSetup owner={ctx.userId} keep />
+      {staff ? <QueuePanel owner={ctx.userId} /> : null}
       <p>
         Signed in as {ctx.email ?? 'unknown email'}
         {ctx.isPlatformAdmin ? ' (platform admin)' : ''}.
@@ -111,6 +123,10 @@ export default async function AppHomePage() {
         </ul>
       )}
 
+      {staff?.timeClock && orgId ? (
+        <ClockCard orgId={orgId} personId={personId} back="/app" status={clockStatus} />
+      ) : null}
+
       {staff ? (
         <>
           <h2>My day</h2>
@@ -134,6 +150,12 @@ export default async function AppHomePage() {
                 <Link href="/app/report">Report</Link>: an incident or an accident
               </li>
             ) : null}
+            {staff.maintenanceEdit ? (
+              <li>
+                <Link href="/app/maintenance">Maintenance</Link>: your problem reports and work
+                orders
+              </li>
+            ) : null}
             {staff.log ? (
               <li>
                 <Link href="/app/log">Log</Link>: today&apos;s log and handoffs
@@ -142,6 +164,11 @@ export default async function AppHomePage() {
             {staff.headcounts ? (
               <li>
                 <Link href="/app/headcounts">Headcounts</Link>: count people in a space
+              </li>
+            ) : null}
+            {staff.facility ? (
+              <li>
+                <Link href="/app/facility">Facility</Link>: bookings by space and day
               </li>
             ) : null}
             {staff.comms ? (
@@ -166,6 +193,11 @@ export default async function AppHomePage() {
                   : ''}
               </li>
             ) : null}
+            {staff.timeClock ? (
+              <li>
+                <Link href="/app/time">My time</Link>: your punches of the last 14 days
+              </li>
+            ) : null}
             <li>
               <Link href="/app/notifications">Notifications</Link>
               {unreadNotifications && unreadNotifications.ok
@@ -186,7 +218,7 @@ export default async function AppHomePage() {
         <Link href="/app/security">Two-step sign-in</Link>
       </p>
 
-      <SignOutForm />
+      <SignOutForm owner={ctx.userId} />
     </main>
   );
 }

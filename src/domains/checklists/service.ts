@@ -149,6 +149,27 @@ export async function getRun(orgId: string, id: string): Promise<Result<RunDetai
   });
 }
 
+/**
+ * The run this person completed with this submission id, if any (an offline replay that already
+ * arrived). RLS applies: a run the caller can no longer read is not found.
+ */
+export async function findRunBySubmission(
+  orgId: string,
+  personId: string,
+  clientSubmissionId: string,
+): Promise<Result<string | null>> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from('checklist_runs')
+    .select('id')
+    .eq('organization_id', orgId)
+    .eq('completed_by_person_id', personId)
+    .eq('client_submission_id', clientSubmissionId)
+    .maybeSingle();
+  if (error) return failure(error);
+  return ok(data ? data.id : null);
+}
+
 /** Fills in a scheduled run. A repeat with the same submission id returns the first run id. */
 export async function submitRun(
   runId: string,

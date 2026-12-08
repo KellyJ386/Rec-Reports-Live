@@ -189,6 +189,30 @@ export default async function AdminIndexPage({
             count people
           </li>
         ) : null}
+        {access.canFacility ? (
+          <li>
+            <Link href="/app/admin/facility">Facility bookings</Link>: tasks made for each booking,
+            staff each booking needs, and bookings short of staff
+          </li>
+        ) : null}
+        {access.canMaintenance ? (
+          <li>
+            <Link href="/app/admin/maintenance">Maintenance</Link>: problem reports, work orders and
+            preventive plans
+          </li>
+        ) : null}
+        {access.canEquipment ? (
+          <li>
+            <Link href="/app/admin/equipment">Equipment</Link>: assets, their status and the
+            categories
+          </li>
+        ) : null}
+        {access.canTimeClock ? (
+          <li>
+            <Link href="/app/admin/time">Time clock</Link>: the day&apos;s shifts and punches, fixes
+            and missed punches
+          </li>
+        ) : null}
         {access.canAudit ? (
           <li>
             <Link href="/app/admin/jobs">Failed jobs</Link>: notices, tasks and messages that did
