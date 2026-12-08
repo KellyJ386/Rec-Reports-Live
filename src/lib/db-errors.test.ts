@@ -728,6 +728,49 @@ describe('mapDbError: equipment and maintenance (Phase 5b)', () => {
     expect(mapDbError({ message: 'this work order is cancelled' })).toMatch(/cannot be changed/);
   });
 
+  it('maps the time clock refusals (Phase 5c) to their own sentences', () => {
+    const cases: [string, string, RegExp][] = [
+      ['42501', 'you cannot fix your own punches', /your own punches/],
+      ['22023', 'a punch needs a submission id', /Reload/],
+      ['22023', 'that submission id was already used', /Reload/],
+      ['22023', 'you are already clocked in', /already clocked in/],
+      ['22023', 'you are not clocked in', /not clocked in/],
+      ['22023', 'that overlaps another punch', /overlaps another punch/],
+      ['22023', 'that is not your shift here', /not yours/],
+      ['22023', 'this punch is over 24 hours long; ask a manager to fix it', /Ask a manager/],
+      ['22023', 'enter the clock-in time', /clock-in time/],
+      ['22023', 'enter the clock-out time', /clock-out time/],
+      ['22023', 'a punch cannot be in the future', /future/],
+      ['22023', 'a punch is at most a year back', /year back/],
+      ['22023', 'clock-out must be after clock-in', /after clock-in/],
+      ['22023', 'a punch is at most 24 hours long', /24 hours/],
+      ['22023', 'a break is 0 to 480 minutes', /0 to 480/],
+      ['22023', 'a break is entered at clock-out', /Leave it at 0/],
+      ['22023', 'the break must be shorter than the time worked', /shorter/],
+      ['22023', 'the punch already has those times', /already has those times/],
+      ['22023', 'that person cannot use the time clock here', /time clock/],
+      ['22023', 'choose at most 31 days', /31 days/],
+    ];
+    for (const [code, message, text] of cases) {
+      expect(mapDbError({ code, message }), message).toMatch(text);
+    }
+  });
+
+  it('reads a punch that raced past the checks as a punch clash, not a booking clash', () => {
+    expect(
+      mapDbError({
+        code: '23P01',
+        message: 'conflicting key value violates exclusion constraint "time_punches_no_overlap"',
+      }),
+    ).toBe('That overlaps another punch of this person.');
+    expect(
+      mapDbError({
+        code: '23505',
+        message: 'duplicate key value violates unique constraint "time_punches_one_open_key"',
+      }),
+    ).toMatch(/already clocked in/);
+  });
+
   it('maps the DETAIL codes of the limits and the assignee check', () => {
     expect(mapDbError({ code: '23514', message: 'x', details: 'too_many_assets' })).toMatch(
       /5,000/,

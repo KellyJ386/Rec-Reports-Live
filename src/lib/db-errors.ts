@@ -514,6 +514,40 @@ const TRIGGER_MESSAGES: ReadonlyArray<readonly [string, string]> = [
     'a location holds at most 500 maintenance plans',
     'This location already has 500 maintenance plans. Archive one first.',
   ],
+  // Phase 5c (20261213000100): the time clock. None of these texts repeats a reason. The first is
+  // a 42501, so it comes before the plain "not allowed" mapping. The two constraint names catch a
+  // second punch that raced past the checks (23P01 would otherwise read as a booking clash).
+  ['you cannot fix your own punches', 'You cannot fix your own punches. Ask another manager.'],
+  ['a punch needs a submission id', 'Reload the page and try again.'],
+  ['that submission id was already used', 'Reload the page and try again.'],
+  ['you are already clocked in', 'You are already clocked in. Reload the page.'],
+  ['time_punches_one_open_key', 'You are already clocked in. Reload the page.'],
+  ['you are not clocked in', 'You are not clocked in. Reload the page.'],
+  ['that overlaps another punch', 'That overlaps another punch of this person.'],
+  ['time_punches_no_overlap', 'That overlaps another punch of this person.'],
+  ['that is not your shift here', 'That shift is not yours at this location, or not now.'],
+  [
+    'this punch is over 24 hours long; ask a manager to fix it',
+    'You have been clocked in for over 24 hours. Ask a manager to fix your time.',
+  ],
+  ['enter the clock-in time', 'Enter the clock-in time.'],
+  ['enter the clock-out time', 'Enter the clock-out time.'],
+  ['a punch cannot be in the future', 'A time cannot be in the future.'],
+  ['a punch is at most a year back', 'A time is at most a year back. Check the date.'],
+  ['clock-out must be after clock-in', 'Clock-out must be after clock-in.'],
+  ['a punch is at most 24 hours long', 'A punch is at most 24 hours long.'],
+  ['a break is 0 to 480 minutes', 'A break is 0 to 480 minutes.'],
+  ['a break is entered at clock-out', 'A break is entered at clock-out. Leave it at 0.'],
+  [
+    'the break must be shorter than the time worked',
+    'The break must be shorter than the time worked.',
+  ],
+  ['the punch already has those times', 'Nothing changed: the punch already has those times.'],
+  [
+    'that person cannot use the time clock here',
+    'That person cannot use the time clock at this location.',
+  ],
+  ['choose at most 31 days', 'Choose at most 31 days.'],
 ];
 
 const RULE_DETAIL_TEXT: Readonly<Record<string, string>> = {

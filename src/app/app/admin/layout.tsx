@@ -138,6 +138,11 @@ export default async function AdminLayout({ children }: { children: React.ReactN
                 <Link href="/app/admin/equipment">Equipment</Link>
               </li>
             ) : null}
+            {access.canTimeClock ? (
+              <li>
+                <Link href="/app/admin/time">Time clock</Link>
+              </li>
+            ) : null}
             {access.canAudit ? (
               <li>
                 <Link href="/app/admin/jobs">Failed jobs</Link>

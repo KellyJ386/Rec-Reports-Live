@@ -65,6 +65,11 @@ export function StaffNav({ access }: { access: StaffAccess }) {
             <Link href="/app/schedule">Schedule</Link>
           </li>
         ) : null}
+        {access.timeClock ? (
+          <li>
+            <Link href="/app/time">My time</Link>
+          </li>
+        ) : null}
         {access.comms ? (
           <li>
             <Link href="/app/notices">Notices</Link>

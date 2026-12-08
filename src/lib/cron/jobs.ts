@@ -30,6 +30,7 @@ import { createOverCapacityHandlers, createOverCapacityPort } from '@/domains/he
 import { createChecklistPort, runChecklistSweep } from '@/domains/checklists';
 import { createBookingHandlers, createBookingPort } from '@/domains/scheduling';
 import { createMaintenanceHandlers, createMaintenancePort } from '@/domains/maintenance';
+import { createTimeClockHandlers, createTimeClockPort } from '@/domains/time-clock';
 import {
   CHECKLIST_HORIZON_HOURS,
   COVERAGE_WITHIN_HOURS,
@@ -41,6 +42,7 @@ import {
   MISSED_CHECKLIST_LIMIT,
   PREVENTIVE_SWEEP_LIMIT,
   SOFT_BUDGET_MS,
+  TIME_CLOCK_SWEEP_LIMIT,
   UNCOVERED_WITHIN_HOURS,
 } from './budget';
 import { resolveDeliveryConfig } from './delivery-config';
@@ -69,6 +71,7 @@ export async function runDrainOutbox(): Promise<CronSummary> {
       ...createOverCapacityHandlers({ counts: createOverCapacityPort(client), notifier }),
       ...createBookingHandlers({ bookings: createBookingPort(client), notifier }),
       ...createMaintenanceHandlers({ maintenance: createMaintenancePort(client), notifier }),
+      ...createTimeClockHandlers({ timeClock: createTimeClockPort(client), notifier }),
     ],
   });
   const summary = await drainOutbox(createOutboxPort(client), registry, {
@@ -151,4 +154,15 @@ export async function runMaintenance(): Promise<CronSummary> {
   const opened = await port.openPreventive(PREVENTIVE_SWEEP_LIMIT);
   const recovered = await port.openMissedChecklist(MISSED_CHECKLIST_LIMIT);
   return { opened, recovered };
+}
+
+/**
+ * Emits shift.no_show for published shifts that started 15 minutes ago with no punch, and
+ * time_punch.missed_clock_out for punches open over 16 hours, once each (the drain turns those
+ * into notifications).
+ */
+export async function runTimeClock(): Promise<CronSummary> {
+  const emitted =
+    await createTimeClockPort(createAdminClient()).flagExceptions(TIME_CLOCK_SWEEP_LIMIT);
+  return { emitted };
 }

@@ -13,11 +13,18 @@ import {
 import { countMyOpenTasks } from '@/domains/workflows';
 import { formatShiftRange, getMyNextShift } from '@/domains/staffing';
 import { canFillIn, listOpenRuns, runTiming } from '@/domains/checklists';
+import { ClockCard } from '@/experiences/time-clock/clock-card';
+import { firstParam } from '@/lib/paging';
 import { switchOrganization } from './actions';
 import { SignOutForm } from './sign-out-form';
 
-export default async function AppHomePage() {
+export default async function AppHomePage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   await redirectIfMfaPending();
+  const clockStatus = firstParam((await searchParams).clock);
   const ctx = await getSessionContext();
   const active = await getActiveOrganization();
   const orgName = (id: string) =>
@@ -111,6 +118,10 @@ export default async function AppHomePage() {
         </ul>
       )}
 
+      {staff?.timeClock && orgId ? (
+        <ClockCard orgId={orgId} personId={personId} back="/app" status={clockStatus} />
+      ) : null}
+
       {staff ? (
         <>
           <h2>My day</h2>
@@ -175,6 +186,11 @@ export default async function AppHomePage() {
                     ? `: my next shift is ${formatShiftRange(nextShift.data.starts_at, nextShift.data.ends_at, nextShiftZone.timezone)}`
                     : ': no upcoming shift'
                   : ''}
+              </li>
+            ) : null}
+            {staff.timeClock ? (
+              <li>
+                <Link href="/app/time">My time</Link>: your punches of the last 14 days
               </li>
             ) : null}
             <li>

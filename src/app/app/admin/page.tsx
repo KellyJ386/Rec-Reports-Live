@@ -207,6 +207,12 @@ export default async function AdminIndexPage({
             categories
           </li>
         ) : null}
+        {access.canTimeClock ? (
+          <li>
+            <Link href="/app/admin/time">Time clock</Link>: the day&apos;s shifts and punches, fixes
+            and missed punches
+          </li>
+        ) : null}
         {access.canAudit ? (
           <li>
             <Link href="/app/admin/jobs">Failed jobs</Link>: notices, tasks and messages that did

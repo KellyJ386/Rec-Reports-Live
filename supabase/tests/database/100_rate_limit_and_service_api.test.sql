@@ -5,7 +5,7 @@
 begin;
 -- Needed by `supabase test db` (a no-op if pgTAP is already there, as in scripts/db/test-local.sh).
 create extension if not exists pgtap with schema extensions;
-select plan(421);
+select plan(438);
 
 -- Independent of supabase/seed.sql: clear the mock Phase 2 business rows a seeded database may hold, so counts below see only this file's rows.
 -- Triggers are skipped (replica role) so neither the audit log nor the append-only guards see the cleanup; children go first.
@@ -432,6 +432,26 @@ select pg_temp.id('mplan_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_tem
 from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
 -- END PHASE 5B ROWS
 
+-- BEGIN PHASE 5C ROWS: byte-identical in every file that uses it (020, 050, 090, 100).
+-- Phase 5c rows: in each organization (A1, B1) one closed app punch by staff for their Phase 3 published shift, one fix of it
+-- by the organization admin, and the sweep's no-show memory row for that shift, written with the owner's rights (the API roles
+-- cannot write these tables). Far-future fixed week (Tuesday 2030-01-08).
+insert into public.time_punches (id, organization_id, location_id, person_id, shift_id, clock_in_at, clock_out_at, break_minutes,
+                                 source, client_submission_id)
+select pg_temp.id('tp_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id(v.person), pg_temp.id('shift_' || v.k || '1'),
+       v.s::timestamptz, v.e::timestamptz, 30, 'app', pg_temp.id('tp_csid_' || v.k)
+from (values ('a', 'org_a', 'loc_a1', 'p_staff_a1', '2030-01-08 09:10-05', '2030-01-08 17:00-05'),
+             ('b', 'org_b', 'loc_b1', 'p_staff_b1', '2030-01-08 09:10-07', '2030-01-08 17:00-07')) v (k, org, loc, person, s, e);
+insert into public.time_punch_edits (organization_id, location_id, punch_id, old_clock_in_at, old_clock_out_at, old_break_minutes,
+                                     new_clock_in_at, new_clock_out_at, new_break_minutes, reason, edited_by_person_id)
+select p.organization_id, p.location_id, p.id, p.clock_in_at - interval '5 minutes', p.clock_out_at, 30, p.clock_in_at, p.clock_out_at, 30,
+       'Clocked in late on the kiosk ' || v.k, pg_temp.id(v.admin)
+from (values ('a', 'p_orgadmin_a'), ('b', 'p_orgadmin_b')) v (k, admin) join public.time_punches p on p.id = pg_temp.id('tp_' || v.k);
+insert into public.time_clock_no_shows (organization_id, location_id, shift_id, person_id, shift_starts_at)
+select s.organization_id, s.location_id, s.id, s.assigned_person_id, s.starts_at
+from (values ('a'), ('b')) v (k) join public.shifts s on s.id = pg_temp.id('shift_' || v.k || '1');
+-- END PHASE 5C ROWS
+
 
 create function pg_temp.val(p_expr text) returns text language plpgsql as $$
 declare v text;
@@ -641,6 +661,9 @@ insert into public.maintenance_requests (id, organization_id, location_id, space
                                          client_submission_id)
 values (pg_temp.id('mreq_urg_a'), pg_temp.id('org_a'), pg_temp.id('loc_a1'), pg_temp.id('space_a1'), 'Pool pump leaking', 'urgent',
         pg_temp.id('p_staff_a1'), pg_temp.id('mreq_urg_csid_a'));
+insert into public.time_punches (id, organization_id, location_id, person_id, clock_in_at, source, client_submission_id)
+values (pg_temp.id('tp_open_a'), pg_temp.id('org_a'), pg_temp.id('loc_a2'), pg_temp.id('p_staff_a2'), now() - interval '20 hours', 'app',
+        pg_temp.id('tp_open_csid_a'));
 insert into public.outbox_events (id, organization_id, location_id, type, entity_table, entity_id, correlation_id, payload) values
   (pg_temp.id('ev_tk'), pg_temp.id('org_a'), pg_temp.id('loc_a1'), 'task.created', 'tasks', pg_temp.id('task_a'), pg_temp.id('ev_tk'), '{}'),
   (pg_temp.id('ev_nt'), pg_temp.id('org_a'), null, 'notice.published', 'notices', pg_temp.id('notice_live_a'), pg_temp.id('ev_nt'), '{}'),
@@ -654,7 +677,9 @@ insert into public.outbox_events (id, organization_id, location_id, type, entity
   (pg_temp.id('bca_ev_a'), pg_temp.id('org_a'), pg_temp.id('loc_a1'), 'booking.coverage_gap', 'bookings', pg_temp.id('bk_a'), pg_temp.id('bca_ev_a'), jsonb_build_object('booking_id', pg_temp.id('bk_a'), 'location_id', pg_temp.id('loc_a1'))),
   -- 20261212000100: an urgent new request (the maintenance admins at A1 are told) and the Phase 5b work order wo_a, owned by staff A1
   (pg_temp.id('ev_mreq'), pg_temp.id('org_a'), pg_temp.id('loc_a1'), 'maintenance.requested', 'maintenance_requests', pg_temp.id('mreq_urg_a'), pg_temp.id('ev_mreq'), jsonb_build_object('request_id', pg_temp.id('mreq_urg_a'), 'location_id', pg_temp.id('loc_a1'), 'urgency', 'urgent')),
-  (pg_temp.id('ev_wo'), pg_temp.id('org_a'), pg_temp.id('loc_a1'), 'work_order.assigned', 'work_orders', pg_temp.id('wo_a'), pg_temp.id('ev_wo'), jsonb_build_object('work_order_id', pg_temp.id('wo_a'), 'location_id', pg_temp.id('loc_a1'), 'assigned_person_id', pg_temp.id('p_staff_a1')));
+  (pg_temp.id('ev_wo'), pg_temp.id('org_a'), pg_temp.id('loc_a1'), 'work_order.assigned', 'work_orders', pg_temp.id('wo_a'), pg_temp.id('ev_wo'), jsonb_build_object('work_order_id', pg_temp.id('wo_a'), 'location_id', pg_temp.id('loc_a1'), 'assigned_person_id', pg_temp.id('p_staff_a1'))),
+  -- 20261213000100: staff A2 has been clocked in at A2 for 20 hours (they and the time_clock admins at A2 are told)
+  (pg_temp.id('ev_tp'), pg_temp.id('org_a'), pg_temp.id('loc_a2'), 'time_punch.missed_clock_out', 'time_punches', pg_temp.id('tp_open_a'), pg_temp.id('ev_tp'), jsonb_build_object('punch_id', pg_temp.id('tp_open_a'), 'location_id', pg_temp.id('loc_a2'), 'person_id', pg_temp.id('p_staff_a2')));
 insert into public.push_subscriptions (organization_id, person_id, endpoint, p256dh, auth_secret) values (pg_temp.id('org_a'), pg_temp.id('p_staff_a1'), 'https://fcm.googleapis.com/fcm/send/extra', 'BPextraextraextraextra1', 'extraauth1');
 insert into public.notification_deliveries (id, organization_id, notification_id, person_id, channel, status)
 values (pg_temp.id('del_a_push'), pg_temp.id('org_a'), pg_temp.id('notif_a'), pg_temp.id('p_staff_a1'), 'push', 'pending');
@@ -719,7 +744,11 @@ insert into svc_calls values
   (48, 'worker_work_order_for_event',   $$(select count(*) from public.worker_work_order_for_event(pg_temp.id('ev_wo')))$$, true),
   (49, 'worker_work_order_recipients',  $$(select count(*) from public.worker_work_order_recipients(pg_temp.id('ev_wo')))$$, true),
   -- 20261212000200 (Phase 5b review fixes): the recovery of checklist work orders a cap held back
-  (50, 'open_missed_checklist_work_orders', $$public.open_missed_checklist_work_orders(1)$$, false);
+  (50, 'open_missed_checklist_work_orders', $$public.open_missed_checklist_work_orders(1)$$, false),
+  -- 20261213000100 (time clock): the sweep and the worker reads
+  (51, 'flag_time_clock_exceptions',    $$public.flag_time_clock_exceptions(1)$$, false),
+  (52, 'worker_time_clock_for_event',   $$(select count(*) from public.worker_time_clock_for_event(pg_temp.id('ev_tp')))$$, true),
+  (53, 'worker_time_clock_recipients',  $$(select count(*) from public.worker_time_clock_recipients(pg_temp.id('ev_tp')))$$, true);
 -- every one of them is in the call list (the catalog list minus the two grant-only ones)
 select is((select coalesce(string_agg(p.proname, ', ' order by p.proname), '') from pg_proc p
            where p.pronamespace = 'public'::regnamespace and has_function_privilege('service_role', p.oid, 'execute')

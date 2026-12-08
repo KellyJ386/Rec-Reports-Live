@@ -355,7 +355,11 @@ select is((select coalesce(string_agg(sig, ', ' order by sig), '') from gf
                                  'save_asset_category', 'archive_asset_category', 'save_asset', 'set_asset_status', 'archive_asset',
                                  'report_maintenance_problem', 'decline_maintenance_request', 'create_work_order_from_request',
                                  'create_work_order', 'update_work_order', 'add_work_order_update', 'cancel_work_order',
-                                 'save_maintenance_plan', 'archive_maintenance_plan', 'booking_space_warnings')),
+                                 'save_maintenance_plan', 'archive_maintenance_plan', 'booking_space_warnings',
+                                 -- Phase 5c (time clock, 20261213000100): each checks sign-in and the time_clock level in
+                                 -- its body; clock_in / clock_out act on the caller's own punches only; the two fixes
+                                 -- refuse the caller's own punches; my_punches reads the caller's own punches only
+                                 'clock_in', 'clock_out', 'admin_fix_punch', 'admin_add_punch', 'time_clock_day', 'my_punches')),
   '', 'only the reviewed SECURITY DEFINER functions in public are callable by authenticated through /rpc (add new ones here on purpose)');
 
 select is((select coalesce(string_agg(x, ', '), '') from unnest(array[
@@ -403,7 +407,9 @@ select is((select coalesce(string_agg(x, ', '), '') from unnest(array[
              'save_asset_category', 'archive_asset_category', 'save_asset', 'set_asset_status', 'archive_asset',
              'report_maintenance_problem', 'decline_maintenance_request', 'create_work_order_from_request',
              'create_work_order', 'update_work_order', 'add_work_order_update', 'cancel_work_order',
-             'save_maintenance_plan', 'archive_maintenance_plan', 'booking_space_warnings']) x
+             'save_maintenance_plan', 'archive_maintenance_plan', 'booking_space_warnings',
+             -- Phase 5c (20261213000100)
+             'clock_in', 'clock_out', 'admin_fix_punch', 'admin_add_punch', 'time_clock_day', 'my_punches']) x
            where not exists (select 1 from gf where gf.nspname = 'public' and gf.proname = x and gf.prosecdef)),
   '', 'the /rpc allowlist has no stale entries');
 
@@ -459,7 +465,9 @@ insert into svc_only values
   ('public', 'worker_maintenance_request_for_event'), ('public', 'worker_maintenance_request_recipients'),
   ('public', 'worker_work_order_for_event'), ('public', 'worker_work_order_recipients'),
   -- Phase 5b review fixes (20261212000200): the recovery of checklist work orders a cap held back
-  ('public', 'open_missed_checklist_work_orders');
+  ('public', 'open_missed_checklist_work_orders'),
+  -- Phase 5c (20261213000100): the time clock sweep and the notification lookups (ids, place and times only)
+  ('public', 'flag_time_clock_exceptions'), ('public', 'worker_time_clock_for_event'), ('public', 'worker_time_clock_recipients');
 
 select is((select coalesce(string_agg(g.sig, ', ' order by g.sig), '') from gf g
            join svc_only s on s.schema_name = g.nspname and s.proname = g.proname

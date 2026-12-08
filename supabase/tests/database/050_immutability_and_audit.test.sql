@@ -400,6 +400,26 @@ select pg_temp.id('mplan_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_tem
 from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
 -- END PHASE 5B ROWS
 
+-- BEGIN PHASE 5C ROWS: byte-identical in every file that uses it (020, 050, 090, 100).
+-- Phase 5c rows: in each organization (A1, B1) one closed app punch by staff for their Phase 3 published shift, one fix of it
+-- by the organization admin, and the sweep's no-show memory row for that shift, written with the owner's rights (the API roles
+-- cannot write these tables). Far-future fixed week (Tuesday 2030-01-08).
+insert into public.time_punches (id, organization_id, location_id, person_id, shift_id, clock_in_at, clock_out_at, break_minutes,
+                                 source, client_submission_id)
+select pg_temp.id('tp_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id(v.person), pg_temp.id('shift_' || v.k || '1'),
+       v.s::timestamptz, v.e::timestamptz, 30, 'app', pg_temp.id('tp_csid_' || v.k)
+from (values ('a', 'org_a', 'loc_a1', 'p_staff_a1', '2030-01-08 09:10-05', '2030-01-08 17:00-05'),
+             ('b', 'org_b', 'loc_b1', 'p_staff_b1', '2030-01-08 09:10-07', '2030-01-08 17:00-07')) v (k, org, loc, person, s, e);
+insert into public.time_punch_edits (organization_id, location_id, punch_id, old_clock_in_at, old_clock_out_at, old_break_minutes,
+                                     new_clock_in_at, new_clock_out_at, new_break_minutes, reason, edited_by_person_id)
+select p.organization_id, p.location_id, p.id, p.clock_in_at - interval '5 minutes', p.clock_out_at, 30, p.clock_in_at, p.clock_out_at, 30,
+       'Clocked in late on the kiosk ' || v.k, pg_temp.id(v.admin)
+from (values ('a', 'p_orgadmin_a'), ('b', 'p_orgadmin_b')) v (k, admin) join public.time_punches p on p.id = pg_temp.id('tp_' || v.k);
+insert into public.time_clock_no_shows (organization_id, location_id, shift_id, person_id, shift_starts_at)
+select s.organization_id, s.location_id, s.id, s.assigned_person_id, s.starts_at
+from (values ('a'), ('b')) v (k) join public.shifts s on s.id = pg_temp.id('shift_' || v.k || '1');
+-- END PHASE 5C ROWS
+
 
 -- ===========================================================================
 -- Immutability

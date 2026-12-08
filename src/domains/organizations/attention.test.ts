@@ -34,6 +34,8 @@ describe('getAdminAttention', () => {
           coverage_gaps_48h: 4,
           open_urgent_requests: 1,
           overdue_work_orders: null,
+          no_shows_today: 2,
+          open_punches_over_16h: null,
         },
       ],
       error: null,
@@ -49,6 +51,8 @@ describe('getAdminAttention', () => {
       coverage_gaps_48h: 4,
       open_urgent_requests: 1,
       overdue_work_orders: null,
+      no_shows_today: 2,
+      open_punches_over_16h: null,
     });
   });
 

@@ -5,7 +5,7 @@
 begin;
 -- Needed by `supabase test db` (a no-op if pgTAP is already there, as in scripts/db/test-local.sh).
 create extension if not exists pgtap with schema extensions;
-select plan(312 + 18 * (select count(*)::int from pg_class c
+select plan(324 + 18 * (select count(*)::int from pg_class c
   where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p') and (c.relname = 'organizations'
     or exists (select 1 from pg_attribute a where a.attrelid = c.oid and a.attname = 'organization_id' and not a.attisdropped))));
 
@@ -402,6 +402,26 @@ select pg_temp.id('mplan_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_tem
        1, 'month', date '2030-01-08'
 from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
 -- END PHASE 5B ROWS
+
+-- BEGIN PHASE 5C ROWS: byte-identical in every file that uses it (020, 050, 090, 100).
+-- Phase 5c rows: in each organization (A1, B1) one closed app punch by staff for their Phase 3 published shift, one fix of it
+-- by the organization admin, and the sweep's no-show memory row for that shift, written with the owner's rights (the API roles
+-- cannot write these tables). Far-future fixed week (Tuesday 2030-01-08).
+insert into public.time_punches (id, organization_id, location_id, person_id, shift_id, clock_in_at, clock_out_at, break_minutes,
+                                 source, client_submission_id)
+select pg_temp.id('tp_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id(v.person), pg_temp.id('shift_' || v.k || '1'),
+       v.s::timestamptz, v.e::timestamptz, 30, 'app', pg_temp.id('tp_csid_' || v.k)
+from (values ('a', 'org_a', 'loc_a1', 'p_staff_a1', '2030-01-08 09:10-05', '2030-01-08 17:00-05'),
+             ('b', 'org_b', 'loc_b1', 'p_staff_b1', '2030-01-08 09:10-07', '2030-01-08 17:00-07')) v (k, org, loc, person, s, e);
+insert into public.time_punch_edits (organization_id, location_id, punch_id, old_clock_in_at, old_clock_out_at, old_break_minutes,
+                                     new_clock_in_at, new_clock_out_at, new_break_minutes, reason, edited_by_person_id)
+select p.organization_id, p.location_id, p.id, p.clock_in_at - interval '5 minutes', p.clock_out_at, 30, p.clock_in_at, p.clock_out_at, 30,
+       'Clocked in late on the kiosk ' || v.k, pg_temp.id(v.admin)
+from (values ('a', 'p_orgadmin_a'), ('b', 'p_orgadmin_b')) v (k, admin) join public.time_punches p on p.id = pg_temp.id('tp_' || v.k);
+insert into public.time_clock_no_shows (organization_id, location_id, shift_id, person_id, shift_starts_at)
+select s.organization_id, s.location_id, s.id, s.assigned_person_id, s.starts_at
+from (values ('a'), ('b')) v (k) join public.shifts s on s.id = pg_temp.id('shift_' || v.k || '1');
+-- END PHASE 5C ROWS
 
 
 -- BEGIN GENERIC HELPERS: byte-identical in every file that uses them (020, 090).
@@ -849,7 +869,17 @@ insert into cases values
   (120, 'cancel_work_order',            $$public.cancel_work_order((select w.id from public.work_orders w where w.title = 'Matrix work order'))$$, '^ERR 42501$', '^$'),
   (121, 'save_maintenance_plan',        $$public.save_maintenance_plan(pg_temp.id('ast_a'), 'Matrix plan', 2, 'week', current_date + 7)$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
   (122, 'archive_maintenance_plan',     $$public.archive_maintenance_plan(pg_temp.id('mplan_a'))$$, '^ERR 42501$', '^$'),
-  (123, 'archive_asset',                $$public.archive_asset((select a.id from public.assets a where a.name = 'Matrix asset'))$$, '^ERR 42501$', '^$');
+  (123, 'archive_asset',                $$public.archive_asset((select a.id from public.assets a where a.name = 'Matrix asset'))$$, '^ERR 42501$', '^$'),
+  -- Phase 5c (20261213000100): time clock (the org admin is a time_clock admin and has been clocked in at A1 for an hour;
+  -- the Phase 5c rows: staff A1's punch tp_a)
+  (124, 'clock_out',                    $$public.clock_out(0, gen_random_uuid())$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
+  (125, 'clock_in',                     $$public.clock_in(pg_temp.id('loc_a1'), null, gen_random_uuid())$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
+  (126, 'admin_fix_punch',              $$public.admin_fix_punch(pg_temp.id('tp_a'), now() - interval '3 hours', now() - interval '1 hour', 0, 'Matrix fix')$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
+  (127, 'admin_add_punch',              $$public.admin_add_punch(pg_temp.id('p_staff_a1'), pg_temp.id('loc_a1'), now() - interval '30 hours', now() - interval '26 hours', 15, 'Matrix missed')$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
+  (128, 'time_clock_day',               $$(select count(*) from public.time_clock_day(pg_temp.id('loc_a1'), current_date))$$, '^ERR 42501$', '^[0-9]+$'),
+  (129, 'my_punches',                   $$(select count(*) from public.my_punches(current_date - 1, current_date + 1))$$, '^0$', '^[1-9][0-9]*$');
+insert into public.time_punches (organization_id, location_id, person_id, clock_in_at, source, client_submission_id)
+values (pg_temp.id('org_a'), pg_temp.id('loc_a1'), pg_temp.id('p_orgadmin_a'), now() - interval '1 hour', 'app', gen_random_uuid());
 
 -- Every function a signed-in user can call through /rpc is in the table above (a new one must be added on purpose).
 select is((select coalesce(string_agg(p.proname, ', ' order by p.proname), '') from pg_proc p

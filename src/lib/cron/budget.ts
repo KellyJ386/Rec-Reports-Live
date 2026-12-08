@@ -32,3 +32,8 @@ export const PREVENTIVE_SWEEP_LIMIT = 500;
  * database allows 1 to 5000; the job runs hourly and looks back 48 hours).
  */
 export const MISSED_CHECKLIST_LIMIT = 200;
+/**
+ * Rows the time clock sweep handles per run, for each of no-shows and missed clock-outs (the
+ * database allows 1 to 5000; the job runs every 15 minutes).
+ */
+export const TIME_CLOCK_SWEEP_LIMIT = 500;
