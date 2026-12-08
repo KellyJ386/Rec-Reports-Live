@@ -10,10 +10,11 @@ import { createBookingAction, createSeriesAction } from '@/experiences/employee/
 import { FillForm } from '@/experiences/checklists/fill-form';
 import { newSubmissionId } from '@/experiences/checklists/ids';
 import { BookingFields, KindSelect, LocationLinks } from '@/experiences/facility/ui';
+import { SpaceWarnings } from '@/experiences/maintenance/space-warnings';
 import { listSpaces } from '@/domains/resources';
 import { localDateOf, parseDateParam } from '@/domains/scheduling';
 import { buildHref, firstParam } from '@/lib/paging';
-import { ISO_WEEKDAYS, addDays } from '@/lib/time';
+import { ISO_WEEKDAYS, addDays, zonedLocalToUtc } from '@/lib/time';
 
 export const metadata = { title: 'Book a space | Rec Reports' };
 export const dynamic = 'force-dynamic';
@@ -44,6 +45,12 @@ export default async function BookPage({
   const spaces = spacesRes.ok ? spacesRes.data : [];
   const canOverride = await hasPermission(orgId, location.id, 'facility_schedule', 'admin');
   const back = buildHref('/app/facility', { location: location.id, date });
+  // A space already chosen (?space=, as the "Book it" link of a free space gives it): say which
+  // equipment in it is out of service at that time. A warning only.
+  const spaceParam = firstParam(sp.space);
+  const warnSpace = spaces.find((s) => s.id === spaceParam)?.id ?? null;
+  const warnStart = zonedLocalToUtc(start, location.timezone);
+  const warnEnd = zonedLocalToUtc(end, location.timezone);
   return (
     <main>
       <h1>Book a space</h1>
@@ -80,6 +87,14 @@ export default async function BookPage({
           <p>
             Times are in the time zone of {location.name} ({location.timezone}).
           </p>
+          {warnSpace && warnStart && warnEnd ? (
+            <SpaceWarnings
+              locationId={location.id}
+              spaceId={warnSpace}
+              startAt={warnStart}
+              endAt={warnEnd}
+            />
+          ) : null}
           {weekly ? (
             <FillForm action={createSeriesAction} submitLabel="Book every week">
               <input type="hidden" name="location_id" value={location.id} />

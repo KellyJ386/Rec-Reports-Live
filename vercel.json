@@ -6,6 +6,7 @@
     { "path": "/api/cron/task-overdue", "schedule": "0 11 * * *" },
     { "path": "/api/cron/uncovered-shifts", "schedule": "0 12 * * *" },
     { "path": "/api/cron/checklists", "schedule": "0 13 * * *" },
-    { "path": "/api/cron/coverage", "schedule": "0 14 * * *" }
+    { "path": "/api/cron/coverage", "schedule": "0 14 * * *" },
+    { "path": "/api/cron/maintenance", "schedule": "0 15 * * *" }
   ]
 }

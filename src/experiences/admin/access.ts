@@ -57,6 +57,12 @@ export type AdminAccess = {
   canHeadcountPoints: boolean;
   /** facility_schedule = admin somewhere (booking tasks, coverage rules, coverage gaps). */
   canFacility: boolean;
+  /** equipment >= view somewhere (the asset list; changes need admin at that location). */
+  canEquipment: boolean;
+  /** equipment = admin at organization scope (the asset categories). */
+  canAssetCategories: boolean;
+  /** maintenance = admin somewhere (requests, work orders, preventive plans). */
+  canMaintenance: boolean;
 };
 
 const hasRole = cache(async (orgId: string, locationId: string | null, role: string) => {
@@ -129,6 +135,9 @@ export const getAdminAccess = cache(async (orgId: string): Promise<AdminAccess> 
     canLogCategories,
     canHeadcountPoints,
     canFacility,
+    canEquipment,
+    canAssetCategories,
+    canMaintenance,
   ] = await Promise.all([
     hasRole(orgId, null, 'admin'),
     Promise.all(locations.map((id) => hasRole(orgId, id, 'admin'))).then((r) => r.some(Boolean)),
@@ -151,6 +160,9 @@ export const getAdminAccess = cache(async (orgId: string): Promise<AdminAccess> 
     hasPermission(orgId, null, 'daily_log', 'admin'),
     permissionAnywhere(orgId, 'headcounts', 'admin'),
     permissionAnywhere(orgId, 'facility_schedule', 'admin'),
+    permissionAnywhere(orgId, 'equipment', 'view'),
+    hasPermission(orgId, null, 'equipment', 'admin'),
+    permissionAnywhere(orgId, 'maintenance', 'admin'),
   ]);
   return {
     isOrgAdmin,
@@ -173,6 +185,9 @@ export const getAdminAccess = cache(async (orgId: string): Promise<AdminAccess> 
     canLogCategories,
     canHeadcountPoints,
     canFacility,
+    canEquipment,
+    canAssetCategories,
+    canMaintenance,
   };
 });
 

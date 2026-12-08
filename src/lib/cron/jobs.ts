@@ -29,6 +29,7 @@ import { createHandoffHandlers, createHandoffPort } from '@/domains/daily-log';
 import { createOverCapacityHandlers, createOverCapacityPort } from '@/domains/headcounts';
 import { createChecklistPort, runChecklistSweep } from '@/domains/checklists';
 import { createBookingHandlers, createBookingPort } from '@/domains/scheduling';
+import { createMaintenanceHandlers, createMaintenancePort } from '@/domains/maintenance';
 import {
   CHECKLIST_HORIZON_HOURS,
   COVERAGE_WITHIN_HOURS,
@@ -37,6 +38,7 @@ import {
   LOCK_SECONDS,
   OUTBOX_BATCH_SIZE,
   OVERDUE_SWEEP_LIMIT,
+  PREVENTIVE_SWEEP_LIMIT,
   SOFT_BUDGET_MS,
   UNCOVERED_WITHIN_HOURS,
 } from './budget';
@@ -65,6 +67,7 @@ export async function runDrainOutbox(): Promise<CronSummary> {
       ...createHandoffHandlers({ handoffs: createHandoffPort(client), notifier }),
       ...createOverCapacityHandlers({ counts: createOverCapacityPort(client), notifier }),
       ...createBookingHandlers({ bookings: createBookingPort(client), notifier }),
+      ...createMaintenanceHandlers({ maintenance: createMaintenancePort(client), notifier }),
     ],
   });
   const summary = await drainOutbox(createOutboxPort(client), registry, {
@@ -135,4 +138,11 @@ export async function runCoverage(): Promise<CronSummary> {
   const emitted =
     await createBookingPort(createAdminClient()).emitCoverageGaps(COVERAGE_WITHIN_HOURS);
   return { emitted };
+}
+
+/** Opens one work order per preventive plan and due date (the drain turns the assignments into notifications). */
+export async function runMaintenance(): Promise<CronSummary> {
+  const opened =
+    await createMaintenancePort(createAdminClient()).openPreventive(PREVENTIVE_SWEEP_LIMIT);
+  return { opened };
 }

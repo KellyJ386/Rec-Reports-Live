@@ -671,3 +671,90 @@ describe('Phase 5a messages (facility schedule)', () => {
     ).toMatch(/facility schedule admin/);
   });
 });
+
+describe('mapDbError: equipment and maintenance (Phase 5b)', () => {
+  it('turns every refusal text of the migration into a plain sentence', () => {
+    const texts = [
+      'a name needs 1 to 200 characters',
+      'a tag has at most 50 characters',
+      'make, model and serial have at most 100 characters each',
+      'invalid install date',
+      'an asset with that tag already exists',
+      'a location holds at most 5000 assets',
+      'this asset is archived or retired',
+      'this asset is archived',
+      'unknown asset at this location',
+      'choose in service, out of service or retired',
+      'say why it is out of service (1 to 500 characters)',
+      'a reason is only for out of service',
+      'describe the problem in 1 to 2000 characters',
+      'choose low, normal or urgent',
+      'say why (1 to 500 characters)',
+      'this request was already handled',
+      'a description has at most 2000 characters',
+      'choose a priority',
+      'that person cannot take work orders at this location',
+      'choose open, in progress, on hold or done',
+      'this work order is already cancelled',
+      'this work order is cancelled',
+      'this work order is done',
+      'add a note, a status or the parts used',
+      'a note has at most 2000 characters',
+      'parts used has at most 500 characters',
+      'the asset of a plan cannot change',
+      'this plan is archived',
+      'repeat every 1 to 365',
+      'choose days, weeks or months',
+      'the next due date is at most a year back and 5 years ahead',
+      'a location holds at most 500 maintenance plans',
+      'a category with that label already exists',
+      'at most 50 categories',
+      'keep at least one category',
+      'unknown category',
+      'this category is archived',
+      'a report needs a submission id',
+    ];
+    for (const message of texts) {
+      const out = mapDbError({ code: '22023', message });
+      expect(out, message).not.toBe(GENERIC_ERROR);
+      expect(out, message).not.toBe('A value is not in the right format.');
+    }
+  });
+
+  it('keeps the two asset archived texts and the two cancelled texts apart', () => {
+    expect(mapDbError({ message: 'this asset is archived or retired' })).toMatch(/retired/);
+    expect(mapDbError({ message: 'this asset is archived' })).toMatch(/Restore/);
+    expect(mapDbError({ message: 'this work order is already cancelled' })).toMatch(/already/);
+    expect(mapDbError({ message: 'this work order is cancelled' })).toMatch(/cannot be changed/);
+  });
+
+  it('maps the DETAIL codes of the limits and the assignee check', () => {
+    expect(mapDbError({ code: '23514', message: 'x', details: 'too_many_assets' })).toMatch(
+      /5,000/,
+    );
+    expect(mapDbError({ code: '23514', message: 'x', details: 'too_many_plans' })).toMatch(/500/);
+    expect(mapDbError({ code: '22023', message: 'x', details: 'invalid_assignee' })).toBe(
+      'That person cannot take work orders at this location.',
+    );
+  });
+
+  it('explains a form refused for its work order settings, and still hides the field number text otherwise', () => {
+    expect(
+      mapDbError({
+        code: '22023',
+        message: 'invalid form fields',
+        details: 'field 2: only a checklist can open work orders',
+      }),
+    ).toMatch(/Only a checklist/);
+    expect(
+      mapDbError({
+        code: '22023',
+        message: 'invalid form fields',
+        details: 'field 2: unknown asset',
+      }),
+    ).toMatch(/asset/);
+    expect(
+      mapDbError({ code: '22023', message: 'invalid form fields', details: 'field 2: x' }),
+    ).toBe('The form fields are not valid.');
+  });
+});

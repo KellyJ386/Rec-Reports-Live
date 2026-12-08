@@ -461,6 +461,59 @@ const TRIGGER_MESSAGES: ReadonlyArray<readonly [string, string]> = [
     'a location holds at most 100 coverage rules',
     'This location already has 100 coverage rules. Archive one first.',
   ],
+  // Phase 5b (20261212000100): equipment and maintenance. None of these texts repeats a summary,
+  // a note, a reason, a tag or a title. The longer "archived or retired" text comes before the
+  // shorter one only because both are different strings; neither contains the other.
+  ['a name needs 1 to 200 characters', 'A name needs 1 to 200 characters.'],
+  ['a tag has at most 50 characters', 'A tag has at most 50 characters.'],
+  [
+    'make, model and serial have at most 100 characters each',
+    'Make, model and serial have at most 100 characters each.',
+  ],
+  ['invalid install date', 'That install date is not valid.'],
+  ['an asset with that tag already exists', 'An asset with that tag already exists.'],
+  [
+    'a location holds at most 5000 assets',
+    'This location already has 5,000 assets. Archive some first.',
+  ],
+  ['this asset is archived or retired', 'This asset is archived or retired.'],
+  ['this asset is archived', 'This asset is archived. Restore it first.'],
+  ['unknown asset at this location', 'That asset is not at this location.'],
+  ['choose in service, out of service or retired', 'Choose in service, out of service or retired.'],
+  [
+    'say why it is out of service (1 to 500 characters)',
+    'Say why it is out of service (1 to 500 characters).',
+  ],
+  ['a reason is only for out of service', 'A reason is only for an asset that is out of service.'],
+  ['describe the problem in 1 to 2000 characters', 'Describe the problem in 1 to 2000 characters.'],
+  ['choose low, normal or urgent', 'Choose low, normal or urgent.'],
+  ['say why (1 to 500 characters)', 'Say why (1 to 500 characters).'],
+  ['this request was already handled', 'Someone already handled this request. Reload the page.'],
+  ['a description has at most 2000 characters', 'A description has at most 2000 characters.'],
+  ['choose a priority', 'Choose a priority.'],
+  [
+    'that person cannot take work orders at this location',
+    'That person cannot take work orders at this location.',
+  ],
+  ['choose open, in progress, on hold or done', 'Choose open, in progress, on hold or done.'],
+  ['this work order is already cancelled', 'This work order is already cancelled.'],
+  ['this work order is cancelled', 'This work order is cancelled, so it cannot be changed.'],
+  ['this work order is done', 'This work order is done, so it cannot be cancelled.'],
+  ['add a note, a status or the parts used', 'Add a note, a status or the parts used.'],
+  ['a note has at most 2000 characters', 'A note has at most 2,000 characters.'],
+  ['parts used has at most 500 characters', 'Parts used has at most 500 characters.'],
+  ['the asset of a plan cannot change', 'The asset of a plan cannot change.'],
+  ['this plan is archived', 'This plan is archived. Restore it first.'],
+  ['repeat every 1 to 365', 'Repeat every 1 to 365.'],
+  ['choose days, weeks or months', 'Choose days, weeks or months.'],
+  [
+    'the next due date is at most a year back and 5 years ahead',
+    'The next due date is at most a year back and 5 years ahead.',
+  ],
+  [
+    'a location holds at most 500 maintenance plans',
+    'This location already has 500 maintenance plans. Archive one first.',
+  ],
 ];
 
 const RULE_DETAIL_TEXT: Readonly<Record<string, string>> = {
@@ -478,6 +531,9 @@ const RULE_DETAIL_TEXT: Readonly<Record<string, string>> = {
   too_many_points: 'This location already has 100 counting points. Archive one first.',
   too_many_booking_tasks: 'There are already 5 tasks for this kind of booking.',
   too_many_coverage_rules: 'This location already has 100 coverage rules. Archive one first.',
+  too_many_assets: 'This location already has 5,000 assets. Archive some first.',
+  too_many_plans: 'This location already has 500 maintenance plans. Archive one first.',
+  invalid_assignee: 'That person cannot take work orders at this location.',
 };
 
 /** The clash text when the database gave none we can show (a raw constraint message). */
@@ -517,6 +573,17 @@ export function mapDbError(
   const message = (error.message ?? '').toLowerCase();
   const code = error.code ?? '';
 
+  // A form with a work order setting the database refused (the DETAIL names the field number only).
+  if (message.includes('invalid form fields')) {
+    const detail = (error.details ?? '').toLowerCase();
+    if (detail.includes('only a checklist can open work orders')) {
+      return 'Only a checklist can open a work order when an item fails.';
+    }
+    if (detail.includes('unknown asset')) {
+      return "The asset on a field is not an active asset of this form's location.";
+    }
+  }
+
   for (const [fragment, text] of TRIGGER_MESSAGES) {
     if (message.includes(fragment)) return text;
   }
@@ -528,6 +595,11 @@ export function mapDbError(
       return (error.message ?? '').trim();
     }
     const rule = RULE_DETAIL_TEXT[detail];
+    if (rule) return rule;
+  }
+  // 22023 with a code in DETAIL (the assignee check of a work order).
+  if (code === '22023') {
+    const rule = RULE_DETAIL_TEXT[(error.details ?? '').trim()];
     if (rule) return rule;
   }
   if (code === 'PT429' || code === '429' || error.status === 429) return TOO_FAST_ERROR;

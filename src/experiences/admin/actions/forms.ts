@@ -109,6 +109,8 @@ function rowsFromForm(formData: FormData): FieldRow[] {
       max: get('max'),
       help: get('help'),
       failCreatesTask: get('task') === 'yes',
+      failCreatesWorkOrder: get('wo') === 'yes',
+      assetId: get('asset'),
       position: get('position'),
       remove: get('remove') === 'yes',
     });

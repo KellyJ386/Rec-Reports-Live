@@ -96,9 +96,42 @@ describe('fieldsFromRows', () => {
       { key: 'a', label: 'A', type: 'choice', options: ['x', 'y'], required: true, help: 'h' },
       { key: 'b', label: 'B', type: 'number', min: 1, max: 5 },
       { key: 'c', label: 'C', type: 'pass_fail', fail_creates_task: true },
+      {
+        key: 'd',
+        label: 'D',
+        type: 'pass_fail',
+        fail_creates_work_order: true,
+        asset_id: '11111111-1111-4111-8111-111111111111',
+      },
     ];
     const rows = saved.map((f, i) => rowFromField(f, i + 1));
     expect(fieldsFromRows(rows)).toEqual(saved);
+  });
+});
+
+describe('work order settings of a pass or fail field', () => {
+  it('sets them only on pass_fail, and the asset only with the work order', () => {
+    const asset = '11111111-1111-4111-8111-111111111111';
+    const [both, assetOnly, notPassFail] = fieldsFromRows([
+      row({
+        label: 'Clean',
+        type: 'pass_fail',
+        failCreatesTask: true,
+        failCreatesWorkOrder: true,
+        assetId: ` ${asset} `,
+      }),
+      row({ label: 'Dry', type: 'pass_fail', assetId: asset }),
+      row({ label: 'Note', type: 'text', failCreatesWorkOrder: true, assetId: asset }),
+    ]);
+    expect(both).toMatchObject({
+      fail_creates_task: true,
+      fail_creates_work_order: true,
+      asset_id: asset,
+    });
+    expect(assetOnly).not.toHaveProperty('asset_id');
+    expect(assetOnly).not.toHaveProperty('fail_creates_work_order');
+    expect(notPassFail).not.toHaveProperty('fail_creates_work_order');
+    expect(notPassFail).not.toHaveProperty('asset_id');
   });
 });
 

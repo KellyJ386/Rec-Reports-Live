@@ -32,6 +32,8 @@ describe('getAdminAttention', () => {
           accidents_waiting: null,
           over_capacity_today: 2,
           coverage_gaps_48h: 4,
+          open_urgent_requests: 1,
+          overdue_work_orders: null,
         },
       ],
       error: null,
@@ -45,6 +47,8 @@ describe('getAdminAttention', () => {
       pending_time_off: null,
       over_capacity_today: 2,
       coverage_gaps_48h: 4,
+      open_urgent_requests: 1,
+      overdue_work_orders: null,
     });
   });
 

@@ -44,6 +44,8 @@ export type StaffAccess = {
   facility: boolean;
   /** facility_schedule >= edit somewhere: may book a space. */
   facilityEdit: boolean;
+  /** maintenance >= edit somewhere: may report a problem; sees "Maintenance" (own reports, own work orders). */
+  maintenanceEdit: boolean;
 };
 
 export const getStaffAccess = cache(async (orgId: string): Promise<StaffAccess> => {
@@ -63,6 +65,7 @@ export const getStaffAccess = cache(async (orgId: string): Promise<StaffAccess> 
     headcountsEdit,
     facility,
     facilityEdit,
+    maintenanceEdit,
   ] = await Promise.all([
     permissionAnywhere(orgId, 'tasks', 'view'),
     permissionAnywhere(orgId, 'tasks', 'edit'),
@@ -79,6 +82,7 @@ export const getStaffAccess = cache(async (orgId: string): Promise<StaffAccess> 
     permissionAnywhere(orgId, 'headcounts', 'edit'),
     permissionAnywhere(orgId, 'facility_schedule', 'view'),
     permissionAnywhere(orgId, 'facility_schedule', 'edit'),
+    permissionAnywhere(orgId, 'maintenance', 'edit'),
   ]);
   return {
     tasks,
@@ -97,6 +101,7 @@ export const getStaffAccess = cache(async (orgId: string): Promise<StaffAccess> 
     headcountsEdit,
     facility,
     facilityEdit,
+    maintenanceEdit,
   };
 });
 

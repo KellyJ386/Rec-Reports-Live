@@ -14,6 +14,7 @@ import {
 } from '@/experiences/employee/actions/facility';
 import { FillForm } from '@/experiences/checklists/fill-form';
 import { BookingFields } from '@/experiences/facility/ui';
+import { SpaceWarnings } from '@/experiences/maintenance/space-warnings';
 import { listSpaces } from '@/domains/resources';
 import {
   formatBookingSpan,
@@ -94,6 +95,14 @@ export default async function BookingPage({
           </>
         ) : null}
       </p>
+      {cancelled || ended ? null : (
+        <SpaceWarnings
+          locationId={booking.location_id}
+          spaceId={booking.space_id}
+          startAt={booking.start_at}
+          endAt={booking.end_at}
+        />
+      )}
       {seriesRow ? (
         <p>
           Part of a weekly booking: {seriesRow.days_of_week.map(weekdayLabel).join(', ')} at{' '}

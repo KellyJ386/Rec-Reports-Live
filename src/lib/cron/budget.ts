@@ -25,3 +25,5 @@ export const UNCOVERED_WITHIN_HOURS = 48;
 export const CHECKLIST_HORIZON_HOURS = 24;
 /** A confirmed booking starting within this many hours is checked for a coverage gap (the job runs every 15 minutes). */
 export const COVERAGE_WITHIN_HOURS = 48;
+/** Plans opened per run of the preventive sweep (the database allows 1 to 5000; the job runs hourly). */
+export const PREVENTIVE_SWEEP_LIMIT = 500;

@@ -11,11 +11,12 @@ import {
 import { ConfirmAction } from '@/experiences/admin/confirm-action';
 import { guidParam } from '@/experiences/admin/page-params';
 import { ArchivedMark, ErrorMessage, ViewOnlyNote } from '@/experiences/admin/ui';
-import { FormFieldEditor } from '@/experiences/admin/form-field-editor';
+import { FormFieldEditor, type AssetChoice } from '@/experiences/admin/form-field-editor';
 import { FillForm } from '@/experiences/checklists/fill-form';
 import { formatInZone } from '@/lib/time';
 import { fieldTypeLabel, formKindLabel, getFormTemplate, listFormVersions } from '@/domains/forms';
 import { getLocation } from '@/domains/organizations';
+import { assetOptionLabel, listAssets } from '@/domains/maintenance';
 
 export const metadata = { title: 'Form | Rec Reports' };
 
@@ -32,6 +33,17 @@ export default async function FormPage({ params }: { params: Promise<{ templateI
     template.location_id ? getLocation(orgId, template.location_id) : Promise.resolve(null),
   ]);
   if (!versions.ok) return <ErrorMessage message={versions.message} />;
+  // Only a checklist opens work orders. The asset picker lists the assets of the form's location
+  // (a form for every location keeps its saved assets and offers no picker). Whoever may not see
+  // assets gets an empty list: a saved asset is kept either way.
+  const workOrders = template.kind === 'checklist';
+  let assets: AssetChoice[] | null = null;
+  if (workOrders && template.location_id) {
+    const list = await listAssets(orgId, template.location_id);
+    assets = (list.ok ? list.data : [])
+      .filter((a) => a.status !== 'retired')
+      .map((a) => ({ id: a.id, label: assetOptionLabel(a) }));
+  }
   const zone = place && place.ok && place.data ? place.data.timezone : 'UTC';
   const draft = versions.data.find((v) => v.status === 'draft') ?? null;
   const published = versions.data.filter((v) => v.status === 'published');
@@ -93,7 +105,7 @@ export default async function FormPage({ params }: { params: Promise<{ templateI
             submitLabel="Save draft"
           >
             <input type="hidden" name="template_id" value={template.id} />
-            <FormFieldEditor fields={startFields} />
+            <FormFieldEditor fields={startFields} workOrders={workOrders} assets={assets} />
           </FillForm>
 
           {draft && draft.fields.length > 0 ? (
@@ -122,6 +134,9 @@ export default async function FormPage({ params }: { params: Promise<{ templateI
               {f.label}. {fieldTypeLabel(f.type)}
               {f.required ? ', required' : ''}
               {f.type === 'pass_fail' && f.fail_creates_task ? ', makes a task when it fails' : ''}
+              {f.type === 'pass_fail' && f.fail_creates_work_order
+                ? ', opens a work order when it fails'
+                : ''}
             </li>
           ))}
           {startFields.length === 0 ? <li>No fields yet.</li> : null}

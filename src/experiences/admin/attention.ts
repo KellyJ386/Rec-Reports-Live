@@ -39,6 +39,17 @@ const SPECS: readonly Spec[] = [
     label: 'Bookings short of staff in the next 48 hours',
     path: '/app/admin/facility',
   },
+  {
+    key: 'open_urgent_requests',
+    label: 'Urgent problem reports waiting',
+    path: '/app/admin/maintenance',
+  },
+  {
+    key: 'overdue_work_orders',
+    label: 'Overdue work orders',
+    path: '/app/admin/maintenance',
+    params: { tab: 'orders', overdue: '1' },
+  },
   { key: 'overdue_tasks', label: 'Overdue tasks', path: '/app/admin/tasks' },
   {
     key: 'uncovered_shifts_48h',
