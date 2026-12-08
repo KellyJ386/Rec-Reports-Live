@@ -47,6 +47,8 @@ Levels (edit / admin / admin): edit = clock yourself in and out; admin = see eve
 
 A service worker caches the app shell and the person's open checklist runs; submissions made offline queue in IndexedDB and replay with their `client_submission_id` (already idempotent in the database). Incident drafts live only on the device until sent. Accidents never keep a draft. Injury details are never stored on the device.
 
+Built (Dec 8, 2026): see `docs/ARCHITECTURE.md` ("Offline") and `docs/SECURITY.md` ("Offline on the phone"). No migration.
+
 ## Order and size
 
 5a, then 5b, then 5c, then 5d, each its own commit series with a security review before the next starts. Photos and the incident PDF (slice 4d) follow 5d.

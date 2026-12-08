@@ -4,8 +4,14 @@
 // with JavaScript off. With JavaScript on, it first looks up this browser's push subscription,
 // puts its endpoint in a hidden field (the server deletes that row for the person) and
 // unsubscribes it, then submits. Every step is best effort and time-boxed: a failure never stops
-// the sign-out. Nothing is stored in the browser.
+// the sign-out.
+//
+// Slice 5d: it also deletes everything kept on this phone for offline use (the IndexedDB queue,
+// drafts and kept checklist forms) and asks the service worker to delete its caches. If items
+// are still waiting to send, the person is asked first, because signing out deletes them.
 import { useRef, type FormEvent } from 'react';
+import { countWaiting, deleteOfflineDatabase, offlineStorageAvailable } from '@/lib/offline/store';
+import { clearWorkerCaches } from '@/lib/offline/sync';
 import { signOut } from './actions';
 
 const STEP_TIMEOUT_MS = 2500;
@@ -23,9 +29,26 @@ export function SignOutForm() {
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     if (ready.current) return;
-    if (!('serviceWorker' in navigator) || !('PushManager' in window)) return;
     event.preventDefault();
     const form = event.currentTarget;
+    if (offlineStorageAvailable()) {
+      const waiting = await withTimeout(countWaiting().catch(() => 0));
+      if (
+        waiting &&
+        !window.confirm(
+          `${waiting === 1 ? '1 item has' : `${waiting} items have`} not been sent yet. Signing out deletes ${waiting === 1 ? 'it' : 'them'} from this phone. Sign out anyway?`,
+        )
+      )
+        return;
+      await withTimeout(deleteOfflineDatabase());
+    }
+    if ('serviceWorker' in navigator) await withTimeout(clearWorkerCaches());
+    if ('serviceWorker' in navigator && 'PushManager' in window) await unsubscribePush();
+    ready.current = true;
+    form.requestSubmit();
+  }
+
+  async function unsubscribePush() {
     try {
       const subscription = await withTimeout(
         (async () => {
@@ -40,8 +63,6 @@ export function SignOutForm() {
     } catch {
       // Sign out anyway.
     }
-    ready.current = true;
-    form.requestSubmit();
   }
 
   return (

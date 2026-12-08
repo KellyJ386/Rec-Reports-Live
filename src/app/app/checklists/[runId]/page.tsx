@@ -6,7 +6,9 @@ import { requireStaffArea } from '@/experiences/employee/access';
 import { submitRunAction } from '@/experiences/employee/actions/checklists';
 import { StaffNav } from '@/experiences/employee/ui';
 import { AnswerList, FieldInputs } from '@/experiences/checklists/fields';
-import { FillForm } from '@/experiences/checklists/fill-form';
+import { OfflineFillForm } from '@/experiences/offline/offline-fill-form';
+import { OfflineSetup } from '@/experiences/offline/offline-setup';
+import { getSessionContext } from '@/lib/auth';
 import { newSubmissionId } from '@/experiences/checklists/ids';
 import { loadRunLookups, placeName, zoneName } from '@/experiences/checklists/lookups';
 import { firstParam } from '@/lib/paging';
@@ -31,6 +33,7 @@ export default async function RunPage({
   const runId = guidParam((await params).runId);
   const { orgId, access } = await requireStaffArea();
   if (!access.checklists) notFound();
+  const { userId } = await getSessionContext();
   const saved = firstParam((await searchParams).saved) === '1';
   const res = await getRun(orgId, runId);
   if (!res.ok) return <ErrorMessage message={res.message} />;
@@ -48,6 +51,7 @@ export default async function RunPage({
     <main>
       <h1>{version?.template_name ?? 'Checklist'}</h1>
       <StaffNav access={access} />
+      <OfflineSetup owner={userId} />
       <p>
         <Link href="/app/checklists">All checklists</Link>
       </p>
@@ -103,11 +107,18 @@ export default async function RunPage({
       ) : null}
       {canFillIn(timing) && access.checklistsEdit ? (
         version ? (
-          <FillForm action={submitRunAction} submitLabel="Submit">
+          <OfflineFillForm
+            action={submitRunAction}
+            submitLabel="Submit"
+            owner={userId}
+            orgId={orgId}
+            kind="checklist"
+            run={{ id: run.id, name: version.template_name, fields: [...fields] }}
+          >
             <input type="hidden" name="run_id" value={run.id} />
             <input type="hidden" name="client_submission_id" value={newSubmissionId()} />
             <FieldInputs fields={fields} />
-          </FillForm>
+          </OfflineFillForm>
         ) : (
           <p>This checklist could not be loaded. Try again.</p>
         )

@@ -17,6 +17,8 @@ import { ClockCard } from '@/experiences/time-clock/clock-card';
 import { firstParam } from '@/lib/paging';
 import { switchOrganization } from './actions';
 import { SignOutForm } from './sign-out-form';
+import { OfflineSetup } from '@/experiences/offline/offline-setup';
+import { QueuePanel } from '@/experiences/offline/queue-panel';
 
 export default async function AppHomePage({
   searchParams,
@@ -71,6 +73,12 @@ export default async function AppHomePage({
   return (
     <main>
       <h1>Rec Reports</h1>
+      {staff ? (
+        <>
+          <OfflineSetup owner={ctx.userId} />
+          <QueuePanel owner={ctx.userId} />
+        </>
+      ) : null}
       <p>
         Signed in as {ctx.email ?? 'unknown email'}
         {ctx.isPlatformAdmin ? ' (platform admin)' : ''}.
