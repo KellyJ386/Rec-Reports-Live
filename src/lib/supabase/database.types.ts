@@ -229,6 +229,447 @@ export type Database = {
           },
         ]
       }
+      booking_coverage_alerts: {
+        Row: {
+          id: string
+          organization_id: string
+          location_id: string
+          booking_id: string
+          position_id: string
+          booking_start_at: string
+          required: number
+          scheduled: number
+          event_id: string
+          cleared_at: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          location_id: string
+          booking_id: string
+          position_id: string
+          booking_start_at: string
+          required: number
+          scheduled: number
+          event_id: string
+          cleared_at?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          location_id?: string
+          booking_id?: string
+          position_id?: string
+          booking_start_at?: string
+          required?: number
+          scheduled?: number
+          event_id?: string
+          cleared_at?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "booking_coverage_alerts_booking_id_organization_id_locatio_fkey"
+            columns: ["booking_id", "organization_id", "location_id"]
+            isOneToOne: false
+            referencedRelation: "bookings"
+            referencedColumns: ["id", "organization_id", "location_id"]
+          },
+          {
+            foreignKeyName: "booking_coverage_alerts_location_id_organization_id_fkey"
+            columns: ["location_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "locations"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "booking_coverage_alerts_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "booking_coverage_alerts_position_id_organization_id_fkey"
+            columns: ["position_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "positions"
+            referencedColumns: ["id", "organization_id"]
+          },
+        ]
+      }
+      booking_series: {
+        Row: {
+          id: string
+          organization_id: string
+          location_id: string
+          space_id: string
+          title: string
+          kind: string
+          days_of_week: number[]
+          start_time: string
+          duration_minutes: number
+          setup_minutes: number
+          cleanup_minutes: number
+          starts_on: string
+          ends_on: string
+          contact_name: string | null
+          contact_note: string | null
+          booking_count: number
+          skipped_clash_dates: string[]
+          skipped_closed_dates: string[]
+          cancelled_from: string | null
+          hours_override: boolean
+          created_by_person_id: string
+          client_submission_id: string
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          location_id: string
+          space_id: string
+          title: string
+          kind: string
+          days_of_week: number[]
+          start_time: string
+          duration_minutes: number
+          setup_minutes?: number
+          cleanup_minutes?: number
+          starts_on: string
+          ends_on: string
+          contact_name?: string | null
+          contact_note?: string | null
+          booking_count?: number
+          skipped_clash_dates?: string[]
+          skipped_closed_dates?: string[]
+          cancelled_from?: string | null
+          hours_override?: boolean
+          created_by_person_id: string
+          client_submission_id: string
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          location_id?: string
+          space_id?: string
+          title?: string
+          kind?: string
+          days_of_week?: number[]
+          start_time?: string
+          duration_minutes?: number
+          setup_minutes?: number
+          cleanup_minutes?: number
+          starts_on?: string
+          ends_on?: string
+          contact_name?: string | null
+          contact_note?: string | null
+          booking_count?: number
+          skipped_clash_dates?: string[]
+          skipped_closed_dates?: string[]
+          cancelled_from?: string | null
+          hours_override?: boolean
+          created_by_person_id?: string
+          client_submission_id?: string
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "booking_series_created_by_person_id_organization_id_fkey"
+            columns: ["created_by_person_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "booking_series_location_id_organization_id_fkey"
+            columns: ["location_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "locations"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "booking_series_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "booking_series_space_id_organization_id_location_id_fkey"
+            columns: ["space_id", "organization_id", "location_id"]
+            isOneToOne: false
+            referencedRelation: "spaces"
+            referencedColumns: ["id", "organization_id", "location_id"]
+          },
+        ]
+      }
+      booking_space_holds: {
+        Row: {
+          id: string
+          organization_id: string
+          location_id: string
+          booking_id: string
+          space_id: string
+          held_range: unknown
+          active: boolean
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          location_id: string
+          booking_id: string
+          space_id: string
+          held_range: unknown
+          active?: boolean
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          location_id?: string
+          booking_id?: string
+          space_id?: string
+          held_range?: unknown
+          active?: boolean
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "booking_space_holds_booking_id_organization_id_location_id_fkey"
+            columns: ["booking_id", "organization_id", "location_id"]
+            isOneToOne: false
+            referencedRelation: "bookings"
+            referencedColumns: ["id", "organization_id", "location_id"]
+          },
+          {
+            foreignKeyName: "booking_space_holds_location_id_organization_id_fkey"
+            columns: ["location_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "locations"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "booking_space_holds_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "booking_space_holds_space_id_organization_id_location_id_fkey"
+            columns: ["space_id", "organization_id", "location_id"]
+            isOneToOne: false
+            referencedRelation: "spaces"
+            referencedColumns: ["id", "organization_id", "location_id"]
+          },
+        ]
+      }
+      booking_task_templates: {
+        Row: {
+          id: string
+          organization_id: string
+          location_id: string
+          booking_kind: string
+          task_template_id: string
+          anchor: string
+          offset_minutes: number
+          archived_at: string | null
+          created_by_person_id: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          location_id: string
+          booking_kind: string
+          task_template_id: string
+          anchor: string
+          offset_minutes: number
+          archived_at?: string | null
+          created_by_person_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          location_id?: string
+          booking_kind?: string
+          task_template_id?: string
+          anchor?: string
+          offset_minutes?: number
+          archived_at?: string | null
+          created_by_person_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "booking_task_templates_created_by_person_id_organization_i_fkey"
+            columns: ["created_by_person_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "booking_task_templates_location_id_organization_id_fkey"
+            columns: ["location_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "locations"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "booking_task_templates_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "booking_task_templates_task_template_id_organization_id_fkey"
+            columns: ["task_template_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "task_templates"
+            referencedColumns: ["id", "organization_id"]
+          },
+        ]
+      }
+      bookings: {
+        Row: {
+          id: string
+          organization_id: string
+          location_id: string
+          space_id: string
+          series_id: string | null
+          title: string
+          kind: string
+          start_at: string
+          end_at: string
+          setup_minutes: number
+          cleanup_minutes: number
+          status: string
+          contact_name: string | null
+          contact_note: string | null
+          program_session_id: string | null
+          hours_override: boolean
+          created_by_person_id: string
+          cancelled_at: string | null
+          cancelled_by_person_id: string | null
+          confirmed_event_id: string | null
+          client_submission_id: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          location_id: string
+          space_id: string
+          series_id?: string | null
+          title: string
+          kind: string
+          start_at: string
+          end_at: string
+          setup_minutes?: number
+          cleanup_minutes?: number
+          status?: string
+          contact_name?: string | null
+          contact_note?: string | null
+          program_session_id?: string | null
+          hours_override?: boolean
+          created_by_person_id: string
+          cancelled_at?: string | null
+          cancelled_by_person_id?: string | null
+          confirmed_event_id?: string | null
+          client_submission_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          location_id?: string
+          space_id?: string
+          series_id?: string | null
+          title?: string
+          kind?: string
+          start_at?: string
+          end_at?: string
+          setup_minutes?: number
+          cleanup_minutes?: number
+          status?: string
+          contact_name?: string | null
+          contact_note?: string | null
+          program_session_id?: string | null
+          hours_override?: boolean
+          created_by_person_id?: string
+          cancelled_at?: string | null
+          cancelled_by_person_id?: string | null
+          confirmed_event_id?: string | null
+          client_submission_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "bookings_cancelled_by_person_id_organization_id_fkey"
+            columns: ["cancelled_by_person_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "bookings_created_by_person_id_organization_id_fkey"
+            columns: ["created_by_person_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "bookings_location_id_organization_id_fkey"
+            columns: ["location_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "locations"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "bookings_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "bookings_series_id_organization_id_location_id_fkey"
+            columns: ["series_id", "organization_id", "location_id"]
+            isOneToOne: false
+            referencedRelation: "booking_series"
+            referencedColumns: ["id", "organization_id", "location_id"]
+          },
+          {
+            foreignKeyName: "bookings_space_id_organization_id_location_id_fkey"
+            columns: ["space_id", "organization_id", "location_id"]
+            isOneToOne: false
+            referencedRelation: "spaces"
+            referencedColumns: ["id", "organization_id", "location_id"]
+          },
+        ]
+      }
       checklist_assignments: {
         Row: {
           id: string
@@ -425,6 +866,94 @@ export type Database = {
             columns: ["template_version_id", "organization_id"]
             isOneToOne: false
             referencedRelation: "form_template_versions"
+            referencedColumns: ["id", "organization_id"]
+          },
+        ]
+      }
+      coverage_rules: {
+        Row: {
+          id: string
+          organization_id: string
+          location_id: string
+          space_id: string | null
+          space_kind_id: string | null
+          booking_kind: string | null
+          position_id: string
+          min_staff: number
+          archived_at: string | null
+          created_by_person_id: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          location_id: string
+          space_id?: string | null
+          space_kind_id?: string | null
+          booking_kind?: string | null
+          position_id: string
+          min_staff: number
+          archived_at?: string | null
+          created_by_person_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          location_id?: string
+          space_id?: string | null
+          space_kind_id?: string | null
+          booking_kind?: string | null
+          position_id?: string
+          min_staff?: number
+          archived_at?: string | null
+          created_by_person_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "coverage_rules_created_by_person_id_organization_id_fkey"
+            columns: ["created_by_person_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "coverage_rules_location_id_organization_id_fkey"
+            columns: ["location_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "locations"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "coverage_rules_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "coverage_rules_position_id_organization_id_fkey"
+            columns: ["position_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "positions"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "coverage_rules_space_id_organization_id_location_id_fkey"
+            columns: ["space_id", "organization_id", "location_id"]
+            isOneToOne: false
+            referencedRelation: "spaces"
+            referencedColumns: ["id", "organization_id", "location_id"]
+          },
+          {
+            foreignKeyName: "coverage_rules_space_kind_id_organization_id_fkey"
+            columns: ["space_kind_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "space_kinds"
             referencedColumns: ["id", "organization_id"]
           },
         ]
@@ -4422,7 +4951,7 @@ export type Database = {
       }
       admin_attention: {
         Args: { p_location_id: string }
-        Returns: { overdue_tasks: number | null; uncovered_shifts_48h: number | null; missed_checklists_today: number | null; open_checklists_now: number | null; incidents_waiting: number | null; accidents_waiting: number | null; pending_time_off: number | null; pending_swaps_and_claims: number | null; handoffs_unread_by_me: number | null; over_capacity_today: number | null }[]
+        Returns: { overdue_tasks: number | null; uncovered_shifts_48h: number | null; missed_checklists_today: number | null; open_checklists_now: number | null; incidents_waiting: number | null; accidents_waiting: number | null; pending_time_off: number | null; pending_swaps_and_claims: number | null; handoffs_unread_by_me: number | null; over_capacity_today: number | null; coverage_gaps_48h: number | null }[]
       }
       apply_starter_checklists: {
         Args: { p_location_id: string; p_keys: string[] }
@@ -4443,6 +4972,74 @@ export type Database = {
       worker_place_for_event: {
         Args: { p_event_id: string }
         Returns: { location_id: string; location_name: string; space_id: string | null; space_name: string | null }[]
+      }
+      create_booking: {
+        Args: { p_location_id: string; p_space_id: string; p_title: string; p_kind: string; p_start_at: string; p_end_at: string; p_client_submission_id: string; p_setup_minutes?: number; p_cleanup_minutes?: number; p_contact_name?: string | null; p_contact_note?: string | null; p_override?: boolean }
+        Returns: string
+      }
+      update_booking: {
+        Args: { p_booking_id: string; p_space_id: string; p_title: string; p_start_at: string; p_end_at: string; p_setup_minutes: number; p_cleanup_minutes: number; p_contact_name: string | null; p_contact_note: string | null; p_override?: boolean }
+        Returns: undefined
+      }
+      cancel_booking: {
+        Args: { p_booking_id: string }
+        Returns: undefined
+      }
+      create_booking_series: {
+        Args: { p_location_id: string; p_space_id: string; p_title: string; p_kind: string; p_days_of_week: number[]; p_start_time: string; p_duration_minutes: number; p_starts_on: string; p_ends_on: string; p_client_submission_id: string; p_setup_minutes?: number; p_cleanup_minutes?: number; p_contact_name?: string | null; p_contact_note?: string | null; p_skip_conflicts?: boolean; p_override?: boolean }
+        Returns: { series_id: string | null; booking_count: number; clash_dates: string[]; closed_dates: string[] }[]
+      }
+      cancel_booking_series: {
+        Args: { p_series_id: string; p_from: string }
+        Returns: number
+      }
+      find_free_spaces: {
+        Args: { p_location_id: string; p_start: string; p_end: string; p_setup_minutes?: number; p_cleanup_minutes?: number }
+        Returns: { space_id: string; space_name: string; parent_space_id: string | null; space_kind_id: string; capacity: number | null }[]
+      }
+      save_booking_task_template: {
+        Args: { p_location_id: string; p_booking_kind: string; p_task_template_id: string; p_anchor: string; p_offset_minutes: number; p_booking_task_template_id?: string | null }
+        Returns: string
+      }
+      archive_booking_task_template: {
+        Args: { p_booking_task_template_id: string; p_archived?: boolean }
+        Returns: undefined
+      }
+      save_coverage_rule: {
+        Args: { p_location_id: string; p_position_id: string; p_min_staff: number; p_booking_kind?: string | null; p_space_id?: string | null; p_space_kind_id?: string | null; p_rule_id?: string | null }
+        Returns: string
+      }
+      archive_coverage_rule: {
+        Args: { p_rule_id: string; p_archived?: boolean }
+        Returns: undefined
+      }
+      coverage_gaps: {
+        Args: { p_location_id: string; p_from: string; p_to: string }
+        Returns: { booking_id: string; space_id: string; kind: string; start_at: string; end_at: string; position_id: string; required: number; scheduled: number }[]
+      }
+      create_booking_tasks: {
+        Args: { p_event_id: string }
+        Returns: number
+      }
+      move_booking_tasks: {
+        Args: { p_event_id: string }
+        Returns: number
+      }
+      cancel_booking_tasks: {
+        Args: { p_event_id: string }
+        Returns: number
+      }
+      emit_coverage_gap_events: {
+        Args: { p_within?: unknown; p_limit?: number }
+        Returns: number
+      }
+      worker_booking_for_event: {
+        Args: { p_event_id: string }
+        Returns: { booking_id: string; organization_id: string; location_id: string; location_name: string; location_timezone: string; space_id: string; space_name: string; title: string; kind: string; start_at: string; end_at: string; status: string; series_id: string | null }[]
+      }
+      worker_coverage_gap_recipients: {
+        Args: { p_event_id: string }
+        Returns: { person_id: string; reason: string }[]
       }
     }
     Enums: {

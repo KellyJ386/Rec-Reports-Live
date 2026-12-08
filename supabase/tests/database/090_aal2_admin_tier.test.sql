@@ -5,7 +5,7 @@
 begin;
 -- Needed by `supabase test db` (a no-op if pgTAP is already there, as in scripts/db/test-local.sh).
 create extension if not exists pgtap with schema extensions;
-select plan(258 + 18 * (select count(*)::int from pg_class c
+select plan(280 + 18 * (select count(*)::int from pg_class c
   where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p') and (c.relname = 'organizations'
     or exists (select 1 from pg_attribute a where a.attrelid = c.oid and a.attname = 'organization_id' and not a.attisdropped))));
 
@@ -339,6 +339,39 @@ select pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id(v.sp), pg_temp.id('hcp_'
        pg_temp.id('hc_csid_' || v.k)
 from (values ('a', 'org_a', 'loc_a1', 'space_a1', 'p_staff_a1'), ('b', 'org_b', 'loc_b1', 'space_b1', 'p_staff_b1')) v (k, org, loc, sp, person);
 -- END PHASE 4C ROWS
+
+-- BEGIN PHASE 5A ROWS: byte-identical in every file that uses it (020, 050, 090, 100).
+-- Phase 5a rows: in each organization (A1, B1) a weekly series with one booking of the pool and its hold, a task template with
+-- a booking task template for practices, a coverage rule for the Phase 3 position and one coverage alert, written with the
+-- owner's rights (the API roles cannot write these tables). Far-future fixed week (Tuesday 2030-01-08).
+insert into public.booking_series (id, organization_id, location_id, space_id, title, kind, days_of_week, start_time,
+                                   duration_minutes, starts_on, ends_on, booking_count, created_by_person_id, client_submission_id)
+select pg_temp.id('bser_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id(v.sp), 'Swim team ' || v.k, 'practice', '{2}',
+       time '10:00', 60, date '2030-01-08', date '2030-01-08', 1, pg_temp.id(v.person), pg_temp.id('bser_csid_' || v.k)
+from (values ('a', 'org_a', 'loc_a1', 'space_a1', 'p_orgadmin_a'), ('b', 'org_b', 'loc_b1', 'space_b1', 'p_orgadmin_b')) v (k, org, loc, sp, person);
+insert into public.bookings (id, organization_id, location_id, space_id, series_id, title, kind, start_at, end_at,
+                             contact_name, created_by_person_id)
+select pg_temp.id('bk_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id(v.sp), pg_temp.id('bser_' || v.k), 'Swim team ' || v.k,
+       'practice', v.s::timestamptz, v.s::timestamptz + interval '1 hour', 'Coach ' || v.k, pg_temp.id(v.person)
+from (values ('a', 'org_a', 'loc_a1', 'space_a1', 'p_orgadmin_a', '2030-01-08 10:00-05'),
+             ('b', 'org_b', 'loc_b1', 'space_b1', 'p_orgadmin_b', '2030-01-08 10:00-07')) v (k, org, loc, sp, person, s);
+insert into public.booking_space_holds (organization_id, location_id, booking_id, space_id, held_range)
+select b.organization_id, b.location_id, b.id, b.space_id, tstzrange(b.start_at, b.end_at, '[)')
+from public.bookings b where b.id in (pg_temp.id('bk_a'), pg_temp.id('bk_b'));
+insert into public.task_templates (id, organization_id, location_id, title)
+select pg_temp.id('btt_tt_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), 'Set up lanes ' || v.k
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+insert into public.booking_task_templates (id, organization_id, location_id, booking_kind, task_template_id, anchor, offset_minutes)
+select pg_temp.id('btt_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), 'practice', pg_temp.id('btt_tt_' || v.k), 'before_start', 30
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+insert into public.coverage_rules (id, organization_id, location_id, space_id, position_id, min_staff)
+select pg_temp.id('cov_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id(v.sp), pg_temp.id('pos_' || v.k), 2
+from (values ('a', 'org_a', 'loc_a1', 'space_a1'), ('b', 'org_b', 'loc_b1', 'space_b1')) v (k, org, loc, sp);
+insert into public.booking_coverage_alerts (organization_id, location_id, booking_id, position_id, booking_start_at, required,
+                                            scheduled, event_id)
+select b.organization_id, b.location_id, b.id, pg_temp.id('pos_' || v.k), b.start_at, 2, 1, pg_temp.id('bca_ev_' || v.k)
+from (values ('a'), ('b')) v (k) join public.bookings b on b.id = pg_temp.id('bk_' || v.k);
+-- END PHASE 5A ROWS
 
 
 -- BEGIN GENERIC HELPERS: byte-identical in every file that uses them (020, 090).
@@ -754,7 +787,20 @@ insert into cases values
   (94, 'admin_attention',              $$(select count(*) from public.admin_attention(pg_temp.id('loc_a1')))$$, '^ERR 42501$', '^1$'),
   (95, 'apply_starter_checklists',     $$public.apply_starter_checklists(pg_temp.id('loc_a1'), '{gym_opening}')::text$$, '^ERR 42501$', '^[{][0-9a-f-]{36}[}]$'),
   -- Phase 4c review fixes (20261210000200)
-  (96, 'reorder_daily_log_categories', $$public.reorder_daily_log_categories(pg_temp.id('org_a'), array(select c.id from public.daily_log_categories c where c.organization_id = pg_temp.id('org_a') and c.archived_at is null order by c.sort_order desc, c.id))$$, '^ERR 42501$', '^$');
+  (96, 'reorder_daily_log_categories', $$public.reorder_daily_log_categories(pg_temp.id('org_a'), array(select c.id from public.daily_log_categories c where c.organization_id = pg_temp.id('org_a') and c.archived_at is null order by c.sort_order desc, c.id))$$, '^ERR 42501$', '^$'),
+  -- Phase 5a (20261211000100): facility schedule (the org admin is a facility_schedule and tasks admin; A1's pool has
+  -- Monday hours only, so the bookings of its lane pass p_override; the Phase 5a rows: btt_a, cov_a at A1)
+  (97,  'create_booking',               $$public.create_booking(pg_temp.id('loc_a1'), pg_temp.id('space_a1_lane'), 'Matrix booking', 'rental', date_trunc('hour', now()) + interval '3 days', date_trunc('hour', now()) + interval '3 days 1 hour', gen_random_uuid(), p_override => true)$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
+  (98,  'update_booking',               $$public.update_booking((select b.id from public.bookings b where b.title = 'Matrix booking'), pg_temp.id('space_a1_lane'), 'Matrix booking', date_trunc('hour', now()) + interval '3 days', date_trunc('hour', now()) + interval '3 days 2 hours', 0, 0, null, null, true)$$, '^ERR 42501$', '^$'),
+  (99,  'cancel_booking',               $$public.cancel_booking((select b.id from public.bookings b where b.title = 'Matrix booking'))$$, '^ERR 42501$', '^$'),
+  (100, 'create_booking_series',        $$(select s.series_id from public.create_booking_series(pg_temp.id('loc_a1'), pg_temp.id('space_a1_lane'), 'Matrix series', 'practice', '{1,2,3,4,5,6,7}', '05:00', 60, current_date + 5, current_date + 6, gen_random_uuid(), p_override => true) s)$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
+  (101, 'cancel_booking_series',        $$public.cancel_booking_series((select s.id from public.booking_series s where s.title = 'Matrix series'), current_date)$$, '^ERR 42501$', '^2$'),
+  (102, 'find_free_spaces',             $$(select count(*) from public.find_free_spaces(pg_temp.id('loc_a1'), date_trunc('hour', now()) + interval '10 days', date_trunc('hour', now()) + interval '10 days 1 hour'))$$, '^ERR 42501$', '^[0-9]+$'),
+  (103, 'save_booking_task_template',   $$public.save_booking_task_template(pg_temp.id('loc_a1'), 'game', pg_temp.id('btt_tt_a'), 'after_end', 15)$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
+  (104, 'archive_booking_task_template', $$public.archive_booking_task_template(pg_temp.id('btt_a'))$$, '^ERR 42501$', '^$'),
+  (105, 'save_coverage_rule',           $$public.save_coverage_rule(pg_temp.id('loc_a1'), pg_temp.id('pos_a'), 1, 'game')$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
+  (106, 'archive_coverage_rule',        $$public.archive_coverage_rule(pg_temp.id('cov_a'))$$, '^ERR 42501$', '^$'),
+  (107, 'coverage_gaps',                $$(select count(*) from public.coverage_gaps(pg_temp.id('loc_a1'), now(), now() + interval '7 days'))$$, '^ERR 42501$', '^[0-9]+$');
 
 -- Every function a signed-in user can call through /rpc is in the table above (a new one must be added on purpose).
 select is((select coalesce(string_agg(p.proname, ', ' order by p.proname), '') from pg_proc p

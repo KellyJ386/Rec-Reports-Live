@@ -5,7 +5,7 @@
 begin;
 -- Needed by `supabase test db` (a no-op if pgTAP is already there, as in scripts/db/test-local.sh).
 create extension if not exists pgtap with schema extensions;
-select plan(350);
+select plan(382);
 
 -- Independent of supabase/seed.sql: clear the mock Phase 2 business rows a seeded database may hold, so counts below see only this file's rows.
 -- Triggers are skipped (replica role) so neither the audit log nor the append-only guards see the cleanup; children go first.
@@ -369,6 +369,39 @@ select pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id(v.sp), pg_temp.id('hcp_'
 from (values ('a', 'org_a', 'loc_a1', 'space_a1', 'p_staff_a1'), ('b', 'org_b', 'loc_b1', 'space_b1', 'p_staff_b1')) v (k, org, loc, sp, person);
 -- END PHASE 4C ROWS
 
+-- BEGIN PHASE 5A ROWS: byte-identical in every file that uses it (020, 050, 090, 100).
+-- Phase 5a rows: in each organization (A1, B1) a weekly series with one booking of the pool and its hold, a task template with
+-- a booking task template for practices, a coverage rule for the Phase 3 position and one coverage alert, written with the
+-- owner's rights (the API roles cannot write these tables). Far-future fixed week (Tuesday 2030-01-08).
+insert into public.booking_series (id, organization_id, location_id, space_id, title, kind, days_of_week, start_time,
+                                   duration_minutes, starts_on, ends_on, booking_count, created_by_person_id, client_submission_id)
+select pg_temp.id('bser_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id(v.sp), 'Swim team ' || v.k, 'practice', '{2}',
+       time '10:00', 60, date '2030-01-08', date '2030-01-08', 1, pg_temp.id(v.person), pg_temp.id('bser_csid_' || v.k)
+from (values ('a', 'org_a', 'loc_a1', 'space_a1', 'p_orgadmin_a'), ('b', 'org_b', 'loc_b1', 'space_b1', 'p_orgadmin_b')) v (k, org, loc, sp, person);
+insert into public.bookings (id, organization_id, location_id, space_id, series_id, title, kind, start_at, end_at,
+                             contact_name, created_by_person_id)
+select pg_temp.id('bk_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id(v.sp), pg_temp.id('bser_' || v.k), 'Swim team ' || v.k,
+       'practice', v.s::timestamptz, v.s::timestamptz + interval '1 hour', 'Coach ' || v.k, pg_temp.id(v.person)
+from (values ('a', 'org_a', 'loc_a1', 'space_a1', 'p_orgadmin_a', '2030-01-08 10:00-05'),
+             ('b', 'org_b', 'loc_b1', 'space_b1', 'p_orgadmin_b', '2030-01-08 10:00-07')) v (k, org, loc, sp, person, s);
+insert into public.booking_space_holds (organization_id, location_id, booking_id, space_id, held_range)
+select b.organization_id, b.location_id, b.id, b.space_id, tstzrange(b.start_at, b.end_at, '[)')
+from public.bookings b where b.id in (pg_temp.id('bk_a'), pg_temp.id('bk_b'));
+insert into public.task_templates (id, organization_id, location_id, title)
+select pg_temp.id('btt_tt_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), 'Set up lanes ' || v.k
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+insert into public.booking_task_templates (id, organization_id, location_id, booking_kind, task_template_id, anchor, offset_minutes)
+select pg_temp.id('btt_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), 'practice', pg_temp.id('btt_tt_' || v.k), 'before_start', 30
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+insert into public.coverage_rules (id, organization_id, location_id, space_id, position_id, min_staff)
+select pg_temp.id('cov_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id(v.sp), pg_temp.id('pos_' || v.k), 2
+from (values ('a', 'org_a', 'loc_a1', 'space_a1'), ('b', 'org_b', 'loc_b1', 'space_b1')) v (k, org, loc, sp);
+insert into public.booking_coverage_alerts (organization_id, location_id, booking_id, position_id, booking_start_at, required,
+                                            scheduled, event_id)
+select b.organization_id, b.location_id, b.id, pg_temp.id('pos_' || v.k), b.start_at, 2, 1, pg_temp.id('bca_ev_' || v.k)
+from (values ('a'), ('b')) v (k) join public.bookings b on b.id = pg_temp.id('bk_' || v.k);
+-- END PHASE 5A ROWS
+
 
 create function pg_temp.val(p_expr text) returns text language plpgsql as $$
 declare v text;
@@ -582,7 +615,9 @@ insert into public.outbox_events (id, organization_id, location_id, type, entity
   (pg_temp.id('ev_sh'), pg_temp.id('org_a'), pg_temp.id('loc_a1'), 'shift.assigned', 'shifts', pg_temp.id('shift_a1'), pg_temp.id('ev_sh'), jsonb_build_object('shift_id', pg_temp.id('shift_a1'), 'person_id', pg_temp.id('p_staff_a1'))),
   (pg_temp.id('ev_acc'), pg_temp.id('org_a'), pg_temp.id('loc_a1'), 'accident.submitted', 'incidents', pg_temp.id('inc_a'), pg_temp.id('ev_acc'), jsonb_build_object('incident_id', pg_temp.id('inc_a'), 'location_id', pg_temp.id('loc_a1'))),
   (pg_temp.id('ev_hand'), pg_temp.id('org_a'), pg_temp.id('loc_a1'), 'handoff.posted', 'daily_log_entries', pg_temp.id('dle_a'), pg_temp.id('ev_hand'), jsonb_build_object('entry_id', pg_temp.id('dle_a'), 'location_id', pg_temp.id('loc_a1'))),
-  (pg_temp.id('ev_over'), pg_temp.id('org_a'), pg_temp.id('loc_a1'), 'headcount.over_capacity', 'headcounts', pg_temp.id('hc_over_a'), pg_temp.id('ev_over'), jsonb_build_object('headcount_id', pg_temp.id('hc_over_a'), 'location_id', pg_temp.id('loc_a1')));
+  (pg_temp.id('ev_over'), pg_temp.id('org_a'), pg_temp.id('loc_a1'), 'headcount.over_capacity', 'headcounts', pg_temp.id('hc_over_a'), pg_temp.id('ev_over'), jsonb_build_object('headcount_id', pg_temp.id('hc_over_a'), 'location_id', pg_temp.id('loc_a1'))),
+  -- 20261211000100: the coverage gap event of the Phase 5a alert (its event_id is bca_ev_a)
+  (pg_temp.id('bca_ev_a'), pg_temp.id('org_a'), pg_temp.id('loc_a1'), 'booking.coverage_gap', 'bookings', pg_temp.id('bk_a'), pg_temp.id('bca_ev_a'), jsonb_build_object('booking_id', pg_temp.id('bk_a'), 'location_id', pg_temp.id('loc_a1')));
 insert into public.push_subscriptions (organization_id, person_id, endpoint, p256dh, auth_secret) values (pg_temp.id('org_a'), pg_temp.id('p_staff_a1'), 'https://fcm.googleapis.com/fcm/send/extra', 'BPextraextraextraextra1', 'extraauth1');
 insert into public.notification_deliveries (id, organization_id, notification_id, person_id, channel, status)
 values (pg_temp.id('del_a_push'), pg_temp.id('org_a'), pg_temp.id('notif_a'), pg_temp.id('p_staff_a1'), 'push', 'pending');
@@ -631,7 +666,14 @@ insert into svc_calls values
   (35, 'worker_handoff_recipients',     $$(select count(*) from public.worker_handoff_recipients(pg_temp.id('ev_hand')))$$, true),
   (36, 'worker_over_capacity_recipients', $$(select count(*) from public.worker_over_capacity_recipients(pg_temp.id('ev_over')))$$, true),
   -- 20261210000200 (Phase 4c review fixes)
-  (37, 'worker_place_for_event',        $$(select count(*) from public.worker_place_for_event(pg_temp.id('ev_over')))$$, true);
+  (37, 'worker_place_for_event',        $$(select count(*) from public.worker_place_for_event(pg_temp.id('ev_over')))$$, true),
+  -- 20261211000100 (facility schedule): the booking task handlers, the coverage sweep, the booking worker reads
+  (38, 'create_booking_tasks',          $$public.create_booking_tasks(pg_temp.id('ev_book'))$$, false),
+  (39, 'move_booking_tasks',            $$public.move_booking_tasks(pg_temp.id('ev_book'))$$, false),
+  (40, 'cancel_booking_tasks',          $$public.cancel_booking_tasks(pg_temp.id('ev_book'))$$, false),
+  (41, 'emit_coverage_gap_events',      $$public.emit_coverage_gap_events(interval '1 minute', 10)$$, false),
+  (42, 'worker_booking_for_event',      $$(select count(*) from public.worker_booking_for_event(pg_temp.id('bca_ev_a')))$$, true),
+  (43, 'worker_coverage_gap_recipients', $$(select count(*) from public.worker_coverage_gap_recipients(pg_temp.id('bca_ev_a')))$$, true);
 -- every one of them is in the call list (the catalog list minus the two grant-only ones)
 select is((select coalesce(string_agg(p.proname, ', ' order by p.proname), '') from pg_proc p
            where p.pronamespace = 'public'::regnamespace and has_function_privilege('service_role', p.oid, 'execute')

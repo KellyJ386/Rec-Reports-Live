@@ -183,6 +183,10 @@ select is((select coalesce(string_agg(x.c || '(' || x.k || ')', ', '), '') from 
 --     by the staffing RPCs and the shifts_validate trigger (tested in the Phase 3 files).
 --   checklist_assignments.template_id -> form_templates: a form with location_id null serves every location of the
 --     organization; save_checklist_assignment requires "org-wide or at the assignment's location" (tested in 330).
+--   booking_task_templates.task_template_id -> task_templates, coverage_rules.position_id -> positions,
+--     booking_coverage_alerts.position_id -> positions: an organization-wide template or position serves every
+--     location; save_booking_task_template and save_coverage_rule require "org-wide or at this location", and
+--     the coverage sweep only records positions of the rules it matched (tested in 440 and 460).
 select is((select coalesce(string_agg(f.child || '(' || f.child_cols || ') -> ' || f.parent, ', ' order by f.child, f.child_cols), '')
            from gfk f
            where pg_temp.has_col(f.conrelid, 'location_id') and pg_temp.has_col(f.confrelid, 'location_id')
@@ -194,7 +198,10 @@ select is((select coalesce(string_agg(f.child || '(' || f.child_cols || ') -> ' 
                ('notice_audiences', 'notice_id,organization_id', 'notices'),
                ('shifts', 'position_id,organization_id', 'positions'),
                ('shift_template_items', 'position_id,organization_id', 'positions'),
-               ('checklist_assignments', 'template_id,organization_id', 'form_templates'))),
+               ('checklist_assignments', 'template_id,organization_id', 'form_templates'),
+               ('booking_task_templates', 'task_template_id,organization_id', 'task_templates'),
+               ('coverage_rules', 'position_id,organization_id', 'positions'),
+               ('booking_coverage_alerts', 'position_id,organization_id', 'positions'))),
   '', 'a foreign key from a location-scoped table to a location-scoped parent also pairs location_id (a child stays in its parent''s location), except the reviewed "organization or location" parents');
 
 select is((select coalesce(string_agg(x.c || '(' || x.k || ') -> ' || x.p, ', '), '') from (values
@@ -204,7 +211,10 @@ select is((select coalesce(string_agg(x.c || '(' || x.k || ') -> ' || x.p, ', ')
              ('notice_audiences', 'notice_id,organization_id', 'notices'),
              ('shifts', 'position_id,organization_id', 'positions'),
              ('shift_template_items', 'position_id,organization_id', 'positions'),
-             ('checklist_assignments', 'template_id,organization_id', 'form_templates')) x (c, k, p)
+             ('checklist_assignments', 'template_id,organization_id', 'form_templates'),
+             ('booking_task_templates', 'task_template_id,organization_id', 'task_templates'),
+             ('coverage_rules', 'position_id,organization_id', 'positions'),
+             ('booking_coverage_alerts', 'position_id,organization_id', 'positions')) x (c, k, p)
            where not exists (select 1 from gfk f where f.child = x.c and f.child_cols = x.k and f.parent = x.p
                              and pg_temp.has_col(f.conrelid, 'location_id') and pg_temp.has_col(f.confrelid, 'location_id')
                              and not pg_temp.fk_pairs(f.conkey, f.confkey, f.conrelid, f.confrelid, 'location_id'))),
@@ -329,7 +339,14 @@ select is((select coalesce(string_agg(sig, ', ' order by sig), '') from gf
                                  'mark_handoff_read', 'save_headcount_point', 'archive_headcount_point', 'record_headcount',
                                  'admin_attention', 'apply_starter_checklists',
                                  -- Phase 4c review fixes (20261210000200): one-call category order
-                                 'reorder_daily_log_categories')),
+                                 'reorder_daily_log_categories',
+                                 -- Phase 5a (facility schedule, 20261211000100): each checks sign-in and the
+                                 -- facility_schedule level (coverage_gaps: or staff_schedule edit) in its body;
+                                 -- find_free_spaces and coverage_gaps read only
+                                 'create_booking', 'update_booking', 'cancel_booking', 'create_booking_series',
+                                 'cancel_booking_series', 'find_free_spaces', 'save_booking_task_template',
+                                 'archive_booking_task_template', 'save_coverage_rule', 'archive_coverage_rule',
+                                 'coverage_gaps')),
   '', 'only the reviewed SECURITY DEFINER functions in public are callable by authenticated through /rpc (add new ones here on purpose)');
 
 select is((select coalesce(string_agg(x, ', '), '') from unnest(array[
@@ -365,7 +382,12 @@ select is((select coalesce(string_agg(x, ', '), '') from unnest(array[
              'mark_handoff_read', 'save_headcount_point', 'archive_headcount_point', 'record_headcount',
              'admin_attention', 'apply_starter_checklists',
              -- Phase 4c review fixes (20261210000200)
-             'reorder_daily_log_categories']) x
+             'reorder_daily_log_categories',
+             -- Phase 5a (20261211000100)
+             'create_booking', 'update_booking', 'cancel_booking', 'create_booking_series',
+             'cancel_booking_series', 'find_free_spaces', 'save_booking_task_template',
+             'archive_booking_task_template', 'save_coverage_rule', 'archive_coverage_rule',
+             'coverage_gaps']) x
            where not exists (select 1 from gf where gf.nspname = 'public' and gf.proname = x and gf.prosecdef)),
   '', 'the /rpc allowlist has no stale entries');
 
@@ -412,7 +434,10 @@ insert into svc_only values
   -- Phase 4c (20261210000100): who to tell about a handoff / an over-capacity count (person ids and a reason only)
   ('public', 'worker_handoff_recipients'), ('public', 'worker_over_capacity_recipients'),
   -- Phase 4c review fixes (20261210000200): the place of a handoff / over-capacity event (names only)
-  ('public', 'worker_place_for_event');
+  ('public', 'worker_place_for_event'),
+  -- Phase 5a (20261211000100): the booking task handlers, the coverage sweep and the booking worker reads
+  ('public', 'create_booking_tasks'), ('public', 'move_booking_tasks'), ('public', 'cancel_booking_tasks'),
+  ('public', 'emit_coverage_gap_events'), ('public', 'worker_booking_for_event'), ('public', 'worker_coverage_gap_recipients');
 
 select is((select coalesce(string_agg(g.sig, ', ' order by g.sig), '') from gf g
            join svc_only s on s.schema_name = g.nspname and s.proname = g.proname
