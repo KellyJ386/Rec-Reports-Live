@@ -1,6 +1,6 @@
 // The history of a work order and the form that adds to it. Server components with no state
-// (the form is the ActionForm wrapper). Times are shown in the time zone of the location.
-import { ActionForm } from '@/experiences/admin/action-form';
+// (the form is the FillForm wrapper). Times are shown in the time zone of the location.
+import { FillForm } from '@/experiences/checklists/fill-form';
 import { addWorkOrderUpdateAction } from '@/experiences/employee/actions/maintenance';
 import { StatusSelect } from './ui';
 import { describeUpdate, type WorkOrderUpdateRow } from '@/domains/maintenance';
@@ -56,17 +56,25 @@ export function WorkOrderHistory({
   );
 }
 
-/** Add a note, change the status and / or list the parts used. */
+/**
+ * Add a note, change the status and / or list the parts used. `submissionId` is a fresh id made on
+ * the server for each render (newSubmissionId): a double press or a retry of the same form is one
+ * note. The form is keyed on it, so after a save (the page renders again with a new id) it starts
+ * empty; after a refusal nothing renders again, and what was typed stays with the same id.
+ */
 export function WorkOrderNoteForm({
   workOrderId,
   status,
+  submissionId,
 }: {
   workOrderId: string;
   status: string;
+  submissionId: string;
 }) {
   return (
-    <ActionForm action={addWorkOrderUpdateAction} submitLabel="Save">
+    <FillForm key={submissionId} action={addWorkOrderUpdateAction} submitLabel="Save">
       <input type="hidden" name="work_order_id" value={workOrderId} />
+      <input type="hidden" name="client_submission_id" value={submissionId} />
       <p>
         <label>
           Status <StatusSelect value={status} />
@@ -84,6 +92,6 @@ export function WorkOrderNoteForm({
           Parts used <input name="parts_used" maxLength={500} size={40} />
         </label>
       </p>
-    </ActionForm>
+    </FillForm>
   );
 }

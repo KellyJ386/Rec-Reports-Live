@@ -6,6 +6,7 @@ import { StaffNav } from '@/experiences/employee/ui';
 import { guidParam } from '@/experiences/admin/page-params';
 import { WorkOrderHistory, WorkOrderNoteForm } from '@/experiences/maintenance/history';
 import { loadLookups } from '@/experiences/maintenance/lookups';
+import { newSubmissionId } from '@/experiences/checklists/ids';
 import {
   formatDateOnly,
   getWorkOrder,
@@ -68,7 +69,11 @@ export default async function MyWorkOrderPage({ params }: { params: Promise<{ id
       {closed ? (
         <p>This work order was cancelled, so it cannot be changed.</p>
       ) : (
-        <WorkOrderNoteForm workOrderId={order.id} status={order.status} />
+        <WorkOrderNoteForm
+          workOrderId={order.id}
+          status={order.status}
+          submissionId={newSubmissionId()}
+        />
       )}
     </main>
   );

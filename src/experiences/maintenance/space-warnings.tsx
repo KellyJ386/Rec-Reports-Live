@@ -1,7 +1,9 @@
 import 'server-only';
 // "Out of service: <asset>" lines for a space and a time. A warning only: it never blocks a
 // booking and never changes one (booking.confirmed is unchanged). A refusal or a failure shows
-// nothing, because the booking screens must work without it.
+// nothing, because the booking screens must work without it. The database gives no rows while the
+// equipment module is off at the location, and the reason (admin free text) only to people with
+// equipment view there: for anyone else it is null and the line names the asset only.
 import { bookingSpaceWarnings, outOfServiceWarning } from '@/domains/maintenance';
 
 export async function SpaceWarnings({
@@ -30,7 +32,9 @@ export async function SpaceWarnings({
           <li key={w.asset_id} role="status">
             {outOfServiceWarning(w.asset_name)}
             {w.space_id !== spaceId ? ` (in ${w.space_name})` : ''}
-            {w.out_of_service_reason ? `. ${w.out_of_service_reason}` : ''}
+            {w.out_of_service_reason !== null && w.out_of_service_reason.trim() !== ''
+              ? `. ${w.out_of_service_reason}`
+              : ''}
           </li>
         ))}
       </ul>

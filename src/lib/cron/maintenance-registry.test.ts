@@ -37,6 +37,7 @@ describe('maintenance events in the handler registry', () => {
             workOrderRecipients: async () => [],
             workOrder: async () => null,
             openPreventive: async () => 0,
+            openMissedChecklist: async () => 0,
           },
           notifier: db,
         }),

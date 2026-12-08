@@ -2164,6 +2164,7 @@ export type Database = {
           interval_count: number
           interval_unit: string
           next_due_on: string
+          anchor_on: string
           priority: string
           default_assignee_person_id: string | null
           archived_at: string | null
@@ -2180,6 +2181,7 @@ export type Database = {
           interval_count: number
           interval_unit: string
           next_due_on: string
+          anchor_on?: string
           priority?: string
           default_assignee_person_id?: string | null
           archived_at?: string | null
@@ -2196,6 +2198,7 @@ export type Database = {
           interval_count?: number
           interval_unit?: string
           next_due_on?: string
+          anchor_on?: string
           priority?: string
           default_assignee_person_id?: string | null
           archived_at?: string | null
@@ -4721,6 +4724,7 @@ export type Database = {
           to_status: string | null
           parts_used: string | null
           assigned_person_id: string | null
+          client_submission_id: string | null
           created_at: string
           updated_at: string
         }
@@ -4736,6 +4740,7 @@ export type Database = {
           to_status?: string | null
           parts_used?: string | null
           assigned_person_id?: string | null
+          client_submission_id?: string | null
           created_at?: string
           updated_at?: string
         }
@@ -4751,6 +4756,7 @@ export type Database = {
           to_status?: string | null
           parts_used?: string | null
           assigned_person_id?: string | null
+          client_submission_id?: string | null
           created_at?: string
           updated_at?: string
         }
@@ -5672,7 +5678,7 @@ export type Database = {
         Returns: undefined
       }
       add_work_order_update: {
-        Args: { p_work_order_id: string; p_note?: string | null; p_status?: string | null; p_parts_used?: string | null }
+        Args: { p_work_order_id: string; p_note?: string | null; p_status?: string | null; p_parts_used?: string | null; p_client_submission_id?: string | null }
         Returns: string
       }
       cancel_work_order: {
@@ -5696,6 +5702,10 @@ export type Database = {
         Returns: string | null
       }
       open_preventive_work_orders: {
+        Args: { p_limit?: number }
+        Returns: number
+      }
+      open_missed_checklist_work_orders: {
         Args: { p_limit?: number }
         Returns: number
       }

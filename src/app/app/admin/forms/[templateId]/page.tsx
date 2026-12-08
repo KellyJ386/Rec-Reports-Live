@@ -34,8 +34,8 @@ export default async function FormPage({ params }: { params: Promise<{ templateI
   ]);
   if (!versions.ok) return <ErrorMessage message={versions.message} />;
   // Only a checklist opens work orders. The asset picker lists the assets of the form's location
-  // (a form for every location keeps its saved assets and offers no picker). Whoever may not see
-  // assets gets an empty list: a saved asset is kept either way.
+  // (a form for every location names no asset: no picker, and an old one is dropped on save).
+  // Whoever may not see assets gets an empty list: a saved asset is kept.
   const workOrders = template.kind === 'checklist';
   let assets: AssetChoice[] | null = null;
   if (workOrders && template.location_id) {

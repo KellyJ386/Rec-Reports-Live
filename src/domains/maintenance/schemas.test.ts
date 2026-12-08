@@ -109,22 +109,29 @@ describe('work order schemas', () => {
     expect(workOrderUpdateSchema.safeParse({ ...update, status: 'cancelled' }).success).toBe(false);
   });
   it('needs a note, a status or the parts used', () => {
-    const none = workOrderNoteSchema.safeParse({ work_order_id: ID, note: '  ', parts_used: null });
+    const base = { work_order_id: ID, client_submission_id: ID };
+    const none = workOrderNoteSchema.safeParse({ ...base, note: '  ', parts_used: null });
     expect(none.success).toBe(false);
     expect(firstMessage(none)).toBe('Add a note, a status or the parts used');
-    expect(workOrderNoteSchema.safeParse({ work_order_id: ID, status: 'done' }).success).toBe(true);
-    expect(
-      workOrderNoteSchema.safeParse({ work_order_id: ID, parts_used: '2 belts' }).success,
-    ).toBe(true);
-    expect(
-      workOrderNoteSchema.safeParse({ work_order_id: ID, parts_used: 'x'.repeat(501) }).success,
-    ).toBe(false);
-    expect(
-      workOrderNoteSchema.safeParse({ work_order_id: ID, note: 'x'.repeat(2001) }).success,
-    ).toBe(false);
-    expect(workOrderNoteSchema.safeParse({ work_order_id: ID, status: 'cancelled' }).success).toBe(
+    expect(workOrderNoteSchema.safeParse({ ...base, status: 'done' }).success).toBe(true);
+    expect(workOrderNoteSchema.safeParse({ ...base, parts_used: '2 belts' }).success).toBe(true);
+    expect(workOrderNoteSchema.safeParse({ ...base, parts_used: 'x'.repeat(501) }).success).toBe(
       false,
     );
+    expect(workOrderNoteSchema.safeParse({ ...base, note: 'x'.repeat(2001) }).success).toBe(false);
+    expect(workOrderNoteSchema.safeParse({ ...base, status: 'cancelled' }).success).toBe(false);
+  });
+  it("needs the form's submission id (a retry is one note)", () => {
+    expect(workOrderNoteSchema.safeParse({ work_order_id: ID, status: 'done' }).success).toBe(
+      false,
+    );
+    expect(
+      workOrderNoteSchema.safeParse({
+        work_order_id: ID,
+        status: 'done',
+        client_submission_id: 'not-an-id',
+      }).success,
+    ).toBe(false);
   });
   it('cancels with an optional note up to 2000 characters', () => {
     expect(workOrderCancelSchema.safeParse({ work_order_id: ID }).success).toBe(true);

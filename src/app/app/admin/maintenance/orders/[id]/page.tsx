@@ -11,6 +11,7 @@ import { ErrorMessage } from '@/experiences/admin/ui';
 import { getLocationMap } from '@/experiences/employee/access';
 import { WorkOrderHistory, WorkOrderNoteForm } from '@/experiences/maintenance/history';
 import { loadLookups } from '@/experiences/maintenance/lookups';
+import { newSubmissionId } from '@/experiences/checklists/ids';
 import { PersonSelect, PrioritySelect, StatusSelect } from '@/experiences/maintenance/ui';
 import { buildHref } from '@/lib/paging';
 import {
@@ -78,7 +79,11 @@ export default async function AdminWorkOrderPage({ params }: { params: Promise<{
       ) : (
         <>
           <h2>Add a note or change the status</h2>
-          <WorkOrderNoteForm workOrderId={order.id} status={order.status} />
+          <WorkOrderNoteForm
+            workOrderId={order.id}
+            status={order.status}
+            submissionId={newSubmissionId()}
+          />
 
           <h2>Change the work order</h2>
           <ActionForm action={updateWorkOrderAction} submitLabel="Save changes">

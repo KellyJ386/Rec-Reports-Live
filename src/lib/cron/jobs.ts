@@ -38,6 +38,7 @@ import {
   LOCK_SECONDS,
   OUTBOX_BATCH_SIZE,
   OVERDUE_SWEEP_LIMIT,
+  MISSED_CHECKLIST_LIMIT,
   PREVENTIVE_SWEEP_LIMIT,
   SOFT_BUDGET_MS,
   UNCOVERED_WITHIN_HOURS,
@@ -140,9 +141,14 @@ export async function runCoverage(): Promise<CronSummary> {
   return { emitted };
 }
 
-/** Opens one work order per preventive plan and due date (the drain turns the assignments into notifications). */
+/**
+ * Opens one work order per preventive plan and due date (the drain turns the assignments into
+ * notifications), then the work orders of flagged failed checklist items that an hourly cap held
+ * back (20261212000200).
+ */
 export async function runMaintenance(): Promise<CronSummary> {
-  const opened =
-    await createMaintenancePort(createAdminClient()).openPreventive(PREVENTIVE_SWEEP_LIMIT);
-  return { opened };
+  const port = createMaintenancePort(createAdminClient());
+  const opened = await port.openPreventive(PREVENTIVE_SWEEP_LIMIT);
+  const recovered = await port.openMissedChecklist(MISSED_CHECKLIST_LIMIT);
+  return { opened, recovered };
 }

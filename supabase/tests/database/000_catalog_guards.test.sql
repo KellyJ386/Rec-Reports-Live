@@ -457,7 +457,9 @@ insert into svc_only values
   -- Phase 5b (20261212000100): the work order handlers, the preventive sweep and notification lookups
   ('public', 'create_work_order_from_checklist_event'), ('public', 'open_preventive_work_orders'),
   ('public', 'worker_maintenance_request_for_event'), ('public', 'worker_maintenance_request_recipients'),
-  ('public', 'worker_work_order_for_event'), ('public', 'worker_work_order_recipients');
+  ('public', 'worker_work_order_for_event'), ('public', 'worker_work_order_recipients'),
+  -- Phase 5b review fixes (20261212000200): the recovery of checklist work orders a cap held back
+  ('public', 'open_missed_checklist_work_orders');
 
 select is((select coalesce(string_agg(g.sig, ', ' order by g.sig), '') from gf g
            join svc_only s on s.schema_name = g.nspname and s.proname = g.proname

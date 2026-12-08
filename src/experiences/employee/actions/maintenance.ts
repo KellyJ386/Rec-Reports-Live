@@ -56,7 +56,11 @@ export async function reportProblemAction(
   redirect(`${HOME}?reported=1`);
 }
 
-/** A note, a status change and / or the parts used, on a work order the caller owns (or administers). */
+/**
+ * A note, a status change and / or the parts used, on a work order the caller owns (or administers).
+ * The form's submission id makes a double press or a retry one note. Both work order pages are
+ * revalidated, so the one that sent it renders a fresh form (and a fresh id).
+ */
 export async function addWorkOrderUpdateAction(
   _previous: AdminFormState,
   formData: FormData,
@@ -72,11 +76,13 @@ export async function addWorkOrderUpdateAction(
     note: blankToNull(str(formData, 'note')),
     status: blankToNull(str(formData, 'status')),
     parts_used: blankToNull(str(formData, 'parts_used')),
+    client_submission_id: str(formData, 'client_submission_id').trim(),
   });
   if (!parsed.success) return zodProblem(formData, parsed.error);
   const result = await addWorkOrderUpdate(parsed.data);
   if (result.ok) {
     revalidatePath(`${HOME}/orders/${workOrderId}`);
+    revalidatePath(`/app/admin/maintenance/orders/${workOrderId}`);
     revalidatePath(HOME);
   }
   return fromResult(formData, result, 'Saved.');

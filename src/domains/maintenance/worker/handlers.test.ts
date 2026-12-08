@@ -53,6 +53,7 @@ function port(over: Partial<MaintenancePort> = {}): MaintenancePort & { log: str
     workOrderRecipients: async () => [],
     workOrder: async () => ORDER,
     openPreventive: async () => 0,
+    openMissedChecklist: async () => 0,
     ...over,
   };
 }
@@ -245,9 +246,11 @@ describe('work_order.assigned and work_order.completed', () => {
     expect(sent[0]).toMatchObject({
       personIds: ['req'],
       kind: 'work_order_completed',
-      title: 'Fixed: Replace pump seal (Lakeside)',
+      title: 'Your problem report was fixed (Lakeside)',
       linkPath: '/app/maintenance',
     });
+    // The place only: never the work order's title (20261212000200, L3).
+    expect(sent[0]?.title).not.toContain('Replace pump seal');
   });
 
   it('tells nobody when the database names nobody, and nothing new on a re-run', async () => {
@@ -282,6 +285,7 @@ describe('work_order.assigned and work_order.completed', () => {
     expect(sent[0]?.title).toBe(ASSIGNED_TITLE);
     expect(sent[0]?.linkPath).toBe('/app/maintenance/orders/w1');
     expect(workOrderTitle('completed', null)).toBe(COMPLETED_TITLE);
+    expect(workOrderTitle('completed', { ...ORDER, locationName: ' ' })).toBe(COMPLETED_TITLE);
     expect(workOrderTitle('assigned', { ...ORDER, title: ' ' })).toBe(ASSIGNED_TITLE);
     expect(workOrderTitle('assigned', { ...ORDER, locationName: ' ' })).toBe(
       'Work order for you: Replace pump seal',

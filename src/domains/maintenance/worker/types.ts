@@ -46,6 +46,11 @@ export interface MaintenancePort {
   workOrder(eventId: string): Promise<WorkOrderPlace | null>;
   /** open_preventive_work_orders: one work order per plan and due date. Returns how many it opened. */
   openPreventive(limit?: number): Promise<number>;
+  /**
+   * open_missed_checklist_work_orders: the work orders of flagged failed checklist items that an
+   * hourly cap held back (completed runs of the last 48 hours). Returns how many it opened.
+   */
+  openMissedChecklist(limit?: number): Promise<number>;
 }
 
 /** What the handlers need from the communications domain (create_notifications). */

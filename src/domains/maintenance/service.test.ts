@@ -138,6 +138,7 @@ describe('maintenance service: writes call the RPC with every argument', () => {
       note: ' done ',
       status: 'done',
       parts_used: null,
+      client_submission_id: ID2,
     });
     await cancelWorkOrder({ work_order_id: ID, note: null });
     expect(calls.map((c) => c.name)).toEqual([
@@ -160,6 +161,7 @@ describe('maintenance service: writes call the RPC with every argument', () => {
       p_note: 'done',
       p_status: 'done',
       p_parts_used: undefined,
+      p_client_submission_id: ID2,
     });
   });
 

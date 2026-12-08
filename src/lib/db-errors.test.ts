@@ -754,6 +754,13 @@ describe('mapDbError: equipment and maintenance (Phase 5b)', () => {
       }),
     ).toMatch(/asset/);
     expect(
+      mapDbError({
+        code: '22023',
+        message: 'invalid form fields',
+        details: 'field 1: a form for every location cannot name an asset',
+      }),
+    ).toBe('A form for every location cannot name an asset. Save it again without one.');
+    expect(
       mapDbError({ code: '22023', message: 'invalid form fields', details: 'field 2: x' }),
     ).toBe('The form fields are not valid.');
   });

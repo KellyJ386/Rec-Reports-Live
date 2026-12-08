@@ -40,18 +40,27 @@ export function requestedTitle(place: RequestPlace | null): string {
   return clip(at === '' ? `Urgent problem: ${where}` : `Urgent problem at ${at}: ${where}`, 120);
 }
 
-/** The title of a work order notification: the work order's title and the location, nothing else. */
+/**
+ * The title of a work order notification. To the owner (assigned): the work order's title and the
+ * location. To the reporter (completed): the place only, "Your problem report was fixed (<location>)",
+ * never the work order's title (an admin wrote it for the team, not for the reporter).
+ */
 export function workOrderTitle(
   kind: 'assigned' | 'completed',
   place: WorkOrderPlace | null,
 ): string {
-  const fallback = kind === 'assigned' ? ASSIGNED_TITLE : COMPLETED_TITLE;
-  if (!place) return fallback;
+  if (kind === 'completed') {
+    const at = (place?.locationName ?? '').trim();
+    return at === '' ? COMPLETED_TITLE : clip(`${COMPLETED_TITLE} (${at})`, 120);
+  }
+  if (!place) return ASSIGNED_TITLE;
   const name = place.title.trim();
-  if (name === '') return fallback;
+  if (name === '') return ASSIGNED_TITLE;
   const at = place.locationName.trim();
-  const lead = kind === 'assigned' ? 'Work order for you' : 'Fixed';
-  return clip(at === '' ? `${lead}: ${name}` : `${lead}: ${name} (${at})`, 120);
+  return clip(
+    at === '' ? `Work order for you: ${name}` : `Work order for you: ${name} (${at})`,
+    120,
+  );
 }
 
 /** Where a notification leads. */

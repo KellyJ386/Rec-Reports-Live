@@ -127,6 +127,15 @@ export function fieldsFromRows(rows: readonly FieldRow[]): Record<string, unknow
   return fields;
 }
 
+/**
+ * The rows of a form for every location (no location) name no asset: the database refuses one
+ * there (20261212000200), and the editor offers no asset picker, so an asset id that came back
+ * from an older draft is dropped rather than sent again.
+ */
+export function rowsForFormScope(rows: readonly FieldRow[], hasLocation: boolean): FieldRow[] {
+  return hasLocation ? [...rows] : rows.map((r) => ({ ...r, assetId: '' }));
+}
+
 /** The editor row for a saved field. */
 export function rowFromField(
   field: {

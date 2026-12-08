@@ -27,3 +27,8 @@ export const CHECKLIST_HORIZON_HOURS = 24;
 export const COVERAGE_WITHIN_HOURS = 48;
 /** Plans opened per run of the preventive sweep (the database allows 1 to 5000; the job runs hourly). */
 export const PREVENTIVE_SWEEP_LIMIT = 500;
+/**
+ * Work orders opened per run for flagged failed checklist items that an hourly cap held back (the
+ * database allows 1 to 5000; the job runs hourly and looks back 48 hours).
+ */
+export const MISSED_CHECKLIST_LIMIT = 200;

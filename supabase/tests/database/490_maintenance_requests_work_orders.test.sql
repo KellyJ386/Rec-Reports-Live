@@ -392,8 +392,8 @@ select pg_temp.reset_limits();
 select count(public.consume_rate_limit('maintenance.requested', pg_temp.id('org_a')::text || ':' || pg_temp.id('loc_a1')::text, 30, 3600))
 from generate_series(1, 30);
 select pg_temp.act_as('u_staff_a1');
-select matches(pg_temp.keep('r_capped', pg_temp.rq('loc_a1', 'Over the cap', pg_temp.gid('cs3'))), '^[0-9a-f-]{36}$',
-  'over the location''s hourly cap the request still saves');
+select matches(pg_temp.keep('r_capped', pg_temp.rq('loc_a1', 'Over the cap', pg_temp.gid('cs3'), 'urgent')), '^[0-9a-f-]{36}$',
+  'over the location''s hourly cap an urgent request still saves (only urgent ones spend the cap, since 20261212000200)');
 select is(pg_temp.oval(format('(select events_capped from public.maintenance_requests where id = %L)', pg_temp.gid('r_capped'))) || ' ' ||
           pg_temp.evs('maintenance.requested', pg_temp.gid('r_capped')), 'true 0', 'marked events_capped, with no event');
 select pg_temp.act_as('postgres');
@@ -561,8 +561,8 @@ select is(pg_temp.rcp('worker_maintenance_request_recipients', pg_temp.ev('maint
   (select string_agg(x, ',' order by x) from unnest(array[pg_temp.who('p_orgadmin_a', 'maintenance_admin'), pg_temp.who('p_locadmin_a1', 'maintenance_admin'),
                                                           pg_temp.who('p_manager_a1', 'maintenance_admin')]) x),
   'an urgent new request: the maintenance admins at A1 (org admin, location admin, manager), not the reporter');
-select is(pg_temp.rcp('worker_maintenance_request_recipients', pg_temp.ev('maintenance.requested', pg_temp.gid('r4'))), '',
-  'a normal request notifies nobody');
+select is(pg_temp.evs('maintenance.requested', pg_temp.gid('r4')), 0::bigint,
+  'a normal request emits no event, so it notifies nobody (only urgent ones do, since 20261212000200)');
 select is(pg_temp.v(format('(select location_name || ''|'' || coalesce(space_name, ''-'') || ''|'' || urgency from public.worker_maintenance_request_for_event(%L))',
   pg_temp.ev('maintenance.requested', pg_temp.gid('r3')))), 'A1 Arena|A1 Main Pool|urgent', 'the title lookup: place and urgency (it has no summary column)');
 select pg_temp.act_as('u_manager_a1');
@@ -678,8 +678,8 @@ select is((select string_agg(c.relname || '.' || r.col, ', ' order by c.relname,
            cross join lateral (select x.col, x.i from unnest(string_to_array(encode(g.tgargs, 'escape'), E'\\000')) with ordinality x (col, i)) r
            where g.tgname = 'zz_audit' and not g.tgisinternal and r.col <> '' and r.i > 1
              and c.relname in ('asset_categories', 'assets', 'maintenance_requests', 'maintenance_plans', 'work_orders', 'work_order_updates')),
-  'maintenance_requests.decline_reason, maintenance_requests.summary, work_order_updates.note, work_order_updates.parts_used, work_orders.description',
-  'the audit triggers of the Phase 5b tables redact exactly the free-text columns');
+  'assets.out_of_service_reason, maintenance_requests.decline_reason, maintenance_requests.summary, work_order_updates.note, work_order_updates.parts_used, work_orders.description',
+  'the audit triggers of the Phase 5b tables redact exactly the free-text columns (the out-of-service reason since 20261212000200)');
 select is((select count(*) from pg_trigger g join pg_class c on c.oid = g.tgrelid
            where g.tgname in ('zz_audit', 'zz_audit_no_truncate') and not g.tgisinternal
              and c.relname in ('asset_categories', 'assets', 'maintenance_requests', 'maintenance_plans', 'work_orders', 'work_order_updates')),

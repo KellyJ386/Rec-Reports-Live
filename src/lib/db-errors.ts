@@ -582,6 +582,9 @@ export function mapDbError(
     if (detail.includes('unknown asset')) {
       return "The asset on a field is not an active asset of this form's location.";
     }
+    if (detail.includes('a form for every location cannot name an asset')) {
+      return 'A form for every location cannot name an asset. Save it again without one.';
+    }
   }
 
   for (const [fragment, text] of TRIGGER_MESSAGES) {

@@ -16,7 +16,8 @@ export type AssetChoice = { id: string; label: string };
 /**
  * `workOrders` is true for a checklist: a pass or fail field may then open a work order when it
  * fails, with an optional asset from `assets` (the assets of the form's location; null when the
- * form covers every location, where a saved asset is kept as it is and none can be picked).
+ * form covers every location: no asset can be named there (20261212000200), so there is no picker
+ * and no hidden field, and an asset saved earlier is dropped on the next save).
  */
 export function FormFieldEditor({
   fields,
@@ -128,9 +129,7 @@ export function FormFieldEditor({
                       </select>
                     </label>
                   </p>
-                ) : (
-                  <input type="hidden" name={`${n}asset`} value={row.assetId} />
-                )}
+                ) : null}
               </>
             ) : null}
             <p>

@@ -82,5 +82,12 @@ export function createMaintenancePort(client: Client): MaintenancePort {
       if (error) throw new PortError('open_preventive_work_orders', error.code);
       return data ?? 0;
     },
+    async openMissedChecklist(limit) {
+      const { data, error } = await client.rpc('open_missed_checklist_work_orders', {
+        ...(limit === undefined ? {} : { p_limit: limit }),
+      });
+      if (error) throw new PortError('open_missed_checklist_work_orders', error.code);
+      return data ?? 0;
+    },
   };
 }

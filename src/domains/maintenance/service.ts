@@ -106,6 +106,7 @@ export type SpaceWarning = {
   asset_name: string;
   space_id: string;
   space_name: string;
+  /** Null unless the caller has equipment view at the location (20261212000200). */
   out_of_service_reason: string | null;
   out_of_service_since: string | null;
 };
@@ -405,7 +406,10 @@ export async function updateWorkOrder(input: WorkOrderUpdate): Promise<Result<nu
   return done(error, null);
 }
 
-/** A note, a status change and / or the parts used. The owner may do this; so may an admin. */
+/**
+ * A note, a status change and / or the parts used. The owner may do this; so may an admin. A repeat
+ * with the same submission id returns the first history row's id and writes nothing.
+ */
 export async function addWorkOrderUpdate(input: WorkOrderNote): Promise<Result<string>> {
   const supabase = await createClient();
   const { data, error } = await supabase.rpc('add_work_order_update', {
@@ -413,6 +417,7 @@ export async function addWorkOrderUpdate(input: WorkOrderNote): Promise<Result<s
     p_note: clean(input.note) ?? undefined,
     p_status: input.status ?? undefined,
     p_parts_used: clean(input.parts_used) ?? undefined,
+    p_client_submission_id: input.client_submission_id,
   });
   return done(error, data as string);
 }

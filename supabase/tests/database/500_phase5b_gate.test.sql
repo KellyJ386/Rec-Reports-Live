@@ -393,8 +393,9 @@ select is(pg_temp.draft('ft_draft', format('[{"key":"ok","label":"OK","type":"pa
   '22023 invalid form fields [field 1: unknown asset]', 'an unknown asset is refused');
 select is(pg_temp.draft('ft_inc', '[{"key":"ok","label":"OK","type":"pass_fail","fail_creates_work_order":true}]'),
   '22023 invalid form fields [field 1: only a checklist can open work orders]', 'an incident form cannot open work orders');
-select matches(pg_temp.draft('ft_orgwide', format('[{"key":"ok","label":"OK","type":"pass_fail","fail_creates_work_order":true,"asset_id":"%s"}]', pg_temp.id('a2_heater'))),
-  '^[0-9a-f-]{36}$', 'an organization-wide checklist may name an asset at any of its locations');
+select is(pg_temp.draft('ft_orgwide', format('[{"key":"ok","label":"OK","type":"pass_fail","fail_creates_work_order":true,"asset_id":"%s"}]', pg_temp.id('a2_heater'))),
+  '22023 invalid form fields [field 1: a form for every location cannot name an asset]',
+  'an organization-wide checklist cannot name an asset (20261212000200, L4)');
 select matches(pg_temp.draft('ft_draft', format('[{"key":"ok","label":"Pump OK","type":"pass_fail","fail_creates_work_order":true,"fail_creates_task":true,"asset_id":"%s"}]',
   pg_temp.id('pump'))), '^[0-9a-f-]{36}$', 'twin: the pump of the form''s location, with both flags, saves');
 select pg_temp.act_as('postgres');
@@ -530,7 +531,8 @@ select pg_temp.act_as('u_staff_a1');
 select matches(pg_temp.keep('run_many', format('public.submit_checklist_run(%L, null, %L, %L, null, %L)',
   (select jsonb_object_agg('i' || g, 'fail') from generate_series(1, 25) g), pg_temp.id('ft_many'), pg_temp.id('loc_a1'), gen_random_uuid())), '^[0-9a-f-]{36}$',
   'staff A1 fails 25 flagged items in one run');
-select is(pg_temp.evs('checklist.item_failed_maintenance', pg_temp.gid('run_many')), 20::bigint, 'at most 20 work order events per run');
+select is(pg_temp.evs('checklist.item_failed_maintenance', pg_temp.gid('run_many')), 15::bigint,
+  'at most 15 work order events per person per hour (20261212000200), below the 20 per run');
 select is(pg_temp.oval(format('(select events_capped from public.checklist_runs where id = %L)', pg_temp.gid('run_many'))), 'true', 'and the run is marked events_capped');
 select pg_temp.act_as('postgres');
 select pg_temp.reset_limits();

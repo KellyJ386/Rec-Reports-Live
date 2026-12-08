@@ -5,7 +5,7 @@
 begin;
 -- Needed by `supabase test db` (a no-op if pgTAP is already there, as in scripts/db/test-local.sh).
 create extension if not exists pgtap with schema extensions;
-select plan(416);
+select plan(421);
 
 -- Independent of supabase/seed.sql: clear the mock Phase 2 business rows a seeded database may hold, so counts below see only this file's rows.
 -- Triggers are skipped (replica role) so neither the audit log nor the append-only guards see the cleanup; children go first.
@@ -717,7 +717,9 @@ insert into svc_calls values
   (46, 'worker_maintenance_request_for_event', $$(select count(*) from public.worker_maintenance_request_for_event(pg_temp.id('ev_mreq')))$$, true),
   (47, 'worker_maintenance_request_recipients', $$(select count(*) from public.worker_maintenance_request_recipients(pg_temp.id('ev_mreq')))$$, true),
   (48, 'worker_work_order_for_event',   $$(select count(*) from public.worker_work_order_for_event(pg_temp.id('ev_wo')))$$, true),
-  (49, 'worker_work_order_recipients',  $$(select count(*) from public.worker_work_order_recipients(pg_temp.id('ev_wo')))$$, true);
+  (49, 'worker_work_order_recipients',  $$(select count(*) from public.worker_work_order_recipients(pg_temp.id('ev_wo')))$$, true),
+  -- 20261212000200 (Phase 5b review fixes): the recovery of checklist work orders a cap held back
+  (50, 'open_missed_checklist_work_orders', $$public.open_missed_checklist_work_orders(1)$$, false);
 -- every one of them is in the call list (the catalog list minus the two grant-only ones)
 select is((select coalesce(string_agg(p.proname, ', ' order by p.proname), '') from pg_proc p
            where p.pronamespace = 'public'::regnamespace and has_function_privilege('service_role', p.oid, 'execute')

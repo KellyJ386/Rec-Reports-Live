@@ -178,13 +178,17 @@ export const workOrderUpdateSchema = z.strictObject({
   status: workingStatus,
 });
 
-/** add_work_order_update: a note, a status and / or the parts used (at least one). */
+/**
+ * add_work_order_update: a note, a status and / or the parts used (at least one). The form's
+ * submission id makes a double press or a retry one history row (20261212000200).
+ */
 export const workOrderNoteSchema = z
   .strictObject({
     work_order_id: ID,
     note: optionalText(MAX_NOTE, 'A note has at most 2000 characters'),
     status: workingStatus.nullable().optional(),
     parts_used: optionalText(MAX_PARTS, 'Parts used has at most 500 characters'),
+    client_submission_id: ID,
   })
   .refine(
     (v) => btrim(v.note ?? '') !== '' || v.status != null || btrim(v.parts_used ?? '') !== '',

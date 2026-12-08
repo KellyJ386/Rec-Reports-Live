@@ -7,6 +7,7 @@ import {
   fieldsFromRows,
   formKindLabel,
   rowFromField,
+  rowsForFormScope,
 } from './logic';
 import { FIELD_TYPES, formFieldsSchema } from './schemas';
 
@@ -132,6 +133,17 @@ describe('work order settings of a pass or fail field', () => {
     expect(assetOnly).not.toHaveProperty('fail_creates_work_order');
     expect(notPassFail).not.toHaveProperty('fail_creates_work_order');
     expect(notPassFail).not.toHaveProperty('asset_id');
+  });
+  it('drops the asset of a form for every location, keeps it on a form of one', () => {
+    const asset = '11111111-1111-4111-8111-111111111111';
+    const rows = [
+      row({ label: 'Pump', type: 'pass_fail', failCreatesWorkOrder: true, assetId: asset }),
+    ];
+    const [orgWide] = fieldsFromRows(rowsForFormScope(rows, false));
+    expect(orgWide).toMatchObject({ fail_creates_work_order: true });
+    expect(orgWide).not.toHaveProperty('asset_id');
+    const [local] = fieldsFromRows(rowsForFormScope(rows, true));
+    expect(local).toMatchObject({ fail_creates_work_order: true, asset_id: asset });
   });
 });
 
