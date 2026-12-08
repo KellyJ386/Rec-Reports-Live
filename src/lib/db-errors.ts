@@ -518,6 +518,13 @@ const TRIGGER_MESSAGES: ReadonlyArray<readonly [string, string]> = [
   // a 42501, so it comes before the plain "not allowed" mapping. The two constraint names catch a
   // second punch that raced past the checks (23P01 would otherwise read as a booking clash).
   ['you cannot fix your own punches', 'You cannot fix your own punches. Ask another manager.'],
+  // 20261213000200 (L1, L3): the tier rule (a 42501, so before "not allowed") and an overlap with a
+  // punch at another location (the database names no location, and neither does this).
+  [
+    'you can only fix the punches of people below you',
+    'You can only fix the punches of people below your level. Ask someone above them.',
+  ],
+  ['that person already has a punch at that time', 'That person already has a punch at that time.'],
   ['a punch needs a submission id', 'Reload the page and try again.'],
   ['that submission id was already used', 'Reload the page and try again.'],
   ['you are already clocked in', 'You are already clocked in. Reload the page.'],
@@ -599,6 +606,9 @@ function clashText(message: string | null | undefined): string {
   return plain ? text : BOOKING_CLASH_ERROR;
 }
 
+/** "you are already clocked in at <location>": the location of the caller's own open punch. */
+const CLOCKED_IN_AT = /^you are already clocked in at (.{1,200})$/;
+
 export function mapDbError(
   error: DbErrorLike | null | undefined,
   context: ErrorContext = {},
@@ -620,6 +630,10 @@ export function mapDbError(
       return 'A form for every location cannot name an asset. Save it again without one.';
     }
   }
+
+  // clock_in names the location of the caller's own open punch (20261213000200 L6).
+  const clockedIn = CLOCKED_IN_AT.exec((error.message ?? '').trim());
+  if (clockedIn) return `You are already clocked in at ${clockedIn[1]}. Clock out there first.`;
 
   for (const [fragment, text] of TRIGGER_MESSAGES) {
     if (message.includes(fragment)) return text;

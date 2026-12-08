@@ -31,15 +31,24 @@ describe('clock in and out', () => {
 
   it('takes a break of 0 to 480 whole minutes at clock-out', () => {
     for (const b of [0, 30, 480]) {
-      expect(clockOutSchema.safeParse({ break_minutes: b, client_submission_id: ID }).success).toBe(
-        true,
-      );
+      expect(
+        clockOutSchema.safeParse({ punch_id: ID2, break_minutes: b, client_submission_id: ID })
+          .success,
+      ).toBe(true);
     }
     for (const b of [-1, 481, 2.5, Number.NaN]) {
-      expect(msg(clockOutSchema.safeParse({ break_minutes: b, client_submission_id: ID }))).toBe(
-        'A break is 0 to 480 minutes',
-      );
+      expect(
+        msg(
+          clockOutSchema.safeParse({ punch_id: ID2, break_minutes: b, client_submission_id: ID }),
+        ),
+      ).toBe('A break is 0 to 480 minutes');
     }
+  });
+
+  it('names the open punch to close', () => {
+    expect(clockOutSchema.safeParse({ break_minutes: 0, client_submission_id: ID }).success).toBe(
+      false,
+    );
   });
 
   it('reads the break as typed: blank is 0, digits only', () => {
@@ -74,6 +83,22 @@ describe('fix and add a punch', () => {
     expect(punchAddSchema.safeParse({ ...rest, person_id: ID, location_id: ID2 }).success).toBe(
       true,
     );
+  });
+
+  it('a missed punch needs a clock-out', () => {
+    const { punch_id: _drop, ...rest } = fix;
+    void _drop;
+    expect(
+      msg(
+        punchAddSchema.safeParse({
+          ...rest,
+          person_id: ID,
+          location_id: ID2,
+          clock_out_at: null,
+          break_minutes: 0,
+        }),
+      ),
+    ).toBe('Enter the clock-out time.');
   });
 
   it('needs a reason of 1 to 500 characters', () => {

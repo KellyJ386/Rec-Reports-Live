@@ -12,12 +12,15 @@ export type PunchFlags = {
   no_show?: boolean;
   missed_clock_out: boolean;
   unscheduled: boolean;
+  /** time_clock_day only: the person had a punch at another location during this shift. */
+  punched_elsewhere?: boolean;
 };
 
 /** Plain words for each flag, in a fixed order. */
 export function flagLabels(flags: PunchFlags): string[] {
   const out: string[] = [];
   if (flags.no_show) out.push('No-show');
+  if (flags.punched_elsewhere) out.push('Clocked in at another location then');
   if (flags.late) out.push('Late');
   if (flags.early_out) out.push('Left early');
   if (flags.missed_clock_out) out.push('Did not clock out');

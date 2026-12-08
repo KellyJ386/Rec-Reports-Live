@@ -1,8 +1,9 @@
 // Time clock services. Every change is a database RPC (no table write exists for tenants): clock in,
 // clock out, fix a punch, add a missed punch. Reads go through the caller's session client: the
-// day view and "My time" are RPCs that compute the flags in the database; the open punch and the
-// open punches of a location are table reads that RLS limits (your own punches with time_clock
-// view, all of a location for a time_clock admin). A fix reason is never logged here.
+// day view, "My time" and your own open punch are RPCs (my_open_punch reads it even while
+// time_clock is off at its location, so it can still be closed); the open punches of a location
+// and one punch by id are table reads that RLS limits (your own punches with time_clock view, all
+// of a location for a time_clock admin). A fix reason is never logged here.
 import { createClient } from '@/lib/supabase/server';
 import type { Database } from '@/lib/supabase/database.types';
 import { failure, ok, type DbErrorLike, type Result } from '@/lib/db-errors';
@@ -11,6 +12,14 @@ import type { ClockIn, ClockOut, DayQuery, PunchAdd, PunchFix, RangeQuery } from
 type Fns = Database['public']['Functions'];
 export type DayRow = Fns['time_clock_day']['Returns'][number];
 export type MyPunchRow = Fns['my_punches']['Returns'][number];
+/** The caller's own open punch (my_open_punch), with the place's name and zone. */
+export type MyOpenPunch = {
+  id: string;
+  location_id: string;
+  location_name: string;
+  location_timezone: string;
+  clock_in_at: string;
+};
 export type OpenPunch = {
   id: string;
   location_id: string;
@@ -42,10 +51,11 @@ export async function clockIn(input: ClockIn): Promise<Result<string>> {
   return done(error, data as string);
 }
 
-/** Clock out of the open punch. A repeat with the same submission id returns the same punch. */
+/** Clock out of your open punch (its id). A repeat with the same submission id returns the same punch. */
 export async function clockOut(input: ClockOut): Promise<Result<string>> {
   const supabase = await createClient();
   const { data, error } = await supabase.rpc('clock_out', {
+    p_punch_id: input.punch_id,
     p_break_minutes: input.break_minutes,
     p_client_submission_id: input.client_submission_id,
   });
@@ -96,20 +106,27 @@ export async function listMyPunches(range: RangeQuery): Promise<Result<MyPunchRo
   return done(error, (data ?? []) as MyPunchRow[]);
 }
 
-/** The person's open punch, or null. A person has at most one (a unique index). */
-export async function getOpenPunch(
-  orgId: string,
-  personId: string,
-): Promise<Result<OpenPunch | null>> {
+/**
+ * The caller's own open punch in an organization, or null (a person has at most one: a unique
+ * index). Read through my_open_punch, so a punch left open when time_clock was switched off at its
+ * location still shows and can be closed.
+ */
+export async function getMyOpenPunch(orgId: string): Promise<Result<MyOpenPunch | null>> {
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from('time_punches')
-    .select(OPEN_COLUMNS)
-    .eq('organization_id', orgId)
-    .eq('person_id', personId)
-    .is('clock_out_at', null)
-    .maybeSingle();
-  return done(error, (data ?? null) as OpenPunch | null);
+  const { data, error } = await supabase.rpc('my_open_punch');
+  if (error) return failure(error);
+  const row = (data ?? []).find((r) => r.organization_id === orgId);
+  return ok(
+    row
+      ? {
+          id: row.punch_id,
+          location_id: row.location_id,
+          location_name: row.location_name,
+          location_timezone: row.location_timezone,
+          clock_in_at: row.clock_in_at,
+        }
+      : null,
+  );
 }
 
 /** The open punches of a location, oldest first (time_clock admin: RLS shows them all). */

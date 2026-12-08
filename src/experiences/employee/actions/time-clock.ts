@@ -2,7 +2,9 @@
 
 // Clocking in and out. The location comes from a hidden field or a choice that the server checks
 // against the caller's time_clock level; the person is always the caller (the database takes it
-// from the session). A server-rendered submission id makes a double press write one punch.
+// from the session). Clocking out sends the id of the open punch the card showed; the database
+// checks that it is the caller's own and still open (and lets it be closed even if time_clock was
+// switched off there since). A server-rendered submission id makes a double press write one punch.
 import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { requireModulePermission, requireOrgMember } from '@/lib/auth';
@@ -21,7 +23,6 @@ import {
   clockInSchema,
   clockOut,
   clockOutSchema,
-  getOpenPunch,
   parseBreakMinutes,
 } from '@/domains/time-clock';
 
@@ -57,11 +58,10 @@ export async function clockOutAction(
   const orgId = await activeOrgId();
   const membership = await requireOrgMember(orgId);
   if (!membership.personId) return bad(formData, BAD_ID);
-  const open = await getOpenPunch(orgId, membership.personId);
-  if (!open.ok) return bad(formData, open.message);
-  if (!open.data) return bad(formData, 'You are not clocked in. Reload the page.');
-  await requireModulePermission(orgId, open.data.location_id, 'time_clock', 'edit');
+  const punchId = guid(formData, 'punch_id');
+  if (!punchId) return bad(formData, 'You are not clocked in. Reload the page.');
   const parsed = clockOutSchema.safeParse({
+    punch_id: punchId,
     break_minutes: parseBreakMinutes(str(formData, 'break_minutes')),
     client_submission_id: str(formData, 'client_submission_id').trim(),
   });

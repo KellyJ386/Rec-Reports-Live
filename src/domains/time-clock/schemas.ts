@@ -1,5 +1,6 @@
 // Input validation for the time clock (Phase 5c). Mirrors the RPCs of
-// supabase/migrations/20261213000100_time_clock.sql: same limits. The database stays the authority
+// supabase/migrations/20261213000100_time_clock.sql and 20261213000200_time_clock_review_fixes.sql
+// (clock_out takes the punch id; a missed punch needs a clock-out): same limits. The database stays the authority
 // (it also checks that a time is not in the future, at most a year back, and that punches never
 // overlap); these schemas reject bad input before it reaches an RPC. Strict objects: unknown keys
 // are rejected. Messages never repeat what was typed: a fix reason is free text.
@@ -26,6 +27,14 @@ const dateOnly = z
 /** An instant (ISO text with a zone), as the server builds it from the local time typed. */
 const instant = z
   .string('That time is not valid')
+  .refine(
+    (v) => /[zZ]|[+-]\d{2}:?\d{2}$/.test(v) && !Number.isNaN(Date.parse(v)),
+    'That time is not valid',
+  );
+
+/** A clock-out the admin must enter (a missed punch is always closed). */
+const requiredOut = z
+  .string('Enter the clock-out time.')
   .refine(
     (v) => /[zZ]|[+-]\d{2}:?\d{2}$/.test(v) && !Number.isNaN(Date.parse(v)),
     'That time is not valid',
@@ -70,6 +79,7 @@ export const clockInSchema = z.strictObject({
 export type ClockIn = z.infer<typeof clockInSchema>;
 
 export const clockOutSchema = z.strictObject({
+  punch_id: ID,
   break_minutes: breakMinutes,
   client_submission_id: ID,
 });
@@ -91,7 +101,7 @@ export const punchAddSchema = z
     person_id: ID,
     location_id: ID,
     clock_in_at: instant,
-    clock_out_at: instant.nullable(),
+    clock_out_at: requiredOut,
     break_minutes: breakMinutes,
     reason,
   })

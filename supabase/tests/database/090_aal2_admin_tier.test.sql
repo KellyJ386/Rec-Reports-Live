@@ -5,7 +5,7 @@
 begin;
 -- Needed by `supabase test db` (a no-op if pgTAP is already there, as in scripts/db/test-local.sh).
 create extension if not exists pgtap with schema extensions;
-select plan(324 + 18 * (select count(*)::int from pg_class c
+select plan(326 + 18 * (select count(*)::int from pg_class c
   where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p') and (c.relname = 'organizations'
     or exists (select 1 from pg_attribute a where a.attrelid = c.oid and a.attname = 'organization_id' and not a.attisdropped))));
 
@@ -872,14 +872,16 @@ insert into cases values
   (123, 'archive_asset',                $$public.archive_asset((select a.id from public.assets a where a.name = 'Matrix asset'))$$, '^ERR 42501$', '^$'),
   -- Phase 5c (20261213000100): time clock (the org admin is a time_clock admin and has been clocked in at A1 for an hour;
   -- the Phase 5c rows: staff A1's punch tp_a)
-  (124, 'clock_out',                    $$public.clock_out(0, gen_random_uuid())$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
+  (124, 'clock_out',                    $$public.clock_out(pg_temp.id('tp_oa_open'), 0, gen_random_uuid())$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
   (125, 'clock_in',                     $$public.clock_in(pg_temp.id('loc_a1'), null, gen_random_uuid())$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
   (126, 'admin_fix_punch',              $$public.admin_fix_punch(pg_temp.id('tp_a'), now() - interval '3 hours', now() - interval '1 hour', 0, 'Matrix fix')$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
   (127, 'admin_add_punch',              $$public.admin_add_punch(pg_temp.id('p_staff_a1'), pg_temp.id('loc_a1'), now() - interval '30 hours', now() - interval '26 hours', 15, 'Matrix missed')$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
   (128, 'time_clock_day',               $$(select count(*) from public.time_clock_day(pg_temp.id('loc_a1'), current_date))$$, '^ERR 42501$', '^[0-9]+$'),
-  (129, 'my_punches',                   $$(select count(*) from public.my_punches(current_date - 1, current_date + 1))$$, '^0$', '^[1-9][0-9]*$');
-insert into public.time_punches (organization_id, location_id, person_id, clock_in_at, source, client_submission_id)
-values (pg_temp.id('org_a'), pg_temp.id('loc_a1'), pg_temp.id('p_orgadmin_a'), now() - interval '1 hour', 'app', gen_random_uuid());
+  (129, 'my_punches',                   $$(select count(*) from public.my_punches(current_date - 1, current_date + 1))$$, '^0$', '^[1-9][0-9]*$'),
+  -- Phase 5c review fixes (20261213000200): the caller's own open punches (rows 124 and 125 closed and reopened one at aal2)
+  (130, 'my_open_punch',                $$(select count(*) from public.my_open_punch())$$, '^0$', '^1$');
+insert into public.time_punches (id, organization_id, location_id, person_id, clock_in_at, source, client_submission_id)
+values (pg_temp.id('tp_oa_open'), pg_temp.id('org_a'), pg_temp.id('loc_a1'), pg_temp.id('p_orgadmin_a'), now() - interval '1 hour', 'app', gen_random_uuid());
 
 -- Every function a signed-in user can call through /rpc is in the table above (a new one must be added on purpose).
 select is((select coalesce(string_agg(p.proname, ', ' order by p.proname), '') from pg_proc p

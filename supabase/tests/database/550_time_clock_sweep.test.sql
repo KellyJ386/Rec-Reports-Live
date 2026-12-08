@@ -4,7 +4,7 @@
 begin;
 -- Needed by `supabase test db` (a no-op if pgTAP is already there, as in scripts/db/test-local.sh).
 create extension if not exists pgtap with schema extensions;
-select plan(46);
+select plan(48);
 
 
 
@@ -338,6 +338,11 @@ select pg_temp.punch('u_punched', 'p_staff_a2', 'loc_a2', now() - interval '6 ho
 select pg_temp.punch('u_lou', 'p_locadmin_a1', 'loc_a1', now() - interval '17 hours', null);
 select pg_temp.punch('u_mia', 'p_manager_a1', 'loc_a1', now() - interval '15 hours', null);
 select pg_temp.module('loc_a2', 'time_clock', false);
+-- The sweep has been running for two days at every location (20261213000200 L5: it reports nothing that started before
+-- its first visit; 560 proves the first visit).
+insert into private.time_clock_sweep_state (location_id, organization_id, started_at)
+select l.id, l.organization_id, now() - interval '2 days' from public.locations l
+where l.id in (pg_temp.id('loc_a1'), pg_temp.id('loc_a2'), pg_temp.id('loc_b1'));
 -- B1's no-show cap for this hour is used up.
 select count(public.consume_rate_limit('shift.no_show', pg_temp.id('org_b')::text || ':' || pg_temp.id('loc_b1')::text, 30, 3600))
 from generate_series(1, 30);
@@ -391,7 +396,15 @@ select is(pg_temp.ocnt('time_clock_no_shows', format('shift_id = %L', pg_temp.id
 select pg_temp.act_as('postgres');
 select pg_temp.module('loc_a2', 'time_clock', true);
 select pg_temp.act_as('service_role');
-select is(public.flag_time_clock_exceptions(), 1, 'turned back on, A2''s no-show is found');
+select is(public.flag_time_clock_exceptions(), 0, 'turned back on now, A2''s no-show is not reported: it started before the switch (L5)');
+select is(pg_temp.ocnt('time_clock_no_shows', format('shift_id = %L', pg_temp.id('s_off'))), 0::bigint, 'and is not recorded either');
+select pg_temp.act_as('postgres');
+-- The switch was an hour ago (owner; the timestamps trigger is skipped so updated_at keeps the value).
+set local session_replication_role = replica;
+update public.location_modules set updated_at = now() - interval '1 hour' where location_id = pg_temp.id('loc_a2') and module_key = 'time_clock';
+set local session_replication_role = origin;
+select pg_temp.act_as('service_role');
+select is(public.flag_time_clock_exceptions(), 1, 'switched on before the shift began, A2''s no-show is found');
 select is(pg_temp.evs('shift.no_show', pg_temp.id('s_off')), 1::bigint, 'one event for it');
 
 -- Payloads: ids and times only.
@@ -444,7 +457,7 @@ select is((select count(*) from public.outbox_events e, public.worker_time_clock
 select pg_temp.act_as('service_role');
 select is((select string_agg(format('%s %s', p.first_name, r.reason), ',' order by r.reason, p.first_name)
            from public.worker_time_clock_recipients(pg_temp.ev('shift.no_show', pg_temp.id('s_ns'))) r join public.people p on p.id = r.person_id),
-  'Lou no_show,Mia no_show,Olive no_show', 'a no-show at A1: the schedule and time clock admins there, once each, never the absent person');
+  'Lou no_show,Mia no_show,Olive no_show', 'a no-show at A1: the time clock admins there, once each, never the absent person');
 select is((select string_agg(format('%s %s', p.first_name, r.reason), ',' order by r.reason, p.first_name)
            from public.worker_time_clock_recipients(pg_temp.ev('time_punch.missed_clock_out', pg_temp.id('u_lou'))) r join public.people p on p.id = r.person_id),
   'Lou own_punch,Mia time_clock_admin,Olive time_clock_admin', 'a missed clock-out: the person, then the time clock admins (not the person again)');
@@ -459,7 +472,7 @@ values (pg_temp.id('org_a'), pg_temp.id('p_manager_a1'), pg_temp.id('loc_a1'), '
 select pg_temp.act_as('service_role');
 select is((select string_agg(p.first_name, ',' order by p.first_name)
            from public.worker_time_clock_recipients(pg_temp.ev('shift.no_show', pg_temp.id('s_ns'))) r join public.people p on p.id = r.person_id),
-  'Lou,Mia,Olive', 'a staff_schedule admin hears of a no-show without time_clock admin');
+  'Lou,Olive', 'a staff_schedule admin without time_clock admin no longer hears of a no-show (20261213000200 L4)');
 select is((select string_agg(p.first_name, ',' order by p.first_name)
            from public.worker_time_clock_recipients(pg_temp.ev('time_punch.missed_clock_out', pg_temp.id('u_lou'))) r join public.people p on p.id = r.person_id),
   'Lou,Olive', 'but not of an open punch');

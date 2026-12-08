@@ -359,7 +359,7 @@ select is((select coalesce(string_agg(sig, ', ' order by sig), '') from gf
                                  -- Phase 5c (time clock, 20261213000100): each checks sign-in and the time_clock level in
                                  -- its body; clock_in / clock_out act on the caller's own punches only; the two fixes
                                  -- refuse the caller's own punches; my_punches reads the caller's own punches only
-                                 'clock_in', 'clock_out', 'admin_fix_punch', 'admin_add_punch', 'time_clock_day', 'my_punches')),
+                                 'clock_in', 'clock_out', 'admin_fix_punch', 'admin_add_punch', 'time_clock_day', 'my_punches', 'my_open_punch')),
   '', 'only the reviewed SECURITY DEFINER functions in public are callable by authenticated through /rpc (add new ones here on purpose)');
 
 select is((select coalesce(string_agg(x, ', '), '') from unnest(array[
@@ -409,7 +409,7 @@ select is((select coalesce(string_agg(x, ', '), '') from unnest(array[
              'create_work_order', 'update_work_order', 'add_work_order_update', 'cancel_work_order',
              'save_maintenance_plan', 'archive_maintenance_plan', 'booking_space_warnings',
              -- Phase 5c (20261213000100)
-             'clock_in', 'clock_out', 'admin_fix_punch', 'admin_add_punch', 'time_clock_day', 'my_punches']) x
+             'clock_in', 'clock_out', 'admin_fix_punch', 'admin_add_punch', 'time_clock_day', 'my_punches', 'my_open_punch']) x
            where not exists (select 1 from gf where gf.nspname = 'public' and gf.proname = x and gf.prosecdef)),
   '', 'the /rpc allowlist has no stale entries');
 

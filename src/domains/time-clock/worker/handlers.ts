@@ -97,7 +97,8 @@ async function notifyPeople(
 }
 
 /**
- * shift.no_show tells the schedule and time clock admins at the location
+ * shift.no_show tells the time clock admins at the location (since 20261213000200; not the
+ * schedule admins)
  * (worker_time_clock_recipients: nobody once the person clocked in for it, or the shift was
  * cancelled or given to someone else).
  */

@@ -153,8 +153,8 @@ async function DayView({
       <section aria-labelledby="add-punch">
         <h2 id="add-punch">Add a missed punch</h2>
         <p>
-          For someone who forgot to clock in. Leave clock-out blank if they are still working. You
-          cannot add a punch for yourself.
+          For someone who forgot to clock in and out. Enter both times. You cannot add a punch for
+          yourself or for someone at your level or above.
         </p>
         <ActionForm action={addPunchAction} submitLabel="Add punch">
           <input type="hidden" name="location_id" value={locationId} />
@@ -175,7 +175,7 @@ async function DayView({
               </select>
             </label>
           </p>
-          <PunchFields zone={zone} />
+          <PunchFields zone={zone} outRequired />
         </ActionForm>
       </section>
     </>
@@ -223,11 +223,14 @@ function PunchFields({
   clockIn = '',
   clockOut = '',
   breakMinutes = 0,
+  outRequired = false,
 }: {
   zone: string;
   clockIn?: string;
   clockOut?: string;
   breakMinutes?: number;
+  /** A missed punch is always closed: clock-out is required. */
+  outRequired?: boolean;
 }) {
   return (
     <>
@@ -236,7 +239,13 @@ function PunchFields({
           Clock in <input type="datetime-local" name="clock_in" required defaultValue={clockIn} />
         </label>{' '}
         <label>
-          Clock out <input type="datetime-local" name="clock_out" defaultValue={clockOut} />
+          Clock out{' '}
+          <input
+            type="datetime-local"
+            name="clock_out"
+            required={outRequired}
+            defaultValue={clockOut}
+          />
         </label>{' '}
         <span>Times are in {zone}.</span>
       </p>

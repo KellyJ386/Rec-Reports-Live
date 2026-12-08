@@ -12,13 +12,13 @@ export {
   clockIn,
   clockOut,
   fixPunch,
-  getOpenPunch,
+  getMyOpenPunch,
   getPunch,
   getTimeClockDay,
   listMyPunches,
   listOpenPunches,
 } from './service';
-export type { DayRow, MyPunchRow, OpenPunch, PunchRow } from './service';
+export type { DayRow, MyOpenPunch, MyPunchRow, OpenPunch, PunchRow } from './service';
 // Background worker (the exception sweep's notifications). Composed in src/lib/cron.
 export {
   ADMIN_OPEN_TITLE,

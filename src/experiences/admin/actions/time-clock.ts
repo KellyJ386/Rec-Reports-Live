@@ -75,6 +75,7 @@ export async function addPunchAction(
   if (!zone) return bad(formData, BAD_ID);
   const times = readPunchTimes(str(formData, 'clock_in'), str(formData, 'clock_out'), zone);
   if (!times.ok) return bad(formData, times.message);
+  if (times.clockOutAt === null) return bad(formData, 'Enter the clock-out time.');
   const parsed = punchAddSchema.safeParse({
     person_id: personId,
     location_id: locationId,

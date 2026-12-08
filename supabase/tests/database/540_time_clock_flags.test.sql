@@ -517,7 +517,7 @@ select pg_temp.act_as('postgres');
 select pg_temp.module('loc_a2', 'time_clock', true);
 update public.time_punches set clock_out_at = null where id = pg_temp.id('t_open');
 select pg_temp.act_as('u_staff_a2');
-select is(pg_temp.v($$public.clock_out(0, gen_random_uuid())$$), 'ERR 22023 this punch is over 24 hours long; ask a manager to fix it',
+select is(pg_temp.v($$public.clock_out(pg_temp.id('t_open'), 0, gen_random_uuid())$$), 'ERR 22023 this punch is over 24 hours long; ask a manager to fix it',
   'staff A2 cannot clock out of a 40-hour punch themself');
 
 select pg_temp.act_as('postgres');

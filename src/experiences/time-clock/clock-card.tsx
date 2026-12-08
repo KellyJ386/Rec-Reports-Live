@@ -1,14 +1,15 @@
 import 'server-only';
 // The Clock in / Clock out block shown on /app, /app/time and /app/schedule. While a punch is
-// open it shows when (and where) it started and a Clock out button with a break field; otherwise
-// a Clock in button for the locations where the person holds time_clock edit. The submission id
-// is made on the server for each render, so a double press writes one punch.
+// open it shows when and where it started and a Clock out button with a break field (the punch
+// comes from my_open_punch, so it shows even if time_clock was switched off there since, and the
+// form sends its id); otherwise a Clock in button for the locations where the person holds
+// time_clock edit. The submission id is made on the server for each render, so a double press
+// writes one punch.
 import { getLocationsWithPermission } from '@/experiences/admin/access';
-import { getLocationMap } from '@/experiences/employee/access';
 import { clockInAction, clockOutAction } from '@/experiences/employee/actions/time-clock';
 import { newSubmissionId } from '@/experiences/checklists/ids';
 import { ErrorMessage } from '@/experiences/admin/ui';
-import { MAX_BREAK_MINUTES, dayClockText, getOpenPunch } from '@/domains/time-clock';
+import { MAX_BREAK_MINUTES, dayClockText, getMyOpenPunch } from '@/domains/time-clock';
 import { ClockForm } from './clock-form';
 
 export async function ClockCard({
@@ -25,7 +26,7 @@ export async function ClockCard({
 }) {
   if (!personId) return null;
   const [open, places] = await Promise.all([
-    getOpenPunch(orgId, personId),
+    getMyOpenPunch(orgId),
     getLocationsWithPermission(orgId, 'time_clock', 'edit'),
   ]);
   if (!open.ok) return <ErrorMessage message={open.message} />;
@@ -33,17 +34,17 @@ export async function ClockCard({
     status === 'in' ? 'You are clocked in.' : status === 'out' ? 'You are clocked out.' : null;
 
   if (open.data) {
-    const where = (await getLocationMap(orgId)).get(open.data.location_id);
-    const zone = where?.timezone ?? 'UTC';
+    const zone = open.data.location_timezone || 'UTC';
     return (
       <section aria-labelledby="time-clock">
         <h2 id="time-clock">Time clock</h2>
         {done ? <p role="status">{done}</p> : null}
         <p>
-          Clocked in since <strong>{dayClockText(open.data.clock_in_at, zone)}</strong>
-          {where ? ` at ${where.name}` : ''}.
+          Clocked in since <strong>{dayClockText(open.data.clock_in_at, zone)}</strong> at{' '}
+          {open.data.location_name}.
         </p>
         <ClockForm action={clockOutAction} submitLabel="Clock out">
+          <input type="hidden" name="punch_id" value={open.data.id} />
           <input type="hidden" name="client_submission_id" value={newSubmissionId()} />
           <input type="hidden" name="back" value={back} />
           <p>

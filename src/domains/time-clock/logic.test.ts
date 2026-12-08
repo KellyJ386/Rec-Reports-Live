@@ -27,6 +27,10 @@ describe('flagLabels', () => {
         unscheduled: true,
       }),
     ).toEqual(['No-show', 'Late', 'Left early', 'Did not clock out', 'Not on the schedule']);
+    expect(flagLabels({ ...none, no_show: true, punched_elsewhere: true })).toEqual([
+      'No-show',
+      'Clocked in at another location then',
+    ]);
     expect(flagLabels({ ...none, unscheduled: true, missed_clock_out: true })).toEqual([
       'Did not clock out',
       'Not on the schedule',

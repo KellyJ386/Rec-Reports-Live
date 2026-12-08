@@ -734,6 +734,8 @@ describe('mapDbError: equipment and maintenance (Phase 5b)', () => {
       ['22023', 'a punch needs a submission id', /Reload/],
       ['22023', 'that submission id was already used', /Reload/],
       ['22023', 'you are already clocked in', /already clocked in/],
+      ['42501', 'you can only fix the punches of people below you', /below your level/],
+      ['22023', 'that person already has a punch at that time', /already has a punch at that time/],
       ['22023', 'you are not clocked in', /not clocked in/],
       ['22023', 'that overlaps another punch', /overlaps another punch/],
       ['22023', 'that is not your shift here', /not yours/],
@@ -754,6 +756,15 @@ describe('mapDbError: equipment and maintenance (Phase 5b)', () => {
     for (const [code, message, text] of cases) {
       expect(mapDbError({ code, message }), message).toMatch(text);
     }
+  });
+
+  it('names the location of your own open punch when you are already clocked in (Phase 5c review)', () => {
+    expect(mapDbError({ code: '22023', message: 'you are already clocked in at A1 Arena' })).toBe(
+      'You are already clocked in at A1 Arena. Clock out there first.',
+    );
+    expect(mapDbError({ code: '22023', message: 'you are already clocked in' })).toBe(
+      'You are already clocked in. Reload the page.',
+    );
   });
 
   it('reads a punch that raced past the checks as a punch clash, not a booking clash', () => {

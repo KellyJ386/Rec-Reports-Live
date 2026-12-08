@@ -5971,8 +5971,12 @@ export type Database = {
         Returns: string
       }
       clock_out: {
-        Args: { p_break_minutes?: number | null; p_client_submission_id?: string | null }
+        Args: { p_punch_id: string; p_break_minutes?: number | null; p_client_submission_id?: string | null }
         Returns: string
+      }
+      my_open_punch: {
+        Args: never
+        Returns: { punch_id: string; organization_id: string; location_id: string; location_name: string; location_timezone: string; clock_in_at: string }[]
       }
       admin_fix_punch: {
         Args: { p_punch_id: string; p_clock_in_at: string; p_clock_out_at: string | null; p_break_minutes: number; p_reason: string }
@@ -5984,7 +5988,7 @@ export type Database = {
       }
       time_clock_day: {
         Args: { p_location_id: string; p_date: string }
-        Returns: { shift_id: string | null; punch_id: string | null; person_id: string; person_name: string; position_name: string | null; shift_starts_at: string | null; shift_ends_at: string | null; clock_in_at: string | null; clock_out_at: string | null; break_minutes: number | null; source: string | null; edited: boolean; late: boolean; early_out: boolean; no_show: boolean; missed_clock_out: boolean; unscheduled: boolean }[]
+        Returns: { shift_id: string | null; punch_id: string | null; person_id: string; person_name: string; position_name: string | null; shift_starts_at: string | null; shift_ends_at: string | null; clock_in_at: string | null; clock_out_at: string | null; break_minutes: number | null; source: string | null; edited: boolean; late: boolean; early_out: boolean; no_show: boolean; missed_clock_out: boolean; unscheduled: boolean; punched_elsewhere: boolean }[]
       }
       my_punches: {
         Args: { p_from: string; p_to: string }

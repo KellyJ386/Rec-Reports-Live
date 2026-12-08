@@ -39,7 +39,7 @@ import {
   clockIn,
   clockOut,
   fixPunch,
-  getOpenPunch,
+  getMyOpenPunch,
   getTimeClockDay,
   listMyPunches,
   listOpenPunches,
@@ -61,13 +61,16 @@ describe('time clock writes', () => {
       ok: true,
       data: ID,
     });
-    await clockOut({ break_minutes: 30, client_submission_id: ID2 });
+    await clockOut({ punch_id: ID, break_minutes: 30, client_submission_id: ID2 });
     expect(calls).toEqual([
       {
         name: 'clock_in',
         args: { p_location_id: ID, p_shift_id: null, p_client_submission_id: ID2 },
       },
-      { name: 'clock_out', args: { p_break_minutes: 30, p_client_submission_id: ID2 } },
+      {
+        name: 'clock_out',
+        args: { p_punch_id: ID, p_break_minutes: 30, p_client_submission_id: ID2 },
+      },
     ]);
   });
 
@@ -79,7 +82,12 @@ describe('time clock writes', () => {
       reason: '  Forgot  ',
     };
     await fixPunch({ punch_id: ID, ...times });
-    await addPunch({ person_id: ID, location_id: ID2, ...times });
+    await addPunch({
+      person_id: ID,
+      location_id: ID2,
+      ...times,
+      clock_out_at: '2026-06-10T21:00:00.000Z',
+    });
     expect(calls[0]).toEqual({
       name: 'admin_fix_punch',
       args: {
@@ -133,15 +141,31 @@ describe('time clock reads', () => {
     ]);
   });
 
-  it('the open punch is read by person, never with select *', async () => {
-    rows = [{ id: ID }];
-    expect(await getOpenPunch(ID2, ID)).toEqual({ ok: true, data: { id: ID } });
-    expect(filters[0]).toEqual([
-      'from',
-      ['time_punches', 'id, location_id, person_id, shift_id, clock_in_at'],
-    ]);
-    expect(filters).toContainEqual(['is', ['clock_out_at', null]]);
-    expect(filters).toContainEqual(['eq', ['person_id', ID]]);
+  it('your open punch comes from my_open_punch, for the organization asked', async () => {
+    const row = (org: string, punch: string) => ({
+      punch_id: punch,
+      organization_id: org,
+      location_id: ID,
+      location_name: 'A1 Arena',
+      location_timezone: 'America/New_York',
+      clock_in_at: '2026-06-10T13:00:00.000Z',
+    });
+    rpcResult = { data: [row(ID, ID), row(ID2, ID2)], error: null };
+    expect(await getMyOpenPunch(ID2)).toEqual({
+      ok: true,
+      data: {
+        id: ID2,
+        location_id: ID,
+        location_name: 'A1 Arena',
+        location_timezone: 'America/New_York',
+        clock_in_at: '2026-06-10T13:00:00.000Z',
+      },
+    });
+    expect(calls).toEqual([{ name: 'my_open_punch', args: undefined }]);
+    rpcResult = { data: [row(ID, ID)], error: null };
+    expect(await getMyOpenPunch(ID2)).toEqual({ ok: true, data: null });
+    rpcResult = { data: null, error: { code: '42501', message: 'not signed in' } };
+    expect((await getMyOpenPunch(ID2)).ok).toBe(false);
   });
 
   it('the open punches of a location are bounded', async () => {

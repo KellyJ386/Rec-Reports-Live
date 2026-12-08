@@ -349,8 +349,8 @@ select is(pg_temp.oval(format($$(select row(p.person_id = pg_temp.id('p_staff_a1
 select is(pg_temp.v($$public.clock_in(pg_temp.id('loc_a1'), null, pg_temp.id('csid1'))$$), pg_temp.gid('p1')::text,
   'replay: the same submission id gives the same punch back');
 select is(pg_temp.ocnt('time_punches', format('person_id = %L', pg_temp.id('p_staff_a1'))), 1::bigint, 'and writes nothing (one punch)');
-select is(pg_temp.v($$public.clock_in(pg_temp.id('loc_a1'), null, gen_random_uuid())$$), 'ERR 22023 you are already clocked in',
-  'a second clock-in while one punch is open is refused');
+select is(pg_temp.v($$public.clock_in(pg_temp.id('loc_a1'), null, gen_random_uuid())$$), 'ERR 22023 you are already clocked in at A1 Arena',
+  'a second clock-in while one punch is open is refused (naming where the open punch is)');
 select is(pg_temp.v($$public.clock_in(pg_temp.id('loc_a1'), null, null)$$), 'ERR 22023 a punch needs a submission id',
   'a clock-in without a submission id is refused');
 select is(pg_temp.v($$public.clock_in(pg_temp.id('loc_a1'))$$), 'ERR 22023 a punch needs a submission id',
@@ -373,10 +373,10 @@ select pg_temp.act_as('u_staff_a1');
 select is(pg_temp.v($$public.clock_in(gen_random_uuid(), null, gen_random_uuid())$$), 'ERR 42501 not allowed', 'an unknown location gets the same answer');
 select pg_temp.act_as('anon');
 select is(pg_temp.v($$public.clock_in(pg_temp.id('loc_a1'), null, gen_random_uuid())$$), 'ERR 42501 permission denied for function clock_in', 'anon cannot call clock_in');
-select is(pg_temp.v($$public.clock_out(0, gen_random_uuid())$$), 'ERR 42501 permission denied for function clock_out', 'nor clock_out');
+select is(pg_temp.v($$public.clock_out(gen_random_uuid(), 0, gen_random_uuid())$$), 'ERR 42501 permission denied for function clock_out', 'nor clock_out');
 select pg_temp.act_as('service_role');
 select is(pg_temp.v($$public.clock_in(pg_temp.id('loc_a1'), null, gen_random_uuid())$$), 'ERR 42501 not signed in', 'the server key without a user is refused');
-select is(pg_temp.v($$public.clock_out(0, gen_random_uuid())$$), 'ERR 42501 not signed in', 'clock_out too');
+select is(pg_temp.v($$public.clock_out(gen_random_uuid(), 0, gen_random_uuid())$$), 'ERR 42501 not signed in', 'clock_out too');
 -- time_clock view only: no clocking in
 select pg_temp.act_as('postgres');
 insert into public.user_permissions (organization_id, person_id, location_id, module_key, level)
@@ -395,34 +395,34 @@ select is(pg_temp.oval(format('(select shift_id is null from public.time_punches
 -- clock_out
 -- ===========================================================================
 select pg_temp.act_as('u_staff_a1');
-select is(pg_temp.v($$public.clock_out(0, gen_random_uuid())$$), 'ERR 22023 the break must be shorter than the time worked',
+select is(pg_temp.v($$public.clock_out(pg_temp.gid('p1'), 0, gen_random_uuid())$$), 'ERR 22023 the break must be shorter than the time worked',
   'clock-out the same instant as clock-in is refused (no time worked)');
 select pg_temp.act_as('postgres');
 select pg_temp.back('p_staff_a1', interval '3 hours');
 select pg_temp.act_as('u_staff_a1');
-select is(pg_temp.v($$public.clock_out(481, gen_random_uuid())$$), 'ERR 22023 a break is 0 to 480 minutes', 'a break over 480 minutes is refused');
-select is(pg_temp.v($$public.clock_out(-1, gen_random_uuid())$$), 'ERR 22023 a break is 0 to 480 minutes', 'a negative break is refused');
-select is(pg_temp.v($$public.clock_out(180, gen_random_uuid())$$), 'ERR 22023 the break must be shorter than the time worked',
+select is(pg_temp.v($$public.clock_out(pg_temp.gid('p1'), 481, gen_random_uuid())$$), 'ERR 22023 a break is 0 to 480 minutes', 'a break over 480 minutes is refused');
+select is(pg_temp.v($$public.clock_out(pg_temp.gid('p1'), -1, gen_random_uuid())$$), 'ERR 22023 a break is 0 to 480 minutes', 'a negative break is refused');
+select is(pg_temp.v($$public.clock_out(pg_temp.gid('p1'), 180, gen_random_uuid())$$), 'ERR 22023 the break must be shorter than the time worked',
   'a break as long as the time worked is refused');
-select is(pg_temp.v($$public.clock_out(30, null)$$), 'ERR 22023 a punch needs a submission id', 'a clock-out without a submission id is refused');
-select is(pg_temp.v($$public.clock_out(30, pg_temp.id('csid_o1'))$$), pg_temp.gid('p1')::text, 'staff A1 clocks out of their open punch');
+select is(pg_temp.v($$public.clock_out(pg_temp.gid('p1'), 30, null)$$), 'ERR 22023 a punch needs a submission id', 'a clock-out without a submission id is refused');
+select is(pg_temp.v($$public.clock_out(pg_temp.gid('p1'), 30, pg_temp.id('csid_o1'))$$), pg_temp.gid('p1')::text, 'staff A1 clocks out of their open punch');
 select is(pg_temp.oval(format($$(select row(p.clock_out_at = now(), p.break_minutes, p.clock_out_submission_id = pg_temp.id('csid_o1'),
                                          p.clock_out_at - p.clock_in_at) from public.time_punches p where p.id = %L)$$, pg_temp.gid('p1'))),
   '(t,30,t,03:00:00)', 'closed at server time now, with the break and the submission id');
-select is(pg_temp.v($$public.clock_out(45, pg_temp.id('csid_o1'))$$), pg_temp.gid('p1')::text, 'replay: the same clock-out id gives the same punch back');
+select is(pg_temp.v($$public.clock_out(pg_temp.gid('p1'), 45, pg_temp.id('csid_o1'))$$), pg_temp.gid('p1')::text, 'replay: the same clock-out id gives the same punch back');
 select is(pg_temp.oval(format('(select break_minutes from public.time_punches where id = %L)', pg_temp.gid('p1'))), '30',
   'and changes nothing (the first break stays)');
-select is(pg_temp.v($$public.clock_out(0, gen_random_uuid())$$), 'ERR 22023 you are not clocked in', 'a second clock-out is refused');
+select is(pg_temp.v($$public.clock_out(pg_temp.gid('p1'), 0, gen_random_uuid())$$), 'ERR 22023 you are not clocked in', 'a second clock-out is refused');
 select matches(pg_temp.keep('p2', $$public.clock_in(pg_temp.id('loc_a1'), null, pg_temp.id('csid2'))$$), '^[0-9a-f-]{36}$',
   'staff A1 clocks in again right away (the first punch ended now: no overlap)');
 select is(pg_temp.oval(format('(select shift_id = pg_temp.id(%L) from public.time_punches where id = %L)', 's_cur', pg_temp.gid('p2'))), 'true',
   'the second punch links the same current shift (a split shift)');
 select pg_temp.act_as('u_staff_a2');
-select is(pg_temp.v($$public.clock_out(0, gen_random_uuid())$$), 'ERR 22023 you are not clocked in', 'staff A2 has nothing to clock out of');
-select is(pg_temp.v($$public.clock_out(0, pg_temp.id('csid_o1'))$$), 'ERR 22023 you are not clocked in',
+select is(pg_temp.v($$public.clock_out(gen_random_uuid(), 0, gen_random_uuid())$$), 'ERR 22023 you are not clocked in', 'staff A2 has nothing to clock out of');
+select is(pg_temp.v($$public.clock_out(pg_temp.gid('p1'), 0, pg_temp.id('csid_o1'))$$), 'ERR 22023 you are not clocked in',
   'staff A2 cannot replay staff A1''s clock-out id (it finds nothing of theirs)');
 select pg_temp.act_as('u_noaccount');
-select is(pg_temp.v($$public.clock_out(0, gen_random_uuid())$$), 'ERR 42501 not allowed', 'a user without an account cannot clock out');
+select is(pg_temp.v($$public.clock_out(pg_temp.gid('p2'), 0, gen_random_uuid())$$), 'ERR 42501 not allowed', 'a user without an account cannot clock out');
 
 -- ===========================================================================
 -- Shift links
@@ -444,14 +444,14 @@ select is(pg_temp.oval(format('(select shift_id = pg_temp.id(%L) from public.tim
 select pg_temp.act_as('postgres');
 select pg_temp.back('p_staff_a2', interval '25 hours');
 select pg_temp.act_as('u_staff_a2');
-select is(pg_temp.v($$public.clock_out(0, gen_random_uuid())$$), 'ERR 22023 this punch is over 24 hours long; ask a manager to fix it',
+select is(pg_temp.v($$public.clock_out(pg_temp.gid('pa2'), 0, gen_random_uuid())$$), 'ERR 22023 this punch is over 24 hours long; ask a manager to fix it',
   'a punch open more than 24 hours cannot be clocked out by its person');
 select pg_temp.act_as('u_staff_b1');
 select matches(pg_temp.keep('pb1', $$public.clock_in(pg_temp.id('loc_b1'), null, pg_temp.id('csid_b1'))$$), '^[0-9a-f-]{36}$',
   'staff B1 clocks in at B1');
 select is(pg_temp.oval(format('(select shift_id is null from public.time_punches where id = %L)', pg_temp.gid('pb1'))), 'true',
   'their shift in a draft schedule is not linked');
-select is(pg_temp.v($$public.clock_in(pg_temp.id('loc_b1'), pg_temp.id('s_draft'), gen_random_uuid())$$), 'ERR 22023 you are already clocked in',
+select is(pg_temp.v($$public.clock_in(pg_temp.id('loc_b1'), pg_temp.id('s_draft'), gen_random_uuid())$$), 'ERR 22023 you are already clocked in at B1 Pool',
   'already clocked in');
 
 -- Explicit link of a current shift by the org admin, and the submission id used at another location
@@ -546,7 +546,8 @@ select pg_temp.act_as('postgres');
 select pg_temp.module('loc_a1', 'time_clock', false);
 select pg_temp.act_as('u_staff_a1');
 select is(pg_temp.cnt('time_punches'), 0::bigint, 'with time_clock off at A1, staff A1 reads none of their A1 punches');
-select is(pg_temp.v($$public.clock_out(0, gen_random_uuid())$$), 'ERR 42501 not allowed', 'and cannot clock out of the A1 punch');
+select is(pg_temp.v($$public.clock_out(pg_temp.gid('p2'), 0, gen_random_uuid())$$), 'ERR 22023 the break must be shorter than the time worked',
+  'but may still close their own open A1 punch (20261213000200 L6: it reaches the break rule; the close itself is in 560)');
 select is(pg_temp.v($$public.clock_in(pg_temp.id('loc_a1'), null, pg_temp.id('csid2'))$$), 'ERR 42501 not allowed', 'nor replay a clock-in there');
 select pg_temp.act_as('u_orgadmin_a');
 select is(pg_temp.cnt('time_punches', format('location_id = %L', pg_temp.id('loc_a1'))), 0::bigint, 'the org admin reads no A1 punch either');
@@ -563,17 +564,17 @@ select pg_temp.act_as('postgres');
 select pg_temp.fill('time_clock_punch', 'u_staff_b1');
 select pg_temp.back('p_staff_b1', interval '1 hour');
 select pg_temp.act_as('u_staff_b1');
-select is(pg_temp.v($$public.clock_out(0, gen_random_uuid())$$), 'ERR PT429 slow down', 'over the limit, clock_out is refused with PT429');
+select is(pg_temp.v($$public.clock_out(pg_temp.gid('pb1'), 0, gen_random_uuid())$$), 'ERR PT429 slow down', 'over the limit, clock_out is refused with PT429');
 select is(pg_temp.v($$public.clock_in(pg_temp.id('loc_b1'), null, pg_temp.id('csid_b1'))$$), pg_temp.gid('pb1')::text,
   'but replaying the clock-in still answers with the first punch');
 select pg_temp.act_as('postgres');
 select pg_temp.reset_limits();
 select pg_temp.act_as('u_staff_b1');
-select is(pg_temp.v($$public.clock_out(0, pg_temp.id('csid_ob1'))$$), pg_temp.gid('pb1')::text, 'after the window, clock_out works');
+select is(pg_temp.v($$public.clock_out(pg_temp.gid('pb1'), 0, pg_temp.id('csid_ob1'))$$), pg_temp.gid('pb1')::text, 'after the window, clock_out works');
 select pg_temp.act_as('postgres');
 select pg_temp.fill('time_clock_punch', 'u_staff_b1');
 select pg_temp.act_as('u_staff_b1');
-select is(pg_temp.v($$public.clock_out(0, pg_temp.id('csid_ob1'))$$), pg_temp.gid('pb1')::text, 'a clock-out replay is free too');
+select is(pg_temp.v($$public.clock_out(pg_temp.gid('pb1'), 0, pg_temp.id('csid_ob1'))$$), pg_temp.gid('pb1')::text, 'a clock-out replay is free too');
 select is(pg_temp.v($$public.clock_in(pg_temp.id('loc_b1'), null, gen_random_uuid())$$), 'ERR PT429 slow down', 'a new clock-in over the limit is refused');
 select pg_temp.act_as('postgres');
 select pg_temp.reset_limits();
