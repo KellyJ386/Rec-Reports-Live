@@ -1,7 +1,8 @@
 // Scheduling services: bookings, weekly series, free spaces, booking task templates, coverage
 // rules and coverage gaps. Reads go through the caller's session client, so RLS decides what is
 // visible. Every change is a database RPC (no table write exists for tenants). A contact name and
-// note are personal free text: they are read only for the booking detail page and never logged.
+// note are personal free text: no tenant can select those columns (20261211000200); they are read
+// only through booking_contact (facility_schedule edit) for the booking detail page, never logged.
 import { createClient } from '@/lib/supabase/server';
 import type { Tables } from '@/lib/supabase/database.types';
 import { failure, ok, type DbErrorLike, type Result } from '@/lib/db-errors';
@@ -31,9 +32,11 @@ export type BookingRow = Pick<
   | 'cleanup_minutes'
   | 'status'
 >;
-/** The detail page also reads the contact, which lists never do. */
+/** The detail page also reads whether hours were overridden and when it was cancelled. */
 export type BookingDetail = BookingRow &
-  Pick<Tables<'bookings'>, 'contact_name' | 'contact_note' | 'hours_override' | 'cancelled_at'>;
+  Pick<Tables<'bookings'>, 'hours_override' | 'cancelled_at'>;
+/** A booking's contact: only for facility_schedule editors, through booking_contact. */
+export type BookingContact = { contact_name: string | null; contact_note: string | null };
 export type SeriesRow = Pick<
   Tables<'booking_series'>,
   | 'id'
@@ -90,7 +93,8 @@ export type CoverageGap = {
 
 const BOOKING_COLUMNS =
   'id, location_id, space_id, series_id, title, kind, start_at, end_at, setup_minutes, cleanup_minutes, status';
-const DETAIL_COLUMNS = `${BOOKING_COLUMNS}, contact_name, contact_note, hours_override, cancelled_at`;
+// Never contact_name or contact_note (and never *): authenticated cannot select those columns.
+const DETAIL_COLUMNS = `${BOOKING_COLUMNS}, hours_override, cancelled_at`;
 const SERIES_COLUMNS =
   'id, location_id, space_id, title, kind, days_of_week, start_time, duration_minutes, starts_on, ends_on, booking_count, cancelled_from';
 const TEMPLATE_COLUMNS =
@@ -140,7 +144,7 @@ export async function listBookings(
   );
 }
 
-/** One booking with its contact, or null when it is not visible to the caller. */
+/** One booking (without its contact), or null when it is not visible to the caller. */
 export async function getBooking(orgId: string, id: string): Promise<Result<BookingDetail | null>> {
   const supabase = await createClient();
   const { data, error } = await supabase
@@ -150,6 +154,18 @@ export async function getBooking(orgId: string, id: string): Promise<Result<Book
     .eq('id', id)
     .maybeSingle();
   return done(error, (data as BookingDetail | null) ?? null);
+}
+
+/**
+ * The contact name and note of a booking. Only for facility_schedule >= edit at its location: the
+ * database refuses anyone else (42501), so call it only for people who can edit the booking.
+ */
+export async function getBookingContact(bookingId: string): Promise<Result<BookingContact>> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc('booking_contact', { p_booking_id: bookingId });
+  if (error) return failure(error);
+  const row = data?.[0];
+  return ok({ contact_name: row?.contact_name ?? null, contact_note: row?.contact_note ?? null });
 }
 
 export async function getSeries(orgId: string, id: string): Promise<Result<SeriesRow | null>> {
@@ -273,7 +289,9 @@ export async function cancelBooking(bookingId: string): Promise<Result<null>> {
 
 /**
  * Book every date of a weekly pattern in one go. `series_id` is null when nothing was written
- * (a clash or a closed date without skip mode; no date left with it). Same submission id: same answer.
+ * (a clash or a closed date without skip mode; no date left with it). Dates whose start time a
+ * clock change skips or repeats are never booked and come back in `dst_dates`. Same submission id:
+ * same answer.
  */
 export async function createBookingSeries(input: SeriesCreate): Promise<Result<SeriesOutcome>> {
   const supabase = await createClient();
@@ -297,12 +315,21 @@ export async function createBookingSeries(input: SeriesCreate): Promise<Result<S
   });
   if (error) return failure(error);
   const row = data?.[0];
-  if (!row) return ok({ series_id: null, booking_count: 0, clash_dates: [], closed_dates: [] });
+  if (!row) {
+    return ok({
+      series_id: null,
+      booking_count: 0,
+      clash_dates: [],
+      closed_dates: [],
+      dst_dates: [],
+    });
+  }
   return ok({
     series_id: row.series_id,
     booking_count: row.booking_count,
     clash_dates: row.clash_dates ?? [],
     closed_dates: row.closed_dates ?? [],
+    dst_dates: row.dst_dates ?? [],
   });
 }
 

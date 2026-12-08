@@ -562,7 +562,7 @@ select is(pg_temp.v(format($$(select row(s.series_id is null, s.booking_count, c
 select matches(pg_temp.v(format($$(select row(s.*)::text from public.create_booking_series(%L::uuid, %L::uuid, 'Pool club', 'program', array[1, 2], '09:00', 60,
                                     %L::date, %L::date, %L::uuid, p_skip_conflicts => true) s)$$,
                            pg_temp.id('loc_a1'), pg_temp.id('space_a1'), pg_temp.mon() + 14, pg_temp.mon() + 22, pg_temp.id('ser_pool2'))),
-  format('^\([0-9a-f-]{36},2,\{\},"\{%s,%s\}"\)$', pg_temp.mon() + 15, pg_temp.mon() + 22), 'with skip: the two Mondays are booked, the Tuesdays reported');
+  format('^\([0-9a-f-]{36},2,\{\},"\{%s,%s\}",\{\}\)$', pg_temp.mon() + 15, pg_temp.mon() + 22), 'with skip: the two Mondays are booked, the Tuesdays reported');
 select is(pg_temp.ocnt('bookings', $$title = 'Pool club' and series_id is not null and client_submission_id is null$$), 2::bigint,
   'series bookings carry the series, not a submission id');
 select pg_temp.act_as('u_orgadmin_b');

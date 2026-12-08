@@ -582,6 +582,12 @@ describe('Phase 5a messages (facility schedule)', () => {
       ['Court A is closed at that time', 'closed'],
       ['that time is outside the opening hours of Court A', 'outside_hours'],
       ['a space with future bookings cannot move to or from a parent space', 'space_has_bookings'],
+      // Phase 5a review fixes (20261211000200)
+      ['Court A is closed during the setup or cleanup time', 'closed'],
+      [
+        'Court A has future bookings. Cancel or move its future bookings first.',
+        'space_has_bookings',
+      ],
     ] as const) {
       expect(mapDbError({ code: '23514', message, details })).toBe(message);
     }
@@ -650,6 +656,7 @@ describe('Phase 5a messages (facility schedule)', () => {
       'that submission id was already used',
       'this location is archived',
       'unknown space at this location',
+      'the space of this booking is archived: cancel the booking, or restore the space first',
     ];
     for (const message of texts) {
       const out = mapDbError({ code: '22023', message });

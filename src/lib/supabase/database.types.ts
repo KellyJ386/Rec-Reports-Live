@@ -323,6 +323,7 @@ export type Database = {
           booking_count: number
           skipped_clash_dates: string[]
           skipped_closed_dates: string[]
+          skipped_dst_dates: string[]
           cancelled_from: string | null
           hours_override: boolean
           created_by_person_id: string
@@ -349,6 +350,7 @@ export type Database = {
           booking_count?: number
           skipped_clash_dates?: string[]
           skipped_closed_dates?: string[]
+          skipped_dst_dates?: string[]
           cancelled_from?: string | null
           hours_override?: boolean
           created_by_person_id: string
@@ -375,6 +377,7 @@ export type Database = {
           booking_count?: number
           skipped_clash_dates?: string[]
           skipped_closed_dates?: string[]
+          skipped_dst_dates?: string[]
           cancelled_from?: string | null
           hours_override?: boolean
           created_by_person_id?: string
@@ -4987,7 +4990,7 @@ export type Database = {
       }
       create_booking_series: {
         Args: { p_location_id: string; p_space_id: string; p_title: string; p_kind: string; p_days_of_week: number[]; p_start_time: string; p_duration_minutes: number; p_starts_on: string; p_ends_on: string; p_client_submission_id: string; p_setup_minutes?: number; p_cleanup_minutes?: number; p_contact_name?: string | null; p_contact_note?: string | null; p_skip_conflicts?: boolean; p_override?: boolean }
-        Returns: { series_id: string | null; booking_count: number; clash_dates: string[]; closed_dates: string[] }[]
+        Returns: { series_id: string | null; booking_count: number; clash_dates: string[]; closed_dates: string[]; dst_dates: string[] }[]
       }
       cancel_booking_series: {
         Args: { p_series_id: string; p_from: string }
@@ -5012,6 +5015,10 @@ export type Database = {
       archive_coverage_rule: {
         Args: { p_rule_id: string; p_archived?: boolean }
         Returns: undefined
+      }
+      booking_contact: {
+        Args: { p_booking_id: string }
+        Returns: { contact_name: string | null; contact_note: string | null }[]
       }
       coverage_gaps: {
         Args: { p_location_id: string; p_from: string; p_to: string }

@@ -266,6 +266,7 @@ describe('series sentences', () => {
       booking_count: 0,
       clash_dates: ['2026-12-14'],
       closed_dates: ['2026-12-25'],
+      dst_dates: [],
     };
     const all = describeSeriesOutcome(none, false);
     expect(all.written).toBe(false);
@@ -277,10 +278,22 @@ describe('series sentences', () => {
     expect(skipped.message).not.toContain('Skip dates that clash');
     expect(
       describeSeriesOutcome(
-        { series_id: null, booking_count: 0, clash_dates: [], closed_dates: [] },
+        { series_id: null, booking_count: 0, clash_dates: [], closed_dates: [], dst_dates: [] },
         true,
       ).message,
     ).toBe('Nothing was booked. No dates were left.');
+    expect(
+      describeSeriesOutcome(
+        {
+          series_id: null,
+          booking_count: 0,
+          clash_dates: [],
+          closed_dates: [],
+          dst_dates: ['2027-03-14'],
+        },
+        false,
+      ).message,
+    ).toBe('Nothing was booked. Clock change, book these by hand: Sun Mar 14.');
   });
 
   it('lists the skipped and closed dates after a write', () => {
@@ -290,16 +303,17 @@ describe('series sentences', () => {
         booking_count: 10,
         clash_dates: ['2026-12-14'],
         closed_dates: ['2026-12-25'],
+        dst_dates: ['2027-11-07'],
       },
       true,
     );
     expect(out.written).toBe(true);
     expect(out.message).toBe(
-      'Booked 10 times. Skipped, already booked: Mon Dec 14. Skipped, closed or outside opening hours: Fri Dec 25.',
+      'Booked 10 times. Skipped, already booked: Mon Dec 14. Skipped, closed or outside opening hours: Fri Dec 25. Clock change, book these by hand: Sun Nov 7.',
     );
     expect(
       describeSeriesOutcome(
-        { series_id: 's', booking_count: 1, clash_dates: [], closed_dates: [] },
+        { series_id: 's', booking_count: 1, clash_dates: [], closed_dates: [], dst_dates: [] },
         false,
       ).message,
     ).toBe('Booked 1 time.');

@@ -5,7 +5,7 @@
 begin;
 -- Needed by `supabase test db` (a no-op if pgTAP is already there, as in scripts/db/test-local.sh).
 create extension if not exists pgtap with schema extensions;
-select plan(280 + 18 * (select count(*)::int from pg_class c
+select plan(282 + 18 * (select count(*)::int from pg_class c
   where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p') and (c.relname = 'organizations'
     or exists (select 1 from pg_attribute a where a.attrelid = c.oid and a.attname = 'organization_id' and not a.attisdropped))));
 
@@ -800,7 +800,9 @@ insert into cases values
   (104, 'archive_booking_task_template', $$public.archive_booking_task_template(pg_temp.id('btt_a'))$$, '^ERR 42501$', '^$'),
   (105, 'save_coverage_rule',           $$public.save_coverage_rule(pg_temp.id('loc_a1'), pg_temp.id('pos_a'), 1, 'game')$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
   (106, 'archive_coverage_rule',        $$public.archive_coverage_rule(pg_temp.id('cov_a'))$$, '^ERR 42501$', '^$'),
-  (107, 'coverage_gaps',                $$(select count(*) from public.coverage_gaps(pg_temp.id('loc_a1'), now(), now() + interval '7 days'))$$, '^ERR 42501$', '^[0-9]+$');
+  (107, 'coverage_gaps',                $$(select count(*) from public.coverage_gaps(pg_temp.id('loc_a1'), now(), now() + interval '7 days'))$$, '^ERR 42501$', '^[0-9]+$'),
+  -- Phase 5a review fixes (20261211000200): the contact of a booking (facility_schedule edit; the cancelled Matrix booking)
+  (108, 'booking_contact',              $$(select count(*) from public.booking_contact((select b.id from public.bookings b where b.title = 'Matrix booking')))$$, '^ERR 42501$', '^1$');
 
 -- Every function a signed-in user can call through /rpc is in the table above (a new one must be added on purpose).
 select is((select coalesce(string_agg(p.proname, ', ' order by p.proname), '') from pg_proc p

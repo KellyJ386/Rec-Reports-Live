@@ -403,6 +403,11 @@ const TRIGGER_MESSAGES: ReadonlyArray<readonly [string, string]> = [
     'Only a facility schedule admin can book outside opening hours or in a closure.',
   ],
   ['a booking needs a submission id', 'Reload the page and try again.'],
+  // Phase 5a review fixes (20261211000200).
+  [
+    'the space of this booking is archived',
+    'The space of this booking is archived. Cancel the booking, or restore the space first.',
+  ],
   ['a series needs a submission id', 'Reload the page and try again.'],
   ['a title needs 1 to 200 characters', 'A title needs 1 to 200 characters.'],
   ['choose a kind of booking', 'Choose a kind of booking.'],

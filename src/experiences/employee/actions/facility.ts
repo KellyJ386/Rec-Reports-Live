@@ -77,7 +77,7 @@ export async function createBookingAction(
 
 /**
  * A weekly booking. All or nothing unless "skip" is ticked. The answer lists the dates left out,
- * so a result with skipped or closed dates stays on the form instead of redirecting.
+ * so a result with skipped, closed or clock-change dates stays on the form instead of redirecting.
  */
 export async function createSeriesAction(
   _previous: AdminFormState,
@@ -103,7 +103,11 @@ export async function createSeriesAction(
   const outcome = describeSeriesOutcome(result.data, parsed.data.skip_conflicts === true);
   if (!outcome.written) return bad(formData, outcome.message);
   revalidatePath(FACILITY);
-  if (result.data.clash_dates.length > 0 || result.data.closed_dates.length > 0) {
+  if (
+    result.data.clash_dates.length > 0 ||
+    result.data.closed_dates.length > 0 ||
+    result.data.dst_dates.length > 0
+  ) {
     return good(outcome.message);
   }
   redirect(

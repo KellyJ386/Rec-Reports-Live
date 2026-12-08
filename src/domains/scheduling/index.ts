@@ -16,6 +16,7 @@ export {
   createBookingSeries,
   findFreeSpaces,
   getBooking,
+  getBookingContact,
   getSeries,
   listBookingTaskTemplates,
   listBookings,
@@ -25,6 +26,7 @@ export {
   updateBooking,
 } from './service';
 export type {
+  BookingContact,
   BookingDetail,
   BookingRow,
   CoverageGap,

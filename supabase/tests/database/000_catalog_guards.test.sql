@@ -346,7 +346,9 @@ select is((select coalesce(string_agg(sig, ', ' order by sig), '') from gf
                                  'create_booking', 'update_booking', 'cancel_booking', 'create_booking_series',
                                  'cancel_booking_series', 'find_free_spaces', 'save_booking_task_template',
                                  'archive_booking_task_template', 'save_coverage_rule', 'archive_coverage_rule',
-                                 'coverage_gaps')),
+                                 'coverage_gaps',
+                                 -- Phase 5a review fixes (20261211000200): contacts, facility_schedule edit only
+                                 'booking_contact')),
   '', 'only the reviewed SECURITY DEFINER functions in public are callable by authenticated through /rpc (add new ones here on purpose)');
 
 select is((select coalesce(string_agg(x, ', '), '') from unnest(array[
@@ -387,7 +389,9 @@ select is((select coalesce(string_agg(x, ', '), '') from unnest(array[
              'create_booking', 'update_booking', 'cancel_booking', 'create_booking_series',
              'cancel_booking_series', 'find_free_spaces', 'save_booking_task_template',
              'archive_booking_task_template', 'save_coverage_rule', 'archive_coverage_rule',
-             'coverage_gaps']) x
+             'coverage_gaps',
+             -- Phase 5a review fixes (20261211000200)
+             'booking_contact']) x
            where not exists (select 1 from gf where gf.nspname = 'public' and gf.proname = x and gf.prosecdef)),
   '', 'the /rpc allowlist has no stale entries');
 

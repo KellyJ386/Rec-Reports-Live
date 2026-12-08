@@ -19,6 +19,7 @@ import {
   formatBookingSpan,
   formatDateLong,
   getBooking,
+  getBookingContact,
   getSeries,
   kindLabel,
   localDateOf,
@@ -58,7 +59,12 @@ export default async function BookingPage({
   const space = spaces.find((s) => s.id === booking.space_id);
   const cancelled = booking.status === 'cancelled';
   const ended = Date.parse(booking.end_at) <= currentTimeMs();
-  const changeable = canEdit && !cancelled && !ended;
+  // The contact is for the people who can change the booking (facility_schedule edit): the
+  // database gives it to nobody else, so it is not even asked for otherwise.
+  const contactRes = canEdit ? await getBookingContact(booking.id) : null;
+  const contact = contactRes && contactRes.ok ? contactRes.data : null;
+  // The edit form replaces every field, contact included: without the contact it is not shown.
+  const changeable = canEdit && contact !== null && !cancelled && !ended;
   const day = localDateOf(Date.parse(booking.start_at), zone);
   const back = buildHref('/app/facility', { location: booking.location_id, date: day });
   const seriesRow = series && series.ok ? series.data : null;
@@ -95,13 +101,14 @@ export default async function BookingPage({
           {formatDateLong(seriesRow.starts_on)} to {formatDateLong(seriesRow.ends_on)}.
         </p>
       ) : null}
-      {booking.contact_name || booking.contact_note ? (
+      {contactRes && !contactRes.ok ? <ErrorMessage message={contactRes.message} /> : null}
+      {contact && (contact.contact_name || contact.contact_note) ? (
         <p>
-          Contact: {booking.contact_name ?? 'No name'}
-          {booking.contact_note ? (
+          Contact: {contact.contact_name ?? 'No name'}
+          {contact.contact_note ? (
             <>
               <br />
-              {booking.contact_note}
+              {contact.contact_note}
             </>
           ) : null}
         </p>
@@ -122,8 +129,8 @@ export default async function BookingPage({
                 space_id: booking.space_id,
                 setup_minutes: booking.setup_minutes,
                 cleanup_minutes: booking.cleanup_minutes,
-                contact_name: booking.contact_name,
-                contact_note: booking.contact_note,
+                contact_name: contact?.contact_name ?? null,
+                contact_note: contact?.contact_note ?? null,
               }}
             />
             <p>

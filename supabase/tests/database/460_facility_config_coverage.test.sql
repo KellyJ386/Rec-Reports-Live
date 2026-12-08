@@ -594,8 +594,12 @@ select is(pg_temp.ocnt('tasks', format($$source_event_id = %L and task_template_
 -- ===========================================================================
 -- Spaces: restoring an archived child that clashes with the parent's bookings
 -- ===========================================================================
+-- Since 20261211000200 (M1) a space with future bookings cannot be archived (470 tests that); this
+-- section stands for a space archived before that migration, so the trigger is off for the archive.
 select pg_temp.act_as('postgres');
+alter table public.spaces disable trigger spaces_booking_archive;
 update public.spaces set archived_at = now() where id = pg_temp.id('court_b');
+alter table public.spaces enable trigger spaces_booking_archive;
 select pg_temp.act_as('u_manager_a1');
 select is(pg_temp.ocnt('booking_space_holds', format('space_id = %L and active', pg_temp.id('court_b'))), 2::bigint,
   'Court B (now archived) keeps its holds (its own game, and the Gym game''s)');

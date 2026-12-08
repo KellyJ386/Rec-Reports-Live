@@ -336,6 +336,8 @@ export type SeriesOutcome = {
   booking_count: number;
   clash_dates: readonly string[];
   closed_dates: readonly string[];
+  /** Dates whose local start time a clock change skips or repeats: never booked, book them by hand. */
+  dst_dates: readonly string[];
 };
 
 /**
@@ -348,13 +350,19 @@ export function describeSeriesOutcome(
 ): { written: boolean; message: string } {
   const clashes = outcome.clash_dates.length;
   const closed = outcome.closed_dates.length;
+  const dst = outcome.dst_dates.length;
+  const dstText = `Clock change, book these by hand: ${formatDateList(outcome.dst_dates)}.`;
   if (outcome.series_id === null) {
     const parts: string[] = [];
     if (clashes > 0) parts.push(`Already booked on: ${formatDateList(outcome.clash_dates)}.`);
     if (closed > 0) {
       parts.push(`Closed or outside opening hours on: ${formatDateList(outcome.closed_dates)}.`);
     }
-    const hint = skipConflicts ? '' : ' Tick "Skip dates that clash" to book the other dates.';
+    const hint =
+      skipConflicts || clashes + closed === 0
+        ? ''
+        : ' Tick "Skip dates that clash" to book the other dates.';
+    if (dst > 0) parts.push(dstText);
     return {
       written: false,
       message:
@@ -372,5 +380,6 @@ export function describeSeriesOutcome(
       `Skipped, closed or outside opening hours: ${formatDateList(outcome.closed_dates)}.`,
     );
   }
+  if (dst > 0) parts.push(dstText);
   return { written: true, message: parts.join(' ') };
 }

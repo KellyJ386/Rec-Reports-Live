@@ -40,6 +40,7 @@ import {
   createBookingSeries,
   findFreeSpaces,
   getBooking,
+  getBookingContact,
   listBookings,
   listBookingTaskTemplates,
   listCoverageRules,
@@ -149,7 +150,13 @@ describe('scheduling service: bookings', () => {
   it('create_booking_series returns the series answer, nothing written included', async () => {
     rpcResult = {
       data: [
-        { series_id: null, booking_count: 0, clash_dates: ['2026-12-14'], closed_dates: null },
+        {
+          series_id: null,
+          booking_count: 0,
+          clash_dates: ['2026-12-14'],
+          closed_dates: null,
+          dst_dates: ['2027-03-14'],
+        },
       ],
       error: null,
     };
@@ -170,7 +177,13 @@ describe('scheduling service: bookings', () => {
     });
     expect(res).toEqual({
       ok: true,
-      data: { series_id: null, booking_count: 0, clash_dates: ['2026-12-14'], closed_dates: [] },
+      data: {
+        series_id: null,
+        booking_count: 0,
+        clash_dates: ['2026-12-14'],
+        closed_dates: [],
+        dst_dates: ['2027-03-14'],
+      },
     });
     expect(calls[0]?.args).toMatchObject({
       p_days_of_week: [1],
@@ -279,19 +292,29 @@ describe('scheduling service: reads', () => {
     expect(filters).toContainEqual(['gt', ['end_at', '2026-12-11T01:00:00.000Z']]);
   });
 
-  it('reads the contact only for one booking', async () => {
-    rows = [{ id: ID, contact_name: 'Pat' }];
-    const res = await getBooking(ID2, ID);
-    expect(res.ok && res.data?.contact_name).toBe('Pat');
-    const listed = filters.filter((f) => f[0] === 'from');
-    expect(String((listed[0]?.[1] as string[])[1])).toContain('contact_name');
-    filters.length = 0;
+  it('never selects the contact columns (or *); the contact comes from booking_contact', async () => {
+    rows = [{ id: ID }];
+    await getBooking(ID2, ID);
     await listBookings(ID2, ID, {
       start: '2026-12-11T05:00:00.000Z',
       end: '2026-12-12T05:00:00.000Z',
     });
-    const columns = String((filters.find((f) => f[0] === 'from')?.[1] as string[])[1]);
-    expect(columns).not.toContain('contact');
+    const selects = filters
+      .filter((f) => f[0] === 'from')
+      .map((f) => String((f[1] as string[])[1]));
+    expect(selects).toHaveLength(2);
+    for (const columns of selects) {
+      expect(columns).not.toContain('contact');
+      expect(columns).not.toContain('*');
+    }
+    rpcResult = { data: [{ contact_name: 'Pat', contact_note: null }], error: null };
+    expect(await getBookingContact(ID)).toEqual({
+      ok: true,
+      data: { contact_name: 'Pat', contact_note: null },
+    });
+    expect(calls.at(-1)).toEqual({ name: 'booking_contact', args: { p_booking_id: ID } });
+    rpcResult = { data: null, error: { code: '42501', message: 'not allowed' } };
+    expect((await getBookingContact(ID)).ok).toBe(false);
   });
 
   it('hides archived templates and rules unless asked', async () => {

@@ -432,14 +432,14 @@ select pg_temp.act_as('u_manager_a1');
 select matches(pg_temp.v(pg_temp.bkt('court_a', 'Blocker', pg_temp.lt(pg_temp.d(7), '07:00'), pg_temp.lt(pg_temp.d(7), '08:00'))),
   '^[0-9a-f-]{36}$', 'a one-off booking of Court A at 7 AM a week after D');
 select is(pg_temp.v(pg_temp.ser('court_a', 'Morning club', array[extract(isodow from pg_temp.d())::int], '07:00', pg_temp.d(), pg_temp.d(21), 'ser_1')),
-  format('(,0,{%s},{})', pg_temp.d(7)),
+  format('(,0,{%s},{},{})', pg_temp.d(7)),
   'gate: a 4-week series with one clash, all or nothing: no series, 0 bookings, and the clash date');
 select is(pg_temp.ocnt('bookings', $$title = 'Morning club'$$) + pg_temp.ocnt('booking_series', $$title = 'Morning club'$$), 0::bigint,
   'and nothing was written (no series, no booking)');
 select is(pg_temp.ocnt('outbox_events', format($$type = 'booking.confirmed' and created_at = now() and entity_id not in (select id from public.bookings)$$)),
   0::bigint, 'and no event of a rolled-back booking is left');
 select matches(pg_temp.v(pg_temp.ser('court_a', 'Morning club', array[extract(isodow from pg_temp.d())::int], '07:00', pg_temp.d(), pg_temp.d(21), 'ser_2', true)),
-  format('^\([0-9a-f-]{36},3,\{%s\},\{\}\)$', pg_temp.d(7)),
+  format('^\([0-9a-f-]{36},3,\{%s\},\{\},\{\}\)$', pg_temp.d(7)),
   'gate: the same series with skip: written, 3 bookings, the clash date skipped');
 select is(pg_temp.ocnt('bookings', $$title = 'Morning club' and status = 'confirmed'$$), 3::bigint, 'three bookings of the series exist');
 select is(pg_temp.ocnt('booking_series', format($$title = 'Morning club' and booking_count = 3 and skipped_clash_dates = '{%s}' and skipped_closed_dates = '{}'$$, pg_temp.d(7))),
@@ -449,7 +449,7 @@ select is(pg_temp.ocnt('outbox_events', $$type = 'booking.confirmed' and entity_
 select is(pg_temp.ocnt('bookings', format($$title = 'Morning club' and (start_at at time zone 'America/New_York')::date = %L$$, pg_temp.d(7))),
   0::bigint, 'none on the clash date');
 select is(pg_temp.v(pg_temp.ser('court_a', 'Morning club', array[extract(isodow from pg_temp.d())::int], '07:00', pg_temp.d(), pg_temp.d(21), 'ser_2', true)),
-  pg_temp.v(format($$(select row(s.id, s.booking_count, s.skipped_clash_dates, s.skipped_closed_dates)::text from public.booking_series s where s.title = 'Morning club')$$)),
+  pg_temp.v(format($$(select row(s.id, s.booking_count, s.skipped_clash_dates, s.skipped_closed_dates, s.skipped_dst_dates)::text from public.booking_series s where s.title = 'Morning club')$$)),
   'sending the same series again (same submission id) returns the first answer');
 select is(pg_temp.ocnt('bookings', $$title = 'Morning club'$$), 3::bigint, 'and writes nothing more');
 
