@@ -117,6 +117,146 @@ export type Database = {
           },
         ]
       }
+      asset_categories: {
+        Row: {
+          id: string
+          organization_id: string
+          key: string
+          label: string
+          sort_order: number
+          archived_at: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          key: string
+          label: string
+          sort_order?: number
+          archived_at?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          key?: string
+          label?: string
+          sort_order?: number
+          archived_at?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "asset_categories_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      assets: {
+        Row: {
+          id: string
+          organization_id: string
+          location_id: string
+          space_id: string | null
+          category_id: string
+          name: string
+          tag: string | null
+          make: string | null
+          model: string | null
+          serial: string | null
+          installed_on: string | null
+          status: string
+          out_of_service_reason: string | null
+          status_changed_at: string | null
+          archived_at: string | null
+          created_by_person_id: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          location_id: string
+          space_id?: string | null
+          category_id: string
+          name: string
+          tag?: string | null
+          make?: string | null
+          model?: string | null
+          serial?: string | null
+          installed_on?: string | null
+          status?: string
+          out_of_service_reason?: string | null
+          status_changed_at?: string | null
+          archived_at?: string | null
+          created_by_person_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          location_id?: string
+          space_id?: string | null
+          category_id?: string
+          name?: string
+          tag?: string | null
+          make?: string | null
+          model?: string | null
+          serial?: string | null
+          installed_on?: string | null
+          status?: string
+          out_of_service_reason?: string | null
+          status_changed_at?: string | null
+          archived_at?: string | null
+          created_by_person_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "assets_category_id_organization_id_fkey"
+            columns: ["category_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "asset_categories"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "assets_created_by_person_id_organization_id_fkey"
+            columns: ["created_by_person_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "assets_location_id_organization_id_fkey"
+            columns: ["location_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "locations"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "assets_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "assets_space_id_organization_id_location_id_fkey"
+            columns: ["space_id", "organization_id", "location_id"]
+            isOneToOne: false
+            referencedRelation: "spaces"
+            referencedColumns: ["id", "organization_id", "location_id"]
+          },
+        ]
+      }
       audit_log: {
         Row: {
           id: number
@@ -2011,6 +2151,203 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "organizations"
             referencedColumns: ["id"]
+          },
+        ]
+      }
+      maintenance_plans: {
+        Row: {
+          id: string
+          organization_id: string
+          location_id: string
+          asset_id: string
+          title: string
+          interval_count: number
+          interval_unit: string
+          next_due_on: string
+          priority: string
+          default_assignee_person_id: string | null
+          archived_at: string | null
+          created_by_person_id: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          location_id: string
+          asset_id: string
+          title: string
+          interval_count: number
+          interval_unit: string
+          next_due_on: string
+          priority?: string
+          default_assignee_person_id?: string | null
+          archived_at?: string | null
+          created_by_person_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          location_id?: string
+          asset_id?: string
+          title?: string
+          interval_count?: number
+          interval_unit?: string
+          next_due_on?: string
+          priority?: string
+          default_assignee_person_id?: string | null
+          archived_at?: string | null
+          created_by_person_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "maintenance_plans_asset_id_organization_id_location_id_fkey"
+            columns: ["asset_id", "organization_id", "location_id"]
+            isOneToOne: false
+            referencedRelation: "assets"
+            referencedColumns: ["id", "organization_id", "location_id"]
+          },
+          {
+            foreignKeyName: "maintenance_plans_created_by_person_id_organization_id_fkey"
+            columns: ["created_by_person_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "maintenance_plans_default_assignee_person_id_organization__fkey"
+            columns: ["default_assignee_person_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "maintenance_plans_location_id_organization_id_fkey"
+            columns: ["location_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "locations"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "maintenance_plans_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      maintenance_requests: {
+        Row: {
+          id: string
+          organization_id: string
+          location_id: string
+          space_id: string | null
+          asset_id: string | null
+          summary: string
+          urgency: string
+          status: string
+          decline_reason: string | null
+          work_order_id: string | null
+          reported_by_person_id: string
+          client_submission_id: string
+          events_capped: boolean
+          triaged_at: string | null
+          triaged_by_person_id: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          location_id: string
+          space_id?: string | null
+          asset_id?: string | null
+          summary: string
+          urgency?: string
+          status?: string
+          decline_reason?: string | null
+          work_order_id?: string | null
+          reported_by_person_id: string
+          client_submission_id: string
+          events_capped?: boolean
+          triaged_at?: string | null
+          triaged_by_person_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          location_id?: string
+          space_id?: string | null
+          asset_id?: string | null
+          summary?: string
+          urgency?: string
+          status?: string
+          decline_reason?: string | null
+          work_order_id?: string | null
+          reported_by_person_id?: string
+          client_submission_id?: string
+          events_capped?: boolean
+          triaged_at?: string | null
+          triaged_by_person_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "maintenance_requests_asset_id_organization_id_location_id_fkey"
+            columns: ["asset_id", "organization_id", "location_id"]
+            isOneToOne: false
+            referencedRelation: "assets"
+            referencedColumns: ["id", "organization_id", "location_id"]
+          },
+          {
+            foreignKeyName: "maintenance_requests_location_id_organization_id_fkey"
+            columns: ["location_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "locations"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "maintenance_requests_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "maintenance_requests_reported_by_person_id_organization_id_fkey"
+            columns: ["reported_by_person_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "maintenance_requests_space_id_organization_id_location_id_fkey"
+            columns: ["space_id", "organization_id", "location_id"]
+            isOneToOne: false
+            referencedRelation: "spaces"
+            referencedColumns: ["id", "organization_id", "location_id"]
+          },
+          {
+            foreignKeyName: "maintenance_requests_triaged_by_person_id_organization_id_fkey"
+            columns: ["triaged_by_person_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "maintenance_requests_work_order_fkey"
+            columns: ["work_order_id", "organization_id", "location_id"]
+            isOneToOne: false
+            referencedRelation: "work_orders"
+            referencedColumns: ["id", "organization_id", "location_id"]
           },
         ]
       }
@@ -4371,6 +4708,252 @@ export type Database = {
           },
         ]
       }
+      work_order_updates: {
+        Row: {
+          id: string
+          organization_id: string
+          location_id: string
+          work_order_id: string
+          kind: string
+          author_person_id: string | null
+          note: string | null
+          from_status: string | null
+          to_status: string | null
+          parts_used: string | null
+          assigned_person_id: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          location_id: string
+          work_order_id: string
+          kind: string
+          author_person_id?: string | null
+          note?: string | null
+          from_status?: string | null
+          to_status?: string | null
+          parts_used?: string | null
+          assigned_person_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          location_id?: string
+          work_order_id?: string
+          kind?: string
+          author_person_id?: string | null
+          note?: string | null
+          from_status?: string | null
+          to_status?: string | null
+          parts_used?: string | null
+          assigned_person_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "work_order_updates_assigned_person_id_organization_id_fkey"
+            columns: ["assigned_person_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "work_order_updates_author_person_id_organization_id_fkey"
+            columns: ["author_person_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "work_order_updates_location_id_organization_id_fkey"
+            columns: ["location_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "locations"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "work_order_updates_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "work_order_updates_work_order_id_organization_id_location__fkey"
+            columns: ["work_order_id", "organization_id", "location_id"]
+            isOneToOne: false
+            referencedRelation: "work_orders"
+            referencedColumns: ["id", "organization_id", "location_id"]
+          },
+        ]
+      }
+      work_orders: {
+        Row: {
+          id: string
+          organization_id: string
+          location_id: string
+          asset_id: string | null
+          space_id: string | null
+          source: string
+          source_request_id: string | null
+          source_checklist_run_id: string | null
+          source_item_key: string | null
+          maintenance_plan_id: string | null
+          plan_due_on: string | null
+          title: string
+          description: string | null
+          priority: string
+          due_on: string | null
+          assigned_person_id: string | null
+          status: string
+          completed_at: string | null
+          completed_by_person_id: string | null
+          cancelled_at: string | null
+          cancelled_by_person_id: string | null
+          completed_event_id: string | null
+          created_by_person_id: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          location_id: string
+          asset_id?: string | null
+          space_id?: string | null
+          source: string
+          source_request_id?: string | null
+          source_checklist_run_id?: string | null
+          source_item_key?: string | null
+          maintenance_plan_id?: string | null
+          plan_due_on?: string | null
+          title: string
+          description?: string | null
+          priority?: string
+          due_on?: string | null
+          assigned_person_id?: string | null
+          status?: string
+          completed_at?: string | null
+          completed_by_person_id?: string | null
+          cancelled_at?: string | null
+          cancelled_by_person_id?: string | null
+          completed_event_id?: string | null
+          created_by_person_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          location_id?: string
+          asset_id?: string | null
+          space_id?: string | null
+          source?: string
+          source_request_id?: string | null
+          source_checklist_run_id?: string | null
+          source_item_key?: string | null
+          maintenance_plan_id?: string | null
+          plan_due_on?: string | null
+          title?: string
+          description?: string | null
+          priority?: string
+          due_on?: string | null
+          assigned_person_id?: string | null
+          status?: string
+          completed_at?: string | null
+          completed_by_person_id?: string | null
+          cancelled_at?: string | null
+          cancelled_by_person_id?: string | null
+          completed_event_id?: string | null
+          created_by_person_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "work_orders_asset_id_organization_id_location_id_fkey"
+            columns: ["asset_id", "organization_id", "location_id"]
+            isOneToOne: false
+            referencedRelation: "assets"
+            referencedColumns: ["id", "organization_id", "location_id"]
+          },
+          {
+            foreignKeyName: "work_orders_assigned_person_id_organization_id_fkey"
+            columns: ["assigned_person_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "work_orders_cancelled_by_person_id_organization_id_fkey"
+            columns: ["cancelled_by_person_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "work_orders_completed_by_person_id_organization_id_fkey"
+            columns: ["completed_by_person_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "work_orders_created_by_person_id_organization_id_fkey"
+            columns: ["created_by_person_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "work_orders_location_id_organization_id_fkey"
+            columns: ["location_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "locations"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "work_orders_maintenance_plan_id_organization_id_location_i_fkey"
+            columns: ["maintenance_plan_id", "organization_id", "location_id"]
+            isOneToOne: false
+            referencedRelation: "maintenance_plans"
+            referencedColumns: ["id", "organization_id", "location_id"]
+          },
+          {
+            foreignKeyName: "work_orders_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "work_orders_source_checklist_run_id_organization_id_locati_fkey"
+            columns: ["source_checklist_run_id", "organization_id", "location_id"]
+            isOneToOne: false
+            referencedRelation: "checklist_runs"
+            referencedColumns: ["id", "organization_id", "location_id"]
+          },
+          {
+            foreignKeyName: "work_orders_source_request_id_organization_id_location_id_fkey"
+            columns: ["source_request_id", "organization_id", "location_id"]
+            isOneToOne: false
+            referencedRelation: "maintenance_requests"
+            referencedColumns: ["id", "organization_id", "location_id"]
+          },
+          {
+            foreignKeyName: "work_orders_space_id_organization_id_location_id_fkey"
+            columns: ["space_id", "organization_id", "location_id"]
+            isOneToOne: false
+            referencedRelation: "spaces"
+            referencedColumns: ["id", "organization_id", "location_id"]
+          },
+        ]
+      }
       workflow_rules: {
         Row: {
           id: string
@@ -4954,7 +5537,7 @@ export type Database = {
       }
       admin_attention: {
         Args: { p_location_id: string }
-        Returns: { overdue_tasks: number | null; uncovered_shifts_48h: number | null; missed_checklists_today: number | null; open_checklists_now: number | null; incidents_waiting: number | null; accidents_waiting: number | null; pending_time_off: number | null; pending_swaps_and_claims: number | null; handoffs_unread_by_me: number | null; over_capacity_today: number | null; coverage_gaps_48h: number | null }[]
+        Returns: { overdue_tasks: number | null; uncovered_shifts_48h: number | null; missed_checklists_today: number | null; open_checklists_now: number | null; incidents_waiting: number | null; accidents_waiting: number | null; pending_time_off: number | null; pending_swaps_and_claims: number | null; handoffs_unread_by_me: number | null; over_capacity_today: number | null; coverage_gaps_48h: number | null; open_urgent_requests: number | null; overdue_work_orders: number | null }[]
       }
       apply_starter_checklists: {
         Args: { p_location_id: string; p_keys: string[] }
@@ -5045,6 +5628,90 @@ export type Database = {
         Returns: { booking_id: string; organization_id: string; location_id: string; location_name: string; location_timezone: string; space_id: string; space_name: string; title: string; kind: string; start_at: string; end_at: string; status: string; series_id: string | null }[]
       }
       worker_coverage_gap_recipients: {
+        Args: { p_event_id: string }
+        Returns: { person_id: string; reason: string }[]
+      }
+      save_asset_category: {
+        Args: { p_organization_id: string; p_label: string; p_sort_order?: number | null; p_category_id?: string | null }
+        Returns: string
+      }
+      archive_asset_category: {
+        Args: { p_category_id: string; p_archived?: boolean }
+        Returns: undefined
+      }
+      save_asset: {
+        Args: { p_location_id: string; p_category_id: string; p_name: string; p_space_id?: string | null; p_tag?: string | null; p_make?: string | null; p_model?: string | null; p_serial?: string | null; p_installed_on?: string | null; p_asset_id?: string | null }
+        Returns: string
+      }
+      set_asset_status: {
+        Args: { p_asset_id: string; p_status: string; p_reason?: string | null }
+        Returns: undefined
+      }
+      archive_asset: {
+        Args: { p_asset_id: string; p_archived?: boolean }
+        Returns: undefined
+      }
+      report_maintenance_problem: {
+        Args: { p_location_id: string; p_summary: string; p_client_submission_id: string; p_urgency?: string; p_space_id?: string | null; p_asset_id?: string | null }
+        Returns: string
+      }
+      decline_maintenance_request: {
+        Args: { p_request_id: string; p_reason: string }
+        Returns: undefined
+      }
+      create_work_order_from_request: {
+        Args: { p_request_id: string; p_title: string; p_priority?: string | null; p_due_on?: string | null; p_assigned_person_id?: string | null; p_description?: string | null }
+        Returns: string
+      }
+      create_work_order: {
+        Args: { p_location_id: string; p_title: string; p_priority?: string; p_description?: string | null; p_asset_id?: string | null; p_space_id?: string | null; p_due_on?: string | null; p_assigned_person_id?: string | null }
+        Returns: string
+      }
+      update_work_order: {
+        Args: { p_work_order_id: string; p_title: string; p_description: string | null; p_priority: string; p_due_on: string | null; p_assigned_person_id: string | null; p_status: string }
+        Returns: undefined
+      }
+      add_work_order_update: {
+        Args: { p_work_order_id: string; p_note?: string | null; p_status?: string | null; p_parts_used?: string | null }
+        Returns: string
+      }
+      cancel_work_order: {
+        Args: { p_work_order_id: string; p_note?: string | null }
+        Returns: undefined
+      }
+      save_maintenance_plan: {
+        Args: { p_asset_id: string; p_title: string; p_interval_count: number; p_interval_unit: string; p_next_due_on: string; p_default_assignee_person_id?: string | null; p_priority?: string; p_plan_id?: string | null }
+        Returns: string
+      }
+      archive_maintenance_plan: {
+        Args: { p_plan_id: string; p_archived?: boolean }
+        Returns: undefined
+      }
+      booking_space_warnings: {
+        Args: { p_location_id: string; p_space_id: string; p_start: string; p_end: string }
+        Returns: { asset_id: string; asset_name: string; space_id: string; space_name: string; out_of_service_reason: string | null; out_of_service_since: string | null }[]
+      }
+      create_work_order_from_checklist_event: {
+        Args: { p_event_id: string }
+        Returns: string | null
+      }
+      open_preventive_work_orders: {
+        Args: { p_limit?: number }
+        Returns: number
+      }
+      worker_maintenance_request_for_event: {
+        Args: { p_event_id: string }
+        Returns: { request_id: string; organization_id: string; location_id: string; location_name: string; location_timezone: string; space_name: string | null; asset_name: string | null; urgency: string; status: string; created_at: string }[]
+      }
+      worker_maintenance_request_recipients: {
+        Args: { p_event_id: string }
+        Returns: { person_id: string; reason: string }[]
+      }
+      worker_work_order_for_event: {
+        Args: { p_event_id: string }
+        Returns: { work_order_id: string; organization_id: string; location_id: string; location_name: string; location_timezone: string; title: string; priority: string; status: string; due_on: string | null; source: string; space_name: string | null; asset_name: string | null }[]
+      }
+      worker_work_order_recipients: {
         Args: { p_event_id: string }
         Returns: { person_id: string; reason: string }[]
       }

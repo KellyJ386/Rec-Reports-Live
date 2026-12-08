@@ -348,7 +348,14 @@ select is((select coalesce(string_agg(sig, ', ' order by sig), '') from gf
                                  'archive_booking_task_template', 'save_coverage_rule', 'archive_coverage_rule',
                                  'coverage_gaps',
                                  -- Phase 5a review fixes (20261211000200): contacts, facility_schedule edit only
-                                 'booking_contact')),
+                                 'booking_contact',
+                                 -- Phase 5b (equipment and maintenance, 20261212000100): each checks sign-in and the
+                                 -- equipment / maintenance level (booking_space_warnings: facility_schedule view) in its
+                                 -- body; add_work_order_update: the work order's owner or a maintenance admin
+                                 'save_asset_category', 'archive_asset_category', 'save_asset', 'set_asset_status', 'archive_asset',
+                                 'report_maintenance_problem', 'decline_maintenance_request', 'create_work_order_from_request',
+                                 'create_work_order', 'update_work_order', 'add_work_order_update', 'cancel_work_order',
+                                 'save_maintenance_plan', 'archive_maintenance_plan', 'booking_space_warnings')),
   '', 'only the reviewed SECURITY DEFINER functions in public are callable by authenticated through /rpc (add new ones here on purpose)');
 
 select is((select coalesce(string_agg(x, ', '), '') from unnest(array[
@@ -391,7 +398,12 @@ select is((select coalesce(string_agg(x, ', '), '') from unnest(array[
              'archive_booking_task_template', 'save_coverage_rule', 'archive_coverage_rule',
              'coverage_gaps',
              -- Phase 5a review fixes (20261211000200)
-             'booking_contact']) x
+             'booking_contact',
+             -- Phase 5b (20261212000100)
+             'save_asset_category', 'archive_asset_category', 'save_asset', 'set_asset_status', 'archive_asset',
+             'report_maintenance_problem', 'decline_maintenance_request', 'create_work_order_from_request',
+             'create_work_order', 'update_work_order', 'add_work_order_update', 'cancel_work_order',
+             'save_maintenance_plan', 'archive_maintenance_plan', 'booking_space_warnings']) x
            where not exists (select 1 from gf where gf.nspname = 'public' and gf.proname = x and gf.prosecdef)),
   '', 'the /rpc allowlist has no stale entries');
 
@@ -441,7 +453,11 @@ insert into svc_only values
   ('public', 'worker_place_for_event'),
   -- Phase 5a (20261211000100): the booking task handlers, the coverage sweep and the booking worker reads
   ('public', 'create_booking_tasks'), ('public', 'move_booking_tasks'), ('public', 'cancel_booking_tasks'),
-  ('public', 'emit_coverage_gap_events'), ('public', 'worker_booking_for_event'), ('public', 'worker_coverage_gap_recipients');
+  ('public', 'emit_coverage_gap_events'), ('public', 'worker_booking_for_event'), ('public', 'worker_coverage_gap_recipients'),
+  -- Phase 5b (20261212000100): the work order handlers, the preventive sweep and notification lookups
+  ('public', 'create_work_order_from_checklist_event'), ('public', 'open_preventive_work_orders'),
+  ('public', 'worker_maintenance_request_for_event'), ('public', 'worker_maintenance_request_recipients'),
+  ('public', 'worker_work_order_for_event'), ('public', 'worker_work_order_recipients');
 
 select is((select coalesce(string_agg(g.sig, ', ' order by g.sig), '') from gf g
            join svc_only s on s.schema_name = g.nspname and s.proname = g.proname

@@ -370,6 +370,36 @@ select b.organization_id, b.location_id, b.id, pg_temp.id('pos_' || v.k), b.star
 from (values ('a'), ('b')) v (k) join public.bookings b on b.id = pg_temp.id('bk_' || v.k);
 -- END PHASE 5A ROWS
 
+-- BEGIN PHASE 5B ROWS: byte-identical in every file that uses it (020, 050, 090, 100).
+-- Phase 5b rows: in each organization (A1, B1) one asset in the pool (category 'hvac'), one new request about it by staff, a
+-- manual work order for it assigned to staff with its 'created' history row, and a monthly preventive plan, written with the
+-- owner's rights (the API roles cannot write these tables). asset_categories already has rows: every organization gets the
+-- default categories.
+insert into public.assets (id, organization_id, location_id, space_id, category_id, name, tag)
+select pg_temp.id('ast_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id(v.sp),
+       (select c.id from public.asset_categories c where c.organization_id = pg_temp.id(v.org) and c.key = 'hvac'),
+       'Pool heater ' || v.k, 'PH-' || v.k
+from (values ('a', 'org_a', 'loc_a1', 'space_a1'), ('b', 'org_b', 'loc_b1', 'space_b1')) v (k, org, loc, sp);
+insert into public.maintenance_requests (id, organization_id, location_id, space_id, asset_id, summary, urgency,
+                                         reported_by_person_id, client_submission_id)
+select pg_temp.id('mreq_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id(v.sp), pg_temp.id('ast_' || v.k),
+       'Heater is noisy ' || v.k, 'normal', pg_temp.id(v.person), pg_temp.id('mreq_csid_' || v.k)
+from (values ('a', 'org_a', 'loc_a1', 'space_a1', 'p_staff_a1'), ('b', 'org_b', 'loc_b1', 'space_b1', 'p_staff_b1')) v (k, org, loc, sp, person);
+insert into public.work_orders (id, organization_id, location_id, asset_id, space_id, source, title, priority,
+                                assigned_person_id)
+select pg_temp.id('wo_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('ast_' || v.k), pg_temp.id(v.sp), 'manual',
+       'Service the heater ' || v.k, 'normal', pg_temp.id(v.person)
+from (values ('a', 'org_a', 'loc_a1', 'space_a1', 'p_staff_a1'), ('b', 'org_b', 'loc_b1', 'space_b1', 'p_staff_b1')) v (k, org, loc, sp, person);
+insert into public.work_order_updates (organization_id, location_id, work_order_id, kind, to_status)
+select pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('wo_' || v.k), 'created', 'open'
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+insert into public.maintenance_plans (id, organization_id, location_id, asset_id, title, interval_count, interval_unit,
+                                      next_due_on)
+select pg_temp.id('mplan_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('ast_' || v.k), 'Check the heater ' || v.k,
+       1, 'month', date '2030-01-08'
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+-- END PHASE 5B ROWS
+
 
 -- ===========================================================================
 -- Immutability

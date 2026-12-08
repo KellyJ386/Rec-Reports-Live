@@ -5,7 +5,7 @@
 begin;
 -- Needed by `supabase test db` (a no-op if pgTAP is already there, as in scripts/db/test-local.sh).
 create extension if not exists pgtap with schema extensions;
-select plan(282 + 18 * (select count(*)::int from pg_class c
+select plan(312 + 18 * (select count(*)::int from pg_class c
   where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p') and (c.relname = 'organizations'
     or exists (select 1 from pg_attribute a where a.attrelid = c.oid and a.attname = 'organization_id' and not a.attisdropped))));
 
@@ -372,6 +372,36 @@ insert into public.booking_coverage_alerts (organization_id, location_id, bookin
 select b.organization_id, b.location_id, b.id, pg_temp.id('pos_' || v.k), b.start_at, 2, 1, pg_temp.id('bca_ev_' || v.k)
 from (values ('a'), ('b')) v (k) join public.bookings b on b.id = pg_temp.id('bk_' || v.k);
 -- END PHASE 5A ROWS
+
+-- BEGIN PHASE 5B ROWS: byte-identical in every file that uses it (020, 050, 090, 100).
+-- Phase 5b rows: in each organization (A1, B1) one asset in the pool (category 'hvac'), one new request about it by staff, a
+-- manual work order for it assigned to staff with its 'created' history row, and a monthly preventive plan, written with the
+-- owner's rights (the API roles cannot write these tables). asset_categories already has rows: every organization gets the
+-- default categories.
+insert into public.assets (id, organization_id, location_id, space_id, category_id, name, tag)
+select pg_temp.id('ast_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id(v.sp),
+       (select c.id from public.asset_categories c where c.organization_id = pg_temp.id(v.org) and c.key = 'hvac'),
+       'Pool heater ' || v.k, 'PH-' || v.k
+from (values ('a', 'org_a', 'loc_a1', 'space_a1'), ('b', 'org_b', 'loc_b1', 'space_b1')) v (k, org, loc, sp);
+insert into public.maintenance_requests (id, organization_id, location_id, space_id, asset_id, summary, urgency,
+                                         reported_by_person_id, client_submission_id)
+select pg_temp.id('mreq_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id(v.sp), pg_temp.id('ast_' || v.k),
+       'Heater is noisy ' || v.k, 'normal', pg_temp.id(v.person), pg_temp.id('mreq_csid_' || v.k)
+from (values ('a', 'org_a', 'loc_a1', 'space_a1', 'p_staff_a1'), ('b', 'org_b', 'loc_b1', 'space_b1', 'p_staff_b1')) v (k, org, loc, sp, person);
+insert into public.work_orders (id, organization_id, location_id, asset_id, space_id, source, title, priority,
+                                assigned_person_id)
+select pg_temp.id('wo_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('ast_' || v.k), pg_temp.id(v.sp), 'manual',
+       'Service the heater ' || v.k, 'normal', pg_temp.id(v.person)
+from (values ('a', 'org_a', 'loc_a1', 'space_a1', 'p_staff_a1'), ('b', 'org_b', 'loc_b1', 'space_b1', 'p_staff_b1')) v (k, org, loc, sp, person);
+insert into public.work_order_updates (organization_id, location_id, work_order_id, kind, to_status)
+select pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('wo_' || v.k), 'created', 'open'
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+insert into public.maintenance_plans (id, organization_id, location_id, asset_id, title, interval_count, interval_unit,
+                                      next_due_on)
+select pg_temp.id('mplan_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('ast_' || v.k), 'Check the heater ' || v.k,
+       1, 'month', date '2030-01-08'
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+-- END PHASE 5B ROWS
 
 
 -- BEGIN GENERIC HELPERS: byte-identical in every file that uses them (020, 090).
@@ -802,7 +832,24 @@ insert into cases values
   (106, 'archive_coverage_rule',        $$public.archive_coverage_rule(pg_temp.id('cov_a'))$$, '^ERR 42501$', '^$'),
   (107, 'coverage_gaps',                $$(select count(*) from public.coverage_gaps(pg_temp.id('loc_a1'), now(), now() + interval '7 days'))$$, '^ERR 42501$', '^[0-9]+$'),
   -- Phase 5a review fixes (20261211000200): the contact of a booking (facility_schedule edit; the cancelled Matrix booking)
-  (108, 'booking_contact',              $$(select count(*) from public.booking_contact((select b.id from public.bookings b where b.title = 'Matrix booking')))$$, '^ERR 42501$', '^1$');
+  (108, 'booking_contact',              $$(select count(*) from public.booking_contact((select b.id from public.bookings b where b.title = 'Matrix booking')))$$, '^ERR 42501$', '^1$'),
+  -- Phase 5b (20261212000100): equipment and maintenance (the org admin is an equipment and maintenance admin; the Phase 5b
+  -- rows: asset ast_a in A1's pool, new request mreq_a, plan mplan_a)
+  (109, 'save_asset_category',          $$public.save_asset_category(pg_temp.id('org_a'), 'Matrix category')$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
+  (110, 'archive_asset_category',       $$public.archive_asset_category((select c.id from public.asset_categories c where c.organization_id = pg_temp.id('org_a') and c.key = 'other'))$$, '^ERR 42501$', '^$'),
+  (111, 'save_asset',                   $$public.save_asset(pg_temp.id('loc_a1'), (select c.id from public.asset_categories c where c.organization_id = pg_temp.id('org_a') and c.key = 'hvac'), 'Matrix asset', pg_temp.id('space_a1'), 'MX-1')$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
+  (112, 'set_asset_status',             $$public.set_asset_status((select a.id from public.assets a where a.name = 'Matrix asset'), 'out_of_service', 'Matrix broken')$$, '^ERR 42501$', '^$'),
+  (113, 'booking_space_warnings',       $$(select count(*) from public.booking_space_warnings(pg_temp.id('loc_a1'), pg_temp.id('space_a1'), now() + interval '1 day', now() + interval '25 hours'))$$, '^ERR 42501$', '^1$'),
+  (114, 'report_maintenance_problem',   $$public.report_maintenance_problem(pg_temp.id('loc_a1'), 'Matrix problem', gen_random_uuid(), 'urgent')$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
+  (115, 'decline_maintenance_request',  $$public.decline_maintenance_request((select r.id from public.maintenance_requests r where r.summary = 'Matrix problem'), 'Matrix reason')$$, '^ERR 42501$', '^$'),
+  (116, 'create_work_order_from_request', $$public.create_work_order_from_request(pg_temp.id('mreq_a'), 'Matrix from request')$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
+  (117, 'create_work_order',            $$public.create_work_order(pg_temp.id('loc_a1'), 'Matrix work order')$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
+  (118, 'update_work_order',            $$public.update_work_order((select w.id from public.work_orders w where w.title = 'Matrix work order'), 'Matrix work order', null, 'high', null, null, 'in_progress')$$, '^ERR 42501$', '^$'),
+  (119, 'add_work_order_update',        $$public.add_work_order_update((select w.id from public.work_orders w where w.title = 'Matrix work order'), 'Matrix note')$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
+  (120, 'cancel_work_order',            $$public.cancel_work_order((select w.id from public.work_orders w where w.title = 'Matrix work order'))$$, '^ERR 42501$', '^$'),
+  (121, 'save_maintenance_plan',        $$public.save_maintenance_plan(pg_temp.id('ast_a'), 'Matrix plan', 2, 'week', current_date + 7)$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
+  (122, 'archive_maintenance_plan',     $$public.archive_maintenance_plan(pg_temp.id('mplan_a'))$$, '^ERR 42501$', '^$'),
+  (123, 'archive_asset',                $$public.archive_asset((select a.id from public.assets a where a.name = 'Matrix asset'))$$, '^ERR 42501$', '^$');
 
 -- Every function a signed-in user can call through /rpc is in the table above (a new one must be added on purpose).
 select is((select coalesce(string_agg(p.proname, ', ' order by p.proname), '') from pg_proc p
