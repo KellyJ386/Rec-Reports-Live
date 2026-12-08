@@ -398,7 +398,8 @@ select is(pg_temp.evs('time_punch.missed_clock_out', pg_temp.id('x_flood')), 0::
 select is(pg_temp.oval($$(select p.missed_clock_out_flagged_at is null from public.time_punches p where p.id = pg_temp.id('x_flood'))$$), 'true',
   'and the punch is not marked flagged either');
 select is(pg_temp.oval($$(select string_agg(format('%s %s', l.code, st.started_at = now()), ',' order by l.code)
-                         from private.time_clock_sweep_state st join public.locations l on l.id = st.location_id)$$),
+                         from private.time_clock_sweep_state st join public.locations l on l.id = st.location_id
+                         where l.code in ('A1', 'A2', 'B1'))$$),
   'A1 f,B1 t', 'B1 got its start now; A1 kept its own; A2 (time clock off) got none');
 select is(public.flag_time_clock_exceptions(), 0, 'a second run finds nothing');
 
