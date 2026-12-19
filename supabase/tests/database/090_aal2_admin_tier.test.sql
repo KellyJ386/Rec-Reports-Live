@@ -5,7 +5,7 @@
 begin;
 -- Needed by `supabase test db` (a no-op if pgTAP is already there, as in scripts/db/test-local.sh).
 create extension if not exists pgtap with schema extensions;
-select plan(326 + 18 * (select count(*)::int from pg_class c
+select plan(344 + 18 * (select count(*)::int from pg_class c
   where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p') and (c.relname = 'organizations'
     or exists (select 1 from pg_attribute a where a.attrelid = c.oid and a.attname = 'organization_id' and not a.attisdropped))));
 
@@ -422,6 +422,23 @@ insert into public.time_clock_no_shows (organization_id, location_id, shift_id, 
 select s.organization_id, s.location_id, s.id, s.assigned_person_id, s.starts_at
 from (values ('a'), ('b')) v (k) join public.shifts s on s.id = pg_temp.id('shift_' || v.k || '1');
 -- END PHASE 5C ROWS
+
+-- BEGIN PHASE 4D ROWS: byte-identical in every file that uses it (020, 050, 090, 100).
+-- Slice 4d rows: in each organization (A1, B1) one finished photo of the Phase 4b accident and one of the Phase 5b work order,
+-- both added by staff, written with the owner's rights (the API roles cannot write these tables). No Storage file.
+insert into public.incident_photos (id, organization_id, location_id, incident_id, incident_kind, storage_path,
+                                    uploaded_by_person_id, client_submission_id, status, byte_size, ready_at)
+select pg_temp.id('iph_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('inc_' || v.k), 'accident',
+       pg_temp.id(v.org)::text || '/' || pg_temp.id('inc_' || v.k)::text || '/' || pg_temp.id('iph_' || v.k)::text || '.jpg',
+       pg_temp.id(v.person), pg_temp.id('iph_csid_' || v.k), 'ready', 1000, now()
+from (values ('a', 'org_a', 'loc_a1', 'p_staff_a1'), ('b', 'org_b', 'loc_b1', 'p_staff_b1')) v (k, org, loc, person);
+insert into public.work_order_photos (id, organization_id, location_id, work_order_id, storage_path,
+                                      uploaded_by_person_id, client_submission_id, status, byte_size, ready_at)
+select pg_temp.id('wph_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('wo_' || v.k),
+       pg_temp.id(v.org)::text || '/' || pg_temp.id('wo_' || v.k)::text || '/' || pg_temp.id('wph_' || v.k)::text || '.jpg',
+       pg_temp.id(v.person), pg_temp.id('wph_csid_' || v.k), 'ready', 1000, now()
+from (values ('a', 'org_a', 'loc_a1', 'p_staff_a1'), ('b', 'org_b', 'loc_b1', 'p_staff_b1')) v (k, org, loc, person);
+-- END PHASE 4D ROWS
 
 
 -- BEGIN GENERIC HELPERS: byte-identical in every file that uses them (020, 090).
@@ -879,7 +896,18 @@ insert into cases values
   (128, 'time_clock_day',               $$(select count(*) from public.time_clock_day(pg_temp.id('loc_a1'), current_date))$$, '^ERR 42501$', '^[0-9]+$'),
   (129, 'my_punches',                   $$(select count(*) from public.my_punches(current_date - 1, current_date + 1))$$, '^0$', '^[1-9][0-9]*$'),
   -- Phase 5c review fixes (20261213000200): the caller's own open punches (rows 124 and 125 closed and reopened one at aal2)
-  (130, 'my_open_punch',                $$(select count(*) from public.my_open_punch())$$, '^0$', '^1$');
+  (130, 'my_open_punch',                $$(select count(*) from public.my_open_punch())$$, '^0$', '^1$'),
+  -- Slice 4d (20261214000100): photos and the report PDF (the org admin is an accidents and maintenance admin; the Phase 4d
+  -- rows: photo iph_a of accident inc_a, photo wph_a of work order wo_a). finish_* and open_* at aal2: allowed, then 22023 (no file is in Storage).
+  (131, 'begin_incident_photo',        $$(select photo_id from public.begin_incident_photo(pg_temp.id('inc_a'), gen_random_uuid()))$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
+  (132, 'finish_incident_photo',       $$public.finish_incident_photo((select p.id from public.incident_photos p where p.status = 'pending' and p.uploaded_by_person_id = pg_temp.id('p_orgadmin_a') limit 1))$$, '^ERR 42501$', '^ERR 22023$'),
+  (133, 'open_incident_photo',         $$public.open_incident_photo(pg_temp.id('iph_a'))$$, '^ERR 42501$', '^ERR 22023$'),
+  (134, 'record_incident_export',      $$public.record_incident_export(pg_temp.id('inc_a'))$$, '^ERR 42501$', '^$'),
+  (135, 'remove_incident_photo',       $$public.remove_incident_photo(pg_temp.id('iph_a'))$$, '^ERR 42501$', '^[0-9a-f-]{36}/[0-9a-f-]{36}/[0-9a-f-]{36}\.jpg$'),
+  (136, 'begin_work_order_photo',      $$(select photo_id from public.begin_work_order_photo(pg_temp.id('wo_a'), gen_random_uuid()))$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
+  (137, 'finish_work_order_photo',     $$public.finish_work_order_photo((select p.id from public.work_order_photos p where p.status = 'pending' and p.uploaded_by_person_id = pg_temp.id('p_orgadmin_a') limit 1))$$, '^ERR 42501$', '^ERR 22023$'),
+  (138, 'open_work_order_photo',       $$public.open_work_order_photo(pg_temp.id('wph_a'))$$, '^ERR 42501$', '^ERR 22023$'),
+  (139, 'remove_work_order_photo',     $$public.remove_work_order_photo(pg_temp.id('wph_a'))$$, '^ERR 42501$', '^[0-9a-f-]{36}/[0-9a-f-]{36}/[0-9a-f-]{36}\.jpg$');
 insert into public.time_punches (id, organization_id, location_id, person_id, clock_in_at, source, client_submission_id)
 values (pg_temp.id('tp_oa_open'), pg_temp.id('org_a'), pg_temp.id('loc_a1'), pg_temp.id('p_orgadmin_a'), now() - interval '1 hour', 'app', gen_random_uuid());
 
