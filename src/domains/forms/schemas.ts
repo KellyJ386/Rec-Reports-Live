@@ -92,6 +92,9 @@ const fieldObject = z.strictObject({
     .refine((v) => charLength(v) <= 500, 'Help text is at most 500 characters')
     .optional(),
   fail_creates_task: z.boolean('Make a task is yes or no').optional(),
+  // Phase 5b: a failed pass/fail item of a checklist opens a work order (and may name the asset).
+  fail_creates_work_order: z.boolean('Open a work order is yes or no').optional(),
+  asset_id: z.guid('Pick an asset from the list').optional(),
 });
 
 export const formFieldSchema = fieldObject.superRefine((f, ctx) => {
@@ -117,6 +120,12 @@ export const formFieldSchema = fieldObject.superRefine((f, ctx) => {
   }
   if (f.fail_creates_task !== undefined && f.type !== 'pass_fail') {
     issue('Make a task is only for pass or fail fields', 'fail_creates_task');
+  }
+  if (f.fail_creates_work_order !== undefined && f.type !== 'pass_fail') {
+    issue('Open a work order is only for pass or fail fields', 'fail_creates_work_order');
+  }
+  if (f.asset_id !== undefined && f.fail_creates_work_order !== true) {
+    issue('An asset goes with opening a work order', 'asset_id');
   }
 });
 

@@ -40,6 +40,14 @@ export type StaffAccess = {
   headcounts: boolean;
   /** headcounts >= edit somewhere: may enter a count. */
   headcountsEdit: boolean;
+  /** facility_schedule >= view somewhere: sees "Facility". */
+  facility: boolean;
+  /** facility_schedule >= edit somewhere: may book a space. */
+  facilityEdit: boolean;
+  /** maintenance >= edit somewhere: may report a problem; sees "Maintenance" (own reports, own work orders). */
+  maintenanceEdit: boolean;
+  /** time_clock >= edit somewhere: sees the Clock in / Clock out button and "My time". */
+  timeClock: boolean;
 };
 
 export const getStaffAccess = cache(async (orgId: string): Promise<StaffAccess> => {
@@ -57,6 +65,10 @@ export const getStaffAccess = cache(async (orgId: string): Promise<StaffAccess> 
     logEdit,
     headcounts,
     headcountsEdit,
+    facility,
+    facilityEdit,
+    maintenanceEdit,
+    timeClock,
   ] = await Promise.all([
     permissionAnywhere(orgId, 'tasks', 'view'),
     permissionAnywhere(orgId, 'tasks', 'edit'),
@@ -71,6 +83,10 @@ export const getStaffAccess = cache(async (orgId: string): Promise<StaffAccess> 
     permissionAnywhere(orgId, 'daily_log', 'edit'),
     permissionAnywhere(orgId, 'headcounts', 'view'),
     permissionAnywhere(orgId, 'headcounts', 'edit'),
+    permissionAnywhere(orgId, 'facility_schedule', 'view'),
+    permissionAnywhere(orgId, 'facility_schedule', 'edit'),
+    permissionAnywhere(orgId, 'maintenance', 'edit'),
+    permissionAnywhere(orgId, 'time_clock', 'edit'),
   ]);
   return {
     tasks,
@@ -87,6 +103,10 @@ export const getStaffAccess = cache(async (orgId: string): Promise<StaffAccess> 
     logEdit,
     headcounts,
     headcountsEdit,
+    facility,
+    facilityEdit,
+    maintenanceEdit,
+    timeClock,
   };
 });
 

@@ -1,9 +1,58 @@
-// Rec Reports service worker: push notifications only.
+// Rec Reports service worker: push notifications (Phase 2) and offline (Phase 5 slice 5d).
 //
-// It shows a notification when a push arrives and opens the link when the notification is
-// tapped. It does not cache anything and does not work offline (that is Phase 5; see
-// docs/ARCHITECTURE.md). The payload is built by the notification worker
+// Push: it shows a notification when a push arrives and opens the link when the notification is
+// tapped. The payload is built by the notification worker
 // (src/domains/communications/worker/payloads.ts): { title, body, url, urgent }.
+//
+// Offline (docs/ARCHITECTURE.md "Offline", docs/SECURITY.md "Offline"):
+// - Files under /_next/static/ are kept (cache first). They hold no one's data.
+// - Pages: only GET navigations to /app, /app/checklists and /app/checklists/<run id> are kept,
+//   and only when the server marked the response with X-Offline-Cache: page (next.config.ts) AND
+//   the page rendered without an error, which the page says with exactly one success marker
+//   naming its owner (<div hidden data-rr-offline-page="<auth user id>">, OfflineSetup `keep`).
+//   Nothing else is ever stored: no API or Server Action response, no RSC data, no accident or
+//   incident page, no admin page.
+// - Owners (src/lib/offline/owners.ts): a kept page is stored under its owner (in the cache key
+//   and an X-Offline-Owner header) and served only to the phone's current owner. The current
+//   owner is set from a page the server just rendered (its marker) or by OfflineSetup after the
+//   server confirmed the session ('set-owner'). A navigation to /sign-in, or 'signed-out' from a
+//   page, forgets the owner and deletes every kept page. When the owner changes, the other
+//   person's kept pages are deleted (pages only: their queue and drafts stay theirs).
+// - A kept page is served only when the network fails (offline). Online, the server always
+//   answers, however slow. Offline, any other /app page gets /offline.
+// - Sign-out sends 'clear-caches': every cache is deleted.
+// - Background Sync ('rr-offline-sync') sends the IndexedDB queue to /api/offline-sync, the same
+//   way src/lib/offline/sync.ts does from the page. The database and store layout must match
+//   src/lib/offline/store.ts.
+
+const STATIC_CACHE = 'rr-static-v1';
+const PAGE_CACHE = 'rr-pages-v1';
+const OFFLINE_URL = '/offline';
+const OUR_CACHES = [STATIC_CACHE, PAGE_CACHE];
+const MAX_STATIC_ENTRIES = 300;
+const OWNER_HEADER = 'X-Offline-Owner';
+const MARKER =
+  /\sdata-rr-offline-page="([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})"/gi;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const DB_NAME = 'rec-reports-offline';
+const DB_VERSION = 1;
+const SYNC_TAG = 'rr-offline-sync';
+const SYNC_LOCK = 'rr-offline-sync';
+const SYNC_BATCH = 20;
+
+const RUN_PAGE =
+  /^\/app\/checklists\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** The only pages kept for offline use. Accidents, incidents and admin pages never match. */
+function isCacheablePage(pathname) {
+  return pathname === '/app' || pathname === '/app/checklists' || RUN_PAGE.test(pathname);
+}
+
+/** Pages under /app get the offline page when there is no network; nothing is kept for them. */
+function isAppPage(pathname) {
+  return pathname === '/app' || pathname.startsWith('/app/');
+}
 
 const FALLBACK = {
   title: 'Rec Reports',
@@ -42,13 +91,388 @@ function safeUrl(url) {
   }
 }
 
-self.addEventListener('install', () => {
-  self.skipWaiting();
+self.addEventListener('install', (event) => {
+  event.waitUntil(
+    caches
+      .open(PAGE_CACHE)
+      .then((cache) => cache.add(new Request(OFFLINE_URL, { cache: 'reload' })))
+      .catch(() => undefined)
+      .then(() => self.skipWaiting()),
+  );
 });
 
 self.addEventListener('activate', (event) => {
-  event.waitUntil(self.clients.claim());
+  event.waitUntil(
+    caches
+      .keys()
+      .then((names) =>
+        Promise.all(
+          names
+            .filter((n) => n.startsWith('rr-') && !OUR_CACHES.includes(n))
+            .map((n) => caches.delete(n)),
+        ),
+      )
+      .then(() => self.clients.claim()),
+  );
 });
+
+// ---------------------------------------------------------------------------------------------
+// Caching
+
+/** The header and path checks: a kept page is the page asked for, marked by the server. */
+function shouldKeepPage(request, response) {
+  if (!response || response.status !== 200 || response.redirected || response.type !== 'basic')
+    return false;
+  if (response.headers.get('X-Offline-Cache') !== 'page') return false;
+  const asked = new URL(request.url);
+  const got = new URL(response.url);
+  return got.origin === self.location.origin && got.pathname === asked.pathname;
+}
+
+/**
+ * The owner named by the page's success marker, or null. Exactly one marker must be in the HTML:
+ * an error render has none. Text a person typed cannot forge it (React escapes quotes in text
+ * and attributes, and the RSC data in the page escapes them as \").
+ */
+function markerOwner(html) {
+  const found = [...String(html).matchAll(MARKER)].map((m) => m[1].toLowerCase());
+  return found.length === 1 ? found[0] : null;
+}
+
+/** A page is kept under its path and its owner: ?saved=1 and the like share one copy. */
+function pageKey(url, owner) {
+  return new Request(`${url.origin}${url.pathname}?rr-owner=${encodeURIComponent(owner)}`);
+}
+
+async function offlineFallback() {
+  const cached = await caches.match(OFFLINE_URL, { cacheName: PAGE_CACHE });
+  return (
+    cached ||
+    new Response('<!doctype html><title>Offline</title><p>You are offline.</p>', {
+      status: 503,
+      headers: { 'Content-Type': 'text/html; charset=utf-8' },
+    })
+  );
+}
+
+/** Deletes every kept page except those of `owner` (null: all of them). The offline page stays. */
+async function deletePagesExcept(owner) {
+  const cache = await caches.open(PAGE_CACHE);
+  for (const key of await cache.keys()) {
+    const url = new URL(key.url);
+    if (url.pathname === OFFLINE_URL) continue;
+    if (owner && url.searchParams.get('rr-owner') === owner) continue;
+    await cache.delete(key);
+  }
+}
+
+/** Nobody is signed in on this phone any more: no current owner, no kept pages. */
+async function forgetOwner() {
+  await Promise.all([deletePagesExcept(null), forgetOwnerData().catch(() => undefined)]);
+}
+
+/** `owner` is signed in (the server said so): their pages stay, any other person's go. */
+async function adoptOwner(owner, verified) {
+  await deletePagesExcept(owner);
+  await writeOwner(owner, verified ? Date.now() : null).catch(() => undefined);
+}
+
+/** The kept copy of this page for the phone's current owner, or null. */
+async function keptPage(url) {
+  const owner = await readOwner().catch(() => null);
+  if (!owner) return null;
+  const cached = await caches.match(pageKey(url, owner), { cacheName: PAGE_CACHE });
+  return cached && cached.headers.get(OWNER_HEADER) === owner ? cached : null;
+}
+
+/** Keeps a page the server just rendered, under the owner its marker names. */
+async function keepPage(request, response) {
+  if (!shouldKeepPage(request, response)) return false;
+  const html = await response.text();
+  const owner = markerOwner(html);
+  if (!owner) return false;
+  // The server rendered this page for this person's session just now.
+  await adoptOwner(owner, true);
+  const headers = new Headers(response.headers);
+  headers.set(OWNER_HEADER, owner);
+  const cache = await caches.open(PAGE_CACHE);
+  await cache.put(
+    pageKey(new URL(request.url), owner),
+    new Response(html, { status: 200, statusText: response.statusText, headers }),
+  );
+  return true;
+}
+
+async function navigate(event, url) {
+  let response;
+  try {
+    response = await fetch(event.request);
+  } catch {
+    // No network: a kept page of the current owner, or the offline page.
+    const cached = isCacheablePage(url.pathname) ? await keptPage(url) : null;
+    return cached || offlineFallback();
+  }
+  if (isCacheablePage(url.pathname)) {
+    const copy = response.clone();
+    event.waitUntil(keepPage(event.request, copy).catch(() => false));
+  }
+  return response;
+}
+
+/** /sign-in and its steps: whoever was signed in is not any more. */
+function isSignInPage(pathname) {
+  return pathname === '/sign-in' || pathname.startsWith('/sign-in/');
+}
+
+async function trimStatic(cache) {
+  const keys = await cache.keys();
+  for (let i = 0; i < keys.length - MAX_STATIC_ENTRIES; i++) await cache.delete(keys[i]);
+}
+
+async function staticFile(event) {
+  const cache = await caches.open(STATIC_CACHE);
+  const cached = await cache.match(event.request);
+  if (cached) return cached;
+  const response = await fetch(event.request);
+  if (response.ok && response.type === 'basic') {
+    const copy = response.clone();
+    event.waitUntil(cache.put(event.request, copy).then(() => trimStatic(cache)));
+  }
+  return response;
+}
+
+self.addEventListener('fetch', (event) => {
+  const request = event.request;
+  if (request.method !== 'GET') return; // Server Actions and API writes pass straight through.
+  const url = new URL(request.url);
+  if (url.origin !== self.location.origin) return;
+  if (url.pathname.startsWith('/_next/static/')) {
+    event.respondWith(staticFile(event));
+    return;
+  }
+  if (request.mode === 'navigate' && isSignInPage(url.pathname)) {
+    // The browser loads the sign-in page itself; the worker only forgets the owner.
+    event.waitUntil(forgetOwner().catch(() => undefined));
+    return;
+  }
+  // RSC fetches (client-side navigation data) are never kept: only real page loads are.
+  if (request.mode === 'navigate' && isAppPage(url.pathname) && !request.headers.get('RSC')) {
+    event.respondWith(navigate(event, url));
+  }
+});
+
+self.addEventListener('message', (event) => {
+  const data = event.data;
+  if (!data) return;
+  if (event.origin && event.origin !== self.location.origin) return;
+  if (data.type === 'set-owner') {
+    // Sent by OfflineSetup only after GET /api/offline-sync named this owner.
+    if (typeof data.owner === 'string' && UUID.test(data.owner))
+      event.waitUntil(adoptOwner(data.owner.toLowerCase(), false).catch(() => undefined));
+    return;
+  }
+  if (data.type === 'signed-out') {
+    event.waitUntil(forgetOwner().catch(() => undefined));
+    return;
+  }
+  if (data.type !== 'clear-caches') return;
+  const port = event.ports && event.ports[0];
+  event.waitUntil(
+    caches
+      .keys()
+      .then((names) =>
+        Promise.all(names.filter((n) => n.startsWith('rr-')).map((n) => caches.delete(n))),
+      )
+      // Keep the offline page itself: it holds nobody's data.
+      .then(() => caches.open(PAGE_CACHE))
+      .then((cache) => cache.add(new Request(OFFLINE_URL, { cache: 'reload' })))
+      .catch(() => undefined)
+      .then(() => {
+        if (port) port.postMessage({ type: 'cleared' });
+      }),
+  );
+});
+
+// ---------------------------------------------------------------------------------------------
+// Background Sync: the same replay as src/lib/offline/sync.ts.
+
+function openDb() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(DB_NAME, DB_VERSION);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains('queue'))
+        db.createObjectStore('queue', { keyPath: 'clientSubmissionId' });
+      if (!db.objectStoreNames.contains('drafts'))
+        db.createObjectStore('drafts', { keyPath: 'id' });
+      if (!db.objectStoreNames.contains('runs')) db.createObjectStore('runs', { keyPath: 'key' });
+      if (!db.objectStoreNames.contains('meta')) db.createObjectStore('meta', { keyPath: 'key' });
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+function request(req) {
+  return new Promise((resolve, reject) => {
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+// The phone's current owner and verified sessions, in the `meta` store (src/lib/offline/store.ts
+// and owners.ts use the same keys).
+
+async function readOwner() {
+  const db = await openDb();
+  try {
+    const t = db.transaction(['meta'], 'readonly');
+    const meta = await request(t.objectStore('meta').get('owner'));
+    return meta && typeof meta.value === 'string' ? meta.value : null;
+  } finally {
+    db.close();
+  }
+}
+
+function done(t) {
+  return new Promise((resolve, reject) => {
+    t.oncomplete = resolve;
+    t.onerror = () => reject(t.error);
+    t.onabort = () => reject(t.error);
+  });
+}
+
+/** Records the current owner; with `verifiedAt`, also that their session was confirmed then. */
+async function writeOwner(owner, verifiedAt) {
+  const db = await openDb();
+  try {
+    const t = db.transaction(['meta'], 'readwrite');
+    const meta = t.objectStore('meta');
+    meta.put({ key: 'owner', value: owner });
+    if (verifiedAt) {
+      meta.put({ key: `seen:${owner}`, value: verifiedAt });
+      meta.put({ key: `verified:${owner}`, value: verifiedAt });
+    }
+    await done(t);
+  } finally {
+    db.close();
+  }
+}
+
+/** No current owner, no verified session, no kept forms. Queue and drafts stay with their owner. */
+async function forgetOwnerData() {
+  const db = await openDb();
+  try {
+    const t = db.transaction(['meta', 'runs'], 'readwrite');
+    const meta = t.objectStore('meta');
+    const keys = await request(meta.getAllKeys());
+    for (const key of keys) {
+      if (key === 'owner' || String(key).startsWith('verified:')) meta.delete(key);
+    }
+    t.objectStore('runs').clear();
+    await done(t);
+  } finally {
+    db.close();
+  }
+}
+
+async function readQueue() {
+  const db = await openDb();
+  try {
+    const t = db.transaction(['queue', 'meta'], 'readonly');
+    const meta = await request(t.objectStore('meta').get('owner'));
+    const items = await request(t.objectStore('queue').getAll());
+    return { owner: meta ? meta.value : null, items };
+  } finally {
+    db.close();
+  }
+}
+
+async function writeResults(batch, results) {
+  const byId = new Map(results.map((r) => [r.client_submission_id, r]));
+  const db = await openDb();
+  try {
+    const t = db.transaction(['queue'], 'readwrite');
+    const store = t.objectStore('queue');
+    for (const item of batch) {
+      const r = byId.get(item.clientSubmissionId);
+      if (!r) continue;
+      if (r.status === 'ok' || r.status === 'replayed') store.delete(item.clientSubmissionId);
+      else if (r.status === 'refused')
+        store.put({
+          ...item,
+          status: 'refused',
+          message: (r.message || 'This could not be sent.').slice(0, 300),
+        });
+    }
+    await new Promise((resolve, reject) => {
+      t.oncomplete = resolve;
+      t.onerror = () => reject(t.error);
+    });
+  } finally {
+    db.close();
+  }
+}
+
+function bodyFor(owner, batch) {
+  return {
+    owner,
+    items: batch.map((i) =>
+      i.kind === 'checklist'
+        ? {
+            kind: 'checklist',
+            client_submission_id: i.clientSubmissionId,
+            org_id: i.orgId,
+            run_id: i.runId || '',
+            answers: i.answers,
+          }
+        : {
+            kind: 'incident',
+            client_submission_id: i.clientSubmissionId,
+            org_id: i.orgId,
+            answers: i.answers,
+          },
+    ),
+  };
+}
+
+async function sendQueue() {
+  const { owner, items } = await readQueue();
+  if (!owner) return;
+  const waiting = items
+    .filter((i) => i.owner === owner && i.status === 'waiting')
+    .sort((a, b) => a.savedAt - b.savedAt);
+  for (let i = 0; i < waiting.length; i += SYNC_BATCH) {
+    const batch = waiting.slice(i, i + SYNC_BATCH);
+    // A network failure rejects, so the browser retries the sync later.
+    const res = await fetch('/api/offline-sync', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(bodyFor(owner, batch)),
+      credentials: 'same-origin',
+      redirect: 'manual',
+      cache: 'no-store',
+    });
+    if (!res.ok) return; // Not signed in or someone else: the page sends it later.
+    const json = await res.json().catch(() => null);
+    if (!json || !Array.isArray(json.results)) return;
+    await writeResults(batch, json.results);
+  }
+  const windows = await self.clients.matchAll({ type: 'window' });
+  for (const w of windows) w.postMessage({ type: 'queue-changed' });
+}
+
+self.addEventListener('sync', (event) => {
+  if (event.tag !== SYNC_TAG) return;
+  event.waitUntil(
+    self.navigator && self.navigator.locks
+      ? self.navigator.locks.request(SYNC_LOCK, () => sendQueue())
+      : sendQueue(),
+  );
+});
+
+// ---------------------------------------------------------------------------------------------
+// Push
 
 self.addEventListener('push', (event) => {
   const n = readPayload(event);

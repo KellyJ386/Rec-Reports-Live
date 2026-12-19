@@ -105,6 +105,24 @@ describe('form field definitions (private.form_fields_problem)', () => {
     ).toBe(false);
   });
 
+  it('allows fail_creates_work_order on pass_fail only, with an optional asset that goes with it', () => {
+    const pf = { key: 'p', label: 'P', type: 'pass_fail' };
+    expect(ok(formFieldSchema, { ...pf, fail_creates_work_order: true })).toBe(true);
+    expect(
+      ok(formFieldSchema, { ...pf, fail_creates_work_order: true, fail_creates_task: true }),
+    ).toBe(true);
+    expect(ok(formFieldSchema, { ...pf, fail_creates_work_order: true, asset_id: ID })).toBe(true);
+    expect(ok(formFieldSchema, { ...pf, fail_creates_work_order: 'yes' })).toBe(false);
+    expect(ok(formFieldSchema, { ...text, fail_creates_work_order: true })).toBe(false);
+    expect(ok(formFieldSchema, { ...pf, asset_id: ID })).toBe(false);
+    expect(ok(formFieldSchema, { ...pf, fail_creates_work_order: false, asset_id: ID })).toBe(
+      false,
+    );
+    expect(ok(formFieldSchema, { ...pf, fail_creates_work_order: true, asset_id: 'x' })).toBe(
+      false,
+    );
+  });
+
   it('needs 1 to 50 distinct options of 1 to 200 characters on choice types, and none elsewhere', () => {
     const choice = { key: 'c', label: 'C', type: 'choice' };
     expect(ok(formFieldSchema, choice)).toBe(false);

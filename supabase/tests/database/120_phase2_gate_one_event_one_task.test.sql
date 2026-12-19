@@ -297,6 +297,25 @@ begin
 end $$;
 grant execute on function pg_temp.fp(text) to public;
 
+-- Since 20261211000200 (M2) a workflow rule on booking.confirmed makes a task only for a booking that
+-- is still confirmed and recorded the event as its confirmation, anchored on its start and at its
+-- space. This file's booking events stand for real ones: back_with_booking gives an event that
+-- booking (start = the payload's anchor_at or the event time, space = the payload's space_id or the
+-- location's first space), so the rules behave as they did before.
+create function pg_temp.back_with_booking(p_event uuid) returns void language sql as $bwb$
+  insert into public.bookings (id, organization_id, location_id, space_id, title, kind, start_at, end_at,
+                               created_by_person_id, client_submission_id, confirmed_event_id)
+  select e.entity_id, e.organization_id, e.location_id,
+         coalesce((select s.id from public.spaces s where s.id::text = e.payload ->> 'space_id' and s.location_id = e.location_id),
+                  (select s.id from public.spaces s where s.location_id = e.location_id order by s.id limit 1)),
+         'Fixture booking', 'rental',
+         coalesce((e.payload ->> 'anchor_at')::timestamptz, e.created_at),
+         coalesce((e.payload ->> 'anchor_at')::timestamptz, e.created_at) + interval '1 hour',
+         (select p.id from public.people p where p.organization_id = e.organization_id order by p.id limit 1),
+         gen_random_uuid(), e.id
+  from public.outbox_events e where e.id = p_event
+$bwb$;
+
 -- ---------------------------------------------------------------------------
 -- Setup (owner). Templates, rules, job titles.
 -- ---------------------------------------------------------------------------
@@ -330,6 +349,7 @@ update public.workflow_rules set enabled = true where id <> pg_temp.id('rule4');
 -- ---------------------------------------------------------------------------
 insert into gs select 'e1', private.emit_event(pg_temp.id('org_a'), pg_temp.id('loc_a1'), 'booking.confirmed', 'bookings', pg_temp.id('booking_1'),
   jsonb_build_object('kind', 'party', 'anchor_at', '2030-01-01T10:00:00Z', 'space_id', pg_temp.id('space_a1')::text));
+select pg_temp.back_with_booking((select v::uuid from gs where k = 'e1'));
 select pg_temp.act_as('service_role');
 select is((select array_agg(rule_id order by rule_id) from public.match_workflow_rules((select v::uuid from gs where k = 'e1'))),
           (select array_agg(x order by x) from unnest(array[pg_temp.id('rule1'), pg_temp.id('rule2')]) x),
@@ -459,6 +479,7 @@ update public.workflow_rules set enabled = true where id = pg_temp.id('rule1');
 select pg_temp.act_as('postgres');
 insert into gs select 'e2', private.emit_event(pg_temp.id('org_a'), pg_temp.id('loc_a1'), 'booking.confirmed', 'bookings', pg_temp.id('booking_2'),
   jsonb_build_object('kind', 'party', 'anchor_at', '2030-02-01T10:00:00Z'));
+select pg_temp.back_with_booking((select v::uuid from gs where k = 'e2'));
 select pg_temp.act_as('service_role');
 select pg_temp.run_worker('w6', false, true);
 select pg_temp.act_as('postgres');
@@ -489,6 +510,7 @@ select is((select count(*) from public.tasks where source_event_id = (select v::
 select pg_temp.act_as('postgres');
 insert into gs select 'eb1', private.emit_event(pg_temp.id('org_b'), pg_temp.id('loc_b1'), 'shift.uncovered', 'shifts', pg_temp.id('shift_b'), '{"x":"1"}');
 insert into gs select 'eb2', private.emit_event(pg_temp.id('org_b'), pg_temp.id('loc_b1'), 'booking.confirmed', 'bookings', pg_temp.id('booking_b'), '{"kind":"party"}');
+select pg_temp.back_with_booking((select v::uuid from gs where k = 'eb2'));
 select pg_temp.fp('tasks') into temp table before_b;
 select pg_temp.act_as('service_role');
 select is((select count(*) from public.match_workflow_rules((select v::uuid from gs where k = 'eb1'))), 0::bigint, 'an org B shift event matches nothing: the only shift rule belongs to org A');
@@ -535,6 +557,7 @@ select is((select count(*) from public.tasks where source_event_id in (select id
 -- an archived template stops its rules
 update public.task_templates set archived_at = now() where id = pg_temp.id('tpl_a2');
 insert into gs select 'e5', private.emit_event(pg_temp.id('org_a'), pg_temp.id('loc_a2'), 'booking.confirmed', 'bookings', pg_temp.id('booking_5'), '{}');
+select pg_temp.back_with_booking((select v::uuid from gs where k = 'e5'));
 select pg_temp.act_as('service_role');
 select is((select count(*) from public.match_workflow_rules((select v::uuid from gs where k = 'e5')) m where m.rule_id = pg_temp.id('rule3')), 0::bigint, 'a rule whose template is archived no longer matches');
 select is((select count(*) from public.match_workflow_rules((select v::uuid from gs where k = 'e5')) m where m.rule_id = pg_temp.id('rule1')), 1::bigint, 'twin: the org-wide rule still matches the A2 event');
@@ -546,6 +569,7 @@ select is(pg_temp.try($$update public.workflow_rules set enabled = true where id
 -- a condition with a different JSON type does not match
 select pg_temp.act_as('postgres');
 insert into gs select 'e_nokind', private.emit_event(pg_temp.id('org_a'), pg_temp.id('loc_a1'), 'booking.confirmed', 'bookings', pg_temp.id('booking_nokind'), '{}');
+select pg_temp.back_with_booking((select v::uuid from gs where k = 'e_nokind'));
 select is(private.workflow_condition_matches('{"all":[{"field":"n","op":"eq","value":5}]}', '{"n":"5"}'), false, 'condition: the string "5" does not equal the number 5');
 select is(private.workflow_condition_matches('{"all":[{"field":"n","op":"eq","value":5}]}', '{"n":5}'), true, 'condition: twin, 5 equals 5');
 select is(private.workflow_condition_matches('{"all":[{"field":"k","op":"in","value":["a","b"]},{"field":"n","op":"eq","value":true}]}', '{"k":"b","n":true}'), true, 'condition: "in" and "eq" clauses must all match');

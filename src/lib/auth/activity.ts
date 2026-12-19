@@ -81,5 +81,14 @@ export function activityCookieOptions(
   };
 }
 
+/**
+ * Whether a request counts as activity (re-stamps the cookie). The phone's offline sync
+ * (/api/offline-sync) runs by itself, on page load, on 'online' and on Background Sync, so it
+ * must not keep an idle admin session alive. It is still subject to the idle sign-out.
+ */
+export function stampsActivity(pathname: string): boolean {
+  return pathname !== '/api/offline-sync' && !pathname.startsWith('/api/offline-sync/');
+}
+
 export const IDLE_SIGN_IN_PATH = '/sign-in?reason=idle';
 export const IDLE_NOTE = 'You were signed out after 30 minutes without activity. Sign in again.';

@@ -301,6 +301,25 @@ select is((select count(*) from public.match_workflow_rules(pg_temp.gid('ev1')))
 select pg_temp.act_as('postgres');
 update public.workflow_rules set enabled = false where id = pg_temp.id('r_od2');
 
+-- Since 20261211000200 (M2) a workflow rule on booking.confirmed makes a task only for a booking that
+-- is still confirmed and recorded the event as its confirmation, anchored on its start and at its
+-- space. This file's booking events stand for real ones: back_with_booking gives an event that
+-- booking (start = the payload's anchor_at or the event time, space = the payload's space_id or the
+-- location's first space), so the rules behave as they did before.
+create function pg_temp.back_with_booking(p_event uuid) returns void language sql as $bwb$
+  insert into public.bookings (id, organization_id, location_id, space_id, title, kind, start_at, end_at,
+                               created_by_person_id, client_submission_id, confirmed_event_id)
+  select e.entity_id, e.organization_id, e.location_id,
+         coalesce((select s.id from public.spaces s where s.id::text = e.payload ->> 'space_id' and s.location_id = e.location_id),
+                  (select s.id from public.spaces s where s.location_id = e.location_id order by s.id limit 1)),
+         'Fixture booking', 'rental',
+         coalesce((e.payload ->> 'anchor_at')::timestamptz, e.created_at),
+         coalesce((e.payload ->> 'anchor_at')::timestamptz, e.created_at) + interval '1 hour',
+         (select p.id from public.people p where p.organization_id = e.organization_id order by p.id limit 1),
+         gen_random_uuid(), e.id
+  from public.outbox_events e where e.id = p_event
+$bwb$;
+
 -- ===========================================================================
 -- 3. Causation depth (R1): at most 3; a deeper chain is refused with 54000
 -- ===========================================================================
@@ -314,6 +333,7 @@ select pg_temp.chain('d0', null);
 select pg_temp.chain('d1', 'd0');
 select pg_temp.chain('d2', 'd1');
 select pg_temp.chain('d3', 'd2');
+select pg_temp.back_with_booking(pg_temp.gid(k)) from unnest(array['d0', 'd1', 'd2', 'd3']) k;
 select is((select array_agg(causation_depth order by causation_depth) from public.outbox_events where id in (select v from ids where k in ('d0', 'd1', 'd2', 'd3'))), array[0, 1, 2, 3], 'a chain of causes gets depth 0, 1, 2, 3');
 select is((select count(distinct correlation_id) from public.outbox_events where id in (select v from ids where k in ('d0', 'd1', 'd2', 'd3'))), 1::bigint, 'and the whole chain shares the first event''s correlation id');
 select is((select correlation_id from public.outbox_events where id = pg_temp.gid('d3')), pg_temp.gid('d0'), 'the correlation id is the root event');

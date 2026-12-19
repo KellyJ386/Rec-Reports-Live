@@ -172,6 +172,28 @@ export async function listLookups(
   });
 }
 
+/**
+ * The incident (never an accident) this person reported with this submission id, if any: an
+ * offline replay that already arrived. RLS applies.
+ */
+export async function findIncidentBySubmission(
+  orgId: string,
+  personId: string,
+  clientSubmissionId: string,
+): Promise<Result<string | null>> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from('incidents')
+    .select('id')
+    .eq('organization_id', orgId)
+    .eq('kind', 'incident')
+    .eq('reported_by_person_id', personId)
+    .eq('client_submission_id', clientSubmissionId)
+    .maybeSingle();
+  if (error) return failure(error);
+  return ok(data ? data.id : null);
+}
+
 export async function submitIncident(input: IncidentSubmit): Promise<Result<string>> {
   const supabase = await createClient();
   const { data, error } = await supabase.rpc('submit_incident', {

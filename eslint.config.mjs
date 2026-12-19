@@ -15,6 +15,9 @@ const domains = [
   'incidents',
   'daily-log',
   'headcounts',
+  'scheduling',
+  'maintenance',
+  'time-clock',
 ];
 
 const deepDomainImport = (message) => ({

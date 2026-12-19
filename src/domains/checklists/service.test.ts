@@ -5,6 +5,7 @@ const calls: RpcCall[] = [];
 const selects: string[] = [];
 let rpcResult: { data: unknown; error: unknown } = { data: null, error: null };
 let single: unknown = null;
+const eqs: [string, unknown][] = [];
 
 vi.mock('@/lib/supabase/server', () => ({
   createClient: async () => ({
@@ -17,7 +18,11 @@ vi.mock('@/lib/supabase/server', () => ({
         selects.push(columns);
         const chain: Record<string, unknown> = {};
         const self = () => chain;
-        for (const m of ['eq', 'is', 'in', 'gte', 'order']) chain[m] = self;
+        chain.eq = (column: string, value: unknown) => {
+          eqs.push([column, value]);
+          return chain;
+        };
+        for (const m of ['is', 'in', 'gte', 'order']) chain[m] = self;
         chain.range = async () => ({ data: [], error: null, count: 0 });
         chain.maybeSingle = async () => ({ data: single, error: null });
         return chain;
@@ -29,6 +34,7 @@ vi.mock('@/lib/supabase/server', () => ({
 import {
   archiveAssignment,
   getRun,
+  findRunBySubmission,
   listAssignments,
   listFinishedRuns,
   listOpenRuns,
@@ -45,6 +51,7 @@ beforeEach(() => {
   calls.length = 0;
   selects.length = 0;
   single = null;
+  eqs.length = 0;
   rpcResult = { data: null, error: null };
 });
 
@@ -148,5 +155,21 @@ describe('reads', () => {
     expect(await getRun(ID, ID)).toMatchObject({ data: { answers: null } });
     single = null;
     expect(await getRun(ID, ID)).toEqual({ ok: true, data: null });
+  });
+});
+
+describe('findRunBySubmission (offline replays)', () => {
+  const SUB = '44444444-4444-4444-8444-444444444444';
+  it("looks up this person's row by submission id", async () => {
+    single = { id: ID };
+    expect(await findRunBySubmission(ID, ID2, SUB)).toEqual({ ok: true, data: ID });
+    expect(eqs).toEqual([
+      ['organization_id', ID],
+      ['completed_by_person_id', ID2],
+      ['client_submission_id', SUB],
+    ]);
+  });
+  it('answers null when nothing was sent yet', async () => {
+    expect(await findRunBySubmission(ID, ID2, SUB)).toEqual({ ok: true, data: null });
   });
 });

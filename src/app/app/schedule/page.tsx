@@ -5,6 +5,7 @@ import { ErrorMessage, Pager } from '@/experiences/admin/ui';
 import { requireStaffArea } from '@/experiences/employee/access';
 import { requestDropAction, requestSwapAction } from '@/experiences/employee/actions/schedule';
 import { StaffNav } from '@/experiences/employee/ui';
+import { ClockCard } from '@/experiences/time-clock/clock-card';
 import { getMyScheduleLocations } from '@/experiences/schedule/locations';
 import {
   loadNames,
@@ -84,6 +85,14 @@ export default async function SchedulePage({
     <main>
       <h1>Schedule</h1>
       <StaffNav access={access} />
+      {access.timeClock ? (
+        <ClockCard
+          orgId={orgId}
+          personId={personId}
+          back="/app/schedule"
+          status={firstParam(sp.clock)}
+        />
+      ) : null}
       <ScheduleNav />
 
       <h2>My next shifts</h2>

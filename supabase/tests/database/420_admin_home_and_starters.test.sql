@@ -229,7 +229,7 @@ end $f$;
 grant execute on function pg_temp.v(text) to public;
 -- att: admin_attention for a location as one row literal, columns in order:
 -- (overdue_tasks, uncovered_shifts_48h, missed_checklists_today, open_checklists_now, incidents_waiting,
---  accidents_waiting, pending_time_off, pending_swaps_and_claims, handoffs_unread_by_me, over_capacity_today)
+--  accidents_waiting, pending_time_off, pending_swaps_and_claims, handoffs_unread_by_me, over_capacity_today, coverage_gaps_48h (20261211000100: facility_schedule admin only))
 create function pg_temp.att(p_loc text) returns text language plpgsql as $f$
 declare r text;
 begin
@@ -348,29 +348,29 @@ from (values ('loc_a1', 'space_a1', now(), 60, 50), ('loc_a1', 'space_a1', now()
 -- admin_attention: counts and nulls by level
 -- ===========================================================================
 select pg_temp.act_as('u_orgadmin_a');
-select is(pg_temp.att('loc_a1'), '(2,1,1,2,1,1,2,2,1,1)',
+select is(pg_temp.att('loc_a1'), '(2,1,1,2,1,1,2,2,1,1,0,0,0,0,0)',
   'org admin A at A1: 2 overdue tasks, 1 uncovered shift, 1 missed and 2 open checklists, 1 incident and 1 accident waiting, 2 time off, 2 swaps/claims, 1 unread handoff, 1 over capacity');
-select is(pg_temp.att('loc_a2'), '(1,0,0,0,1,0,1,0,0,1)', 'org admin A at A2: only A2 rows count');
+select is(pg_temp.att('loc_a2'), '(1,0,0,0,1,0,1,0,0,1,0,0,0,0,0)', 'org admin A at A2: only A2 rows count');
 select pg_temp.act_as('u_manager_a1');
-select is(pg_temp.att('loc_a1'), '(2,1,1,2,1,,1,2,1,1)',
+select is(pg_temp.att('loc_a1'), '(2,1,1,2,1,,1,2,1,1,0,0,0,0,0)',
   'manager A1: accidents_waiting is null (accidents edit, not admin); their own time off is not counted; staff A1''s handoff is unread');
 select pg_temp.act_as('u_locadmin_a1');
-select is(pg_temp.att('loc_a1'), '(2,1,1,2,1,1,2,2,2,1)', 'location admin A1: everything, and both current handoffs are unread by them');
+select is(pg_temp.att('loc_a1'), '(2,1,1,2,1,1,2,2,2,1,0,0,0,0,0)', 'location admin A1: everything, and both current handoffs are unread by them');
 select pg_temp.act_as('u_staff_a1');
-select is(pg_temp.att('loc_a1'), '(,,,,,,,,1,1)', 'staff A1: only handoffs (daily_log view) and over capacity (headcounts view); their own handoff is not counted');
+select is(pg_temp.att('loc_a1'), '(,,,,,,,,1,1,,,,,)', 'staff A1: only handoffs (daily_log view) and over capacity (headcounts view); their own handoff is not counted');
 select pg_temp.act_as('postgres');
 insert into public.user_permissions (organization_id, person_id, location_id, module_key, level) values
   (pg_temp.id('org_a'), pg_temp.id('p_staff_a1'), pg_temp.id('loc_a1'), 'tasks', 'admin'),
   (pg_temp.id('org_a'), pg_temp.id('p_staff_a1'), pg_temp.id('loc_a1'), 'staff_schedule', 'edit'),
   (pg_temp.id('org_a'), pg_temp.id('p_staff_a1'), pg_temp.id('loc_a1'), 'headcounts', 'none');
 select pg_temp.act_as('u_staff_a1');
-select is(pg_temp.att('loc_a1'), '(2,1,,,,,,,1,)', 'staff A1 with tasks admin and staff_schedule edit (and headcounts none) at A1 sees exactly those counts');
+select is(pg_temp.att('loc_a1'), '(2,1,,,,,,,1,,,,,,)', 'staff A1 with tasks admin and staff_schedule edit (and headcounts none) at A1 sees exactly those counts');
 select pg_temp.act_as('postgres');
 delete from public.user_permissions where person_id = pg_temp.id('p_staff_a1') and module_key in ('tasks', 'staff_schedule', 'headcounts');
 select pg_temp.act_as('u_platform');
-select is(pg_temp.att('loc_a1'), '(2,1,1,2,1,1,2,2,,1)', 'a platform admin sees every count except handoffs unread by them (no person here)');
+select is(pg_temp.att('loc_a1'), '(2,1,1,2,1,1,2,2,,1,0,0,0,0,0)', 'a platform admin sees every count except handoffs unread by them (no person here)');
 select pg_temp.act_as('u_orgadmin_b');
-select is(pg_temp.att('loc_b1'), '(0,0,0,0,0,0,0,0,0,0)', 'org admin B at B1: all zero (nothing of org A)');
+select is(pg_temp.att('loc_b1'), '(0,0,0,0,0,0,0,0,0,0,0,0,0,0,0)', 'org admin B at B1: all zero (nothing of org A)');
 
 -- module switches
 select pg_temp.act_as('postgres');
@@ -378,15 +378,15 @@ insert into public.location_modules (organization_id, location_id, module_key, e
   (pg_temp.id('org_a'), pg_temp.id('loc_a1'), 'incidents', false), (pg_temp.id('org_a'), pg_temp.id('loc_a1'), 'checklists', false),
   (pg_temp.id('org_a'), pg_temp.id('loc_a1'), 'daily_log', false);
 select pg_temp.act_as('u_orgadmin_a');
-select is(pg_temp.att('loc_a1'), '(2,1,,,,1,2,2,,1)', 'with incidents, checklists and daily_log turned off at A1 their counts are null, also for the org admin');
-select is(pg_temp.att('loc_a2'), '(1,0,0,0,1,0,1,0,0,1)', 'twin: A2 is not affected');
+select is(pg_temp.att('loc_a1'), '(2,1,,,,1,2,2,,1,0,0,0,0,0)', 'with incidents, checklists and daily_log turned off at A1 their counts are null, also for the org admin');
+select is(pg_temp.att('loc_a2'), '(1,0,0,0,1,0,1,0,0,1,0,0,0,0,0)', 'twin: A2 is not affected');
 select pg_temp.act_as('postgres');
 delete from public.location_modules where location_id = pg_temp.id('loc_a1');
 
 -- marking a handoff read takes it off the count
 select pg_temp.act_as('u_orgadmin_a');
 select matches(pg_temp.v(format('public.mark_handoff_read(%L)', pg_temp.id('h_mgr'))), '^[0-9a-f-]{36}$', 'org admin A marks the manager''s handoff read');
-select is(pg_temp.att('loc_a1'), '(2,1,1,2,1,1,2,2,0,1)', 'and has no unread handoff left');
+select is(pg_temp.att('loc_a1'), '(2,1,1,2,1,1,2,2,0,1,0,0,0,0,0)', 'and has no unread handoff left');
 
 -- who may call it
 select pg_temp.act_as('u_staff_a2');

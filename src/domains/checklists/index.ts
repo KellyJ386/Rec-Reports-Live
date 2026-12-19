@@ -7,6 +7,7 @@ export * from './schemas';
 export * from './logic';
 export {
   archiveAssignment,
+  findRunBySubmission,
   getRun,
   listAssignments,
   listFinishedRuns,

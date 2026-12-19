@@ -10,6 +10,7 @@ import {
   archiveFormTemplate,
   describeFieldsProblem,
   fieldsFromRows,
+  rowsForFormScope,
   formArchiveSchema,
   formDraftSaveSchema,
   formFieldsSchema,
@@ -109,6 +110,8 @@ function rowsFromForm(formData: FormData): FieldRow[] {
       max: get('max'),
       help: get('help'),
       failCreatesTask: get('task') === 'yes',
+      failCreatesWorkOrder: get('wo') === 'yes',
+      assetId: get('asset'),
       position: get('position'),
       remove: get('remove') === 'yes',
     });
@@ -123,7 +126,8 @@ export async function saveFormDraftAction(
   const orgId = await activeOrgId();
   const form = await formInScope(orgId, formData);
   if (!form) return bad(formData, BAD_ID);
-  const raw = fieldsFromRows(rowsFromForm(formData));
+  // A form for every location names no asset (20261212000200): an asset id is dropped, not sent.
+  const raw = fieldsFromRows(rowsForFormScope(rowsFromForm(formData), form.location_id !== null));
   const checked = formFieldsSchema.safeParse(raw);
   if (!checked.success) {
     return bad(formData, describeFieldsProblem(checked.error.issues, raw));

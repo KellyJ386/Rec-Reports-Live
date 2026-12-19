@@ -55,6 +55,16 @@ export type AdminAccess = {
   canLogCategories: boolean;
   /** headcounts = admin somewhere (counting points). */
   canHeadcountPoints: boolean;
+  /** facility_schedule = admin somewhere (booking tasks, coverage rules, coverage gaps). */
+  canFacility: boolean;
+  /** equipment >= view somewhere (the asset list; changes need admin at that location). */
+  canEquipment: boolean;
+  /** equipment = admin at organization scope (the asset categories). */
+  canAssetCategories: boolean;
+  /** maintenance = admin somewhere (requests, work orders, preventive plans). */
+  canMaintenance: boolean;
+  /** time_clock = admin somewhere (the day's shifts and punches, fixes, missed punches). */
+  canTimeClock: boolean;
 };
 
 const hasRole = cache(async (orgId: string, locationId: string | null, role: string) => {
@@ -81,6 +91,27 @@ export const hasPermission = cache(
     return data === true;
   },
 );
+
+/**
+ * The same question as hasPermission, with a failed lookup kept apart from a "no": callers that
+ * must not turn a database error into a refusal (the offline sync answers `retry`) use this.
+ */
+export async function checkPermission(
+  orgId: string,
+  locationId: string | null,
+  moduleKey: string,
+  level: PermissionLevel,
+): Promise<'yes' | 'no' | 'error'> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc('has_permission', {
+    p_organization_id: orgId,
+    p_location_id: locationId,
+    p_module_key: moduleKey,
+    p_min_level: level,
+  });
+  if (error) return 'error';
+  return data === true ? 'yes' : 'no';
+}
 
 async function myLocationIds(orgId: string): Promise<string[]> {
   const ctx = await getSessionContext();
@@ -126,6 +157,11 @@ export const getAdminAccess = cache(async (orgId: string): Promise<AdminAccess> 
     canIncidentChoices,
     canLogCategories,
     canHeadcountPoints,
+    canFacility,
+    canEquipment,
+    canAssetCategories,
+    canMaintenance,
+    canTimeClock,
   ] = await Promise.all([
     hasRole(orgId, null, 'admin'),
     Promise.all(locations.map((id) => hasRole(orgId, id, 'admin'))).then((r) => r.some(Boolean)),
@@ -147,6 +183,11 @@ export const getAdminAccess = cache(async (orgId: string): Promise<AdminAccess> 
     hasPermission(orgId, null, 'incidents', 'admin'),
     hasPermission(orgId, null, 'daily_log', 'admin'),
     permissionAnywhere(orgId, 'headcounts', 'admin'),
+    permissionAnywhere(orgId, 'facility_schedule', 'admin'),
+    permissionAnywhere(orgId, 'equipment', 'view'),
+    hasPermission(orgId, null, 'equipment', 'admin'),
+    permissionAnywhere(orgId, 'maintenance', 'admin'),
+    permissionAnywhere(orgId, 'time_clock', 'admin'),
   ]);
   return {
     isOrgAdmin,
@@ -168,6 +209,11 @@ export const getAdminAccess = cache(async (orgId: string): Promise<AdminAccess> 
     canIncidentChoices,
     canLogCategories,
     canHeadcountPoints,
+    canFacility,
+    canEquipment,
+    canAssetCategories,
+    canMaintenance,
+    canTimeClock,
   };
 });
 

@@ -8,6 +8,7 @@ export * from './logic';
 export {
   addReportNote,
   archiveLookup,
+  findIncidentBySubmission,
   getReport,
   getSensitiveDetails,
   listAccidentSummaries,
