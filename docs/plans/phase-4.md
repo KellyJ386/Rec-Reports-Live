@@ -37,7 +37,7 @@ Phase 4 ships in three slices, each its own pull request, in this order. Each sl
 - Events: `incident.submitted`, `incident.reviewed` (both workflow triggers, follow-up tasks allowed). `accident.submitted` and `accident.reviewed` notify accident admins only, carry `incident_id` and `location_id` only, and are **not** workflow triggers (Rink Reports rule: accidents never feed the task engine).
 - Incidents and accidents never create or link to maintenance work orders (Rink Reports rule, Dec 2, 2026; the wall test comes with module 22).
 - Levels: incidents (edit / admin / admin): edit = report and read your own; admin = read all at the location, review, resolve. accidents (edit / view / admin): edit = report; view = see that an accident happened (time, place, status) without details; admin = everything.
-- Photos (Supabase Storage) and the PDF are slice 4d, after the storage policies can be tested in CI.
+- Photos (Supabase Storage) and the PDF are slice 4d (built Dec 19, 2026: see below).
 
 ## Slice 4c: daily log, headcounts, admin home
 
@@ -45,6 +45,13 @@ Phase 4 ships in three slices, each its own pull request, in this order. Each sl
 - `headcount_points` (space, label, optional times of day) and `headcounts` (location, space, `counted_at`, `count` 0..100000, entered by, note, `client_submission_id`). Over the space's capacity emits `headcount.over_capacity` (notify managers on shift).
 - Admin home `/app/admin`: `admin_attention(p_location_id)` returns counts the caller may see: overdue tasks, uncovered shifts in the next 48 hours, missed checklists today, incidents waiting for review, accidents waiting for review (accidents admins only), pending time off, swaps and claims.
 - Setup: `apply_starter_checklists(p_location_id, p_keys text[])` adds starter templates (pool opening, pool closing, gym opening, gym closing, fitness floor walk, building close) as drafts.
+
+## Slice 4d: photos and the report PDF (roadmap lane 3)
+
+- Photos on incidents, accidents and work orders (up to 10 each), in two private Storage buckets, uploaded and read with the person's own session only. Accident photos are Restricted (accidents admins only, every view audited). Details: `docs/SECURITY.md` ("Photos and the report PDF").
+- The PDF of an incident (incidents admin) or an accident (accidents admin, with injury details and photos), audited on every download.
+- Screens: a Photos section on `/app/incidents/<id>` (an accident's reporter sees a count only), `/app/admin/incidents/<id>`, `/app/admin/accidents/<id>`, `/app/maintenance/orders/<id>`, `/app/admin/maintenance/orders/<id>`; "Download PDF" on the two admin report pages.
+- Photos need a connection: nothing is kept on the phone, and an offline incident draft keeps no photo.
 
 ## Not in Phase 4
 Facility schedule, time clock and equipment and maintenance are Phase 5. Offline queues come with Phase 5.

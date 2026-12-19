@@ -33,6 +33,18 @@ export type {
   SensitiveDetails,
 } from './service';
 
+// Photos and the PDF (slice 4d).
+export {
+  addReportPhoto,
+  listReportPhotos,
+  openReportPhoto,
+  recordReportExport,
+  removeReportPhoto,
+} from './photos';
+export type { ReportPhoto } from './photos';
+export { buildReportPdf, toPdfText } from './pdf';
+export type { PdfBlock, ReportPdfInput } from './pdf';
+
 // Background worker (notifications for incident and accident events). Composed in src/lib/cron.
 export {
   INCIDENT_EVENT_TYPES,

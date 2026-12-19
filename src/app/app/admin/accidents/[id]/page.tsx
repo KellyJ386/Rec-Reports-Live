@@ -6,6 +6,7 @@ import { guidParam } from '@/experiences/admin/page-params';
 import { ErrorMessage } from '@/experiences/admin/ui';
 import { ReportDetailView } from '@/experiences/incidents/admin-views';
 import { RestrictedSection } from '@/experiences/incidents/restricted-section';
+import { ReportPhotos } from '@/experiences/incidents/report-photos';
 import {
   getReport,
   getSensitiveDetails,
@@ -47,7 +48,9 @@ export default async function AdminAccidentPage({ params }: { params: Promise<{ 
     <main>
       <h1>Accident</h1>
       <p>
-        <Link href="/app/admin/accidents">All accidents</Link>
+        <Link href="/app/admin/accidents">All accidents</Link> |{' '}
+        <a href={`/app/admin/accidents/${id}/pdf`}>Download PDF</a> (includes the injury details and
+        photos; the download is recorded)
       </p>
       {!history.ok ? <ErrorMessage message={history.message} /> : null}
       {!details.ok ? <ErrorMessage message={details.message} /> : null}
@@ -72,6 +75,13 @@ export default async function AdminAccidentPage({ params }: { params: Promise<{ 
             }
           />
         ) : null}
+        <ReportPhotos
+          orgId={orgId}
+          incidentId={id}
+          kind="accident"
+          status={report.data.status}
+          admin
+        />
       </ReportDetailView>
     </main>
   );

@@ -11,6 +11,7 @@ import { ErrorMessage } from '@/experiences/admin/ui';
 import { getLocationMap } from '@/experiences/employee/access';
 import { WorkOrderHistory, WorkOrderNoteForm } from '@/experiences/maintenance/history';
 import { loadLookups } from '@/experiences/maintenance/lookups';
+import { WorkOrderPhotos } from '@/experiences/maintenance/work-order-photos';
 import { newSubmissionId } from '@/experiences/checklists/ids';
 import { PersonSelect, PrioritySelect, StatusSelect } from '@/experiences/maintenance/ui';
 import { buildHref } from '@/lib/paging';
@@ -62,6 +63,8 @@ export default async function AdminWorkOrderPage({ params }: { params: Promise<{
         {order.asset_id ? `, ${lookups.assetName.get(order.asset_id) ?? 'an asset'}` : ''}.{' '}
         {order.due_on ? `Due ${formatDateOnly(order.due_on)}.` : 'No due date.'}
       </p>
+
+      <WorkOrderPhotos orgId={orgId} workOrderId={order.id} status={order.status} admin />
 
       <h2>History</h2>
       {!updates.ok ? <ErrorMessage message={updates.message} /> : null}

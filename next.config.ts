@@ -32,6 +32,12 @@ const csp = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  experimental: {
+    // Slice 4d: a photo is sent through a Server Action. The phone shrinks it to well under 2 MB
+    // and the server refuses more than 2 MB (src/lib/photos/jpeg.ts); 3 MB leaves room for the
+    // form's other fields. Vercel's own request limit is 4.5 MB.
+    serverActions: { bodySizeLimit: '3mb' },
+  },
   async headers() {
     return [
       ...['/app/admin/accidents', '/app/accidents', '/app/incidents'].map((base) => ({

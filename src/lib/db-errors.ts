@@ -555,6 +555,14 @@ const TRIGGER_MESSAGES: ReadonlyArray<readonly [string, string]> = [
     'That person cannot use the time clock at this location.',
   ],
   ['choose at most 31 days', 'Choose at most 31 days.'],
+  // Slice 4d (20261214000100): photos and the report PDF.
+  ['a submission id is required', 'Reload the page and try again.'],
+  ['this report has 10 photos already', 'This report has 10 photos already.'],
+  ['this work order has 10 photos already', 'This work order has 10 photos already.'],
+  ['the photo did not arrive', 'The photo did not arrive. Try again.'],
+  ['a photo must be a jpeg of at most 2 mb', 'The photo is too big. Try a smaller one.'],
+  ['this upload took too long; add the photo again', 'That took too long. Add the photo again.'],
+  ['this photo has changed since it was added', 'This photo has changed since it was added.'],
 ];
 
 const RULE_DETAIL_TEXT: Readonly<Record<string, string>> = {

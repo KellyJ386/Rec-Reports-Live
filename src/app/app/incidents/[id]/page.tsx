@@ -16,6 +16,7 @@ import {
   statusLabel,
 } from '@/domains/incidents';
 import { getPersonNames } from '@/domains/identity';
+import { ReportPhotos } from '@/experiences/incidents/report-photos';
 import { formatInZone } from '@/lib/time';
 import { firstParam } from '@/lib/paging';
 
@@ -25,7 +26,8 @@ export const dynamic = 'force-dynamic';
 /**
  * One of your own reports: when, where, the status and what has happened to it. For an accident
  * this never shows the injury details (the database will not give them to the person who wrote
- * the report, and this page never asks).
+ * the report, and this page never asks), and its photos only as a count (only accident admins
+ * see accident photos).
  */
 export default async function MyReportPage({
   params,
@@ -101,6 +103,7 @@ export default async function MyReportPage({
           </ul>
         </>
       ) : null}
+      <ReportPhotos orgId={orgId} incidentId={r.id} kind={r.kind} status={r.status} admin={false} />
       <h2>History</h2>
       {!history.ok ? <ErrorMessage message={history.message} /> : null}
       <ul>
