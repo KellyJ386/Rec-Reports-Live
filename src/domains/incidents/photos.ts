@@ -65,6 +65,10 @@ export async function addReportPhoto(
   if (error) return failure(error);
   const reserved = data?.[0];
   if (!reserved) return failure({ message: 'not allowed', code: '42501' });
+  // A replay of a photo that is already finished (or whose file already arrived) needs no upload.
+  const early = await supabase.rpc('finish_incident_photo', { p_photo_id: reserved.photo_id });
+  if (!early.error) return ok(reserved.photo_id);
+  if (!/did not arrive/i.test(early.error.message ?? '')) return failure(early.error);
   const put = await putPhotoFile(BUCKET, reserved.storage_path, prepared.bytes);
   if (!put.ok) return put;
   const finished = await supabase.rpc('finish_incident_photo', { p_photo_id: reserved.photo_id });

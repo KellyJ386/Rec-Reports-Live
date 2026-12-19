@@ -80,15 +80,25 @@ export function wrapText(text: string, font: PDFFont, size: number, width: numbe
     }
     let line = '';
     for (let word of words) {
-      while (font.widthOfTextAtSize(word, size) > width) {
-        let cut = word.length - 1;
-        while (cut > 1 && font.widthOfTextAtSize(word.slice(0, cut), size) > width) cut--;
+      if (font.widthOfTextAtSize(word, size) > width) {
+        // A word wider than the line: cut it into pieces, one pass over its character widths.
         if (line) {
           lines.push(line);
           line = '';
         }
-        lines.push(word.slice(0, cut));
-        word = word.slice(cut);
+        let piece = '';
+        let pieceWidth = 0;
+        for (const ch of word) {
+          const w = font.widthOfTextAtSize(ch, size);
+          if (piece && pieceWidth + w > width) {
+            lines.push(piece);
+            piece = '';
+            pieceWidth = 0;
+          }
+          piece += ch;
+          pieceWidth += w;
+        }
+        word = piece;
       }
       const next = line ? `${line} ${word}` : word;
       if (font.widthOfTextAtSize(next, size) > width && line) {

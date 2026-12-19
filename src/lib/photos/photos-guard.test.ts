@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
-import { sameSiteFetch } from './fetch-site';
+import { sameSiteDownload, sameSiteFetch } from './fetch-site';
 
 const SRC = join(__dirname, '..', '..');
 
@@ -44,5 +44,14 @@ describe('sameSiteFetch', () => {
     expect(sameSiteFetch('none')).toBe(true);
     expect(sameSiteFetch('same-site')).toBe(false);
     expect(sameSiteFetch('cross-site')).toBe(false);
+  });
+});
+
+describe('sameSiteDownload', () => {
+  it('needs the header: this site or the person', () => {
+    expect(sameSiteDownload('same-origin')).toBe(true);
+    expect(sameSiteDownload('none')).toBe(true);
+    expect(sameSiteDownload(null)).toBe(false);
+    expect(sameSiteDownload('cross-site')).toBe(false);
   });
 });

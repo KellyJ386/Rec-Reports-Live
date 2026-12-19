@@ -65,7 +65,56 @@ describe('stripJpegMetadata', () => {
     expect(new TextDecoder('latin1').decode(out)).not.toContain('GPS');
   });
 
+  it('drops everything after the end of image (an appended JPEG with its own EXIF)', () => {
+    const extra = [0xff, 0xd8, ...seg(0xe1, gps), ...scan];
+    const out = stripJpegMetadata(Uint8Array.from([...jpeg, ...extra]))!;
+    expect(new TextDecoder('latin1').decode(out)).not.toContain('GPS');
+    expect(Array.from(out.subarray(out.length - 2))).toEqual([0xff, 0xd9]);
+    expect(out.length).toBe(stripJpegMetadata(jpeg)!.length);
+  });
+
+  it('keeps tables and drops metadata between the scans of a progressive JPEG', () => {
+    const scanData = [0x12, 0xff, 0x00, 0xff, 0xd3, 0x34];
+    const sos = seg(0xda, [1, 1, 0, 0, 63, 0]);
+    const bytes = Uint8Array.from([
+      0xff,
+      0xd8,
+      ...seg(0xc2, [8, 0, 1, 0, 1, 1, 1, 0x11, 0]),
+      ...sos,
+      ...scanData,
+      ...seg(0xe1, gps), // APP1 between scans: removed
+      ...seg(0xc4, [0, 1, 2]), // DHT between scans: kept
+      ...sos,
+      ...scanData,
+      0xff,
+      0xd9,
+    ]);
+    const out = stripJpegMetadata(bytes)!;
+    expect(out).not.toBeNull();
+    expect(new TextDecoder('latin1').decode(out)).not.toContain('GPS');
+    expect(out.length).toBe(bytes.length - (gps.length + 4));
+  });
+
   it('refuses broken files', () => {
+    expect(
+      stripJpegMetadata(Uint8Array.from([0xff, 0xd8, ...seg(0xda, [1, 1, 0, 0, 63, 0]), 1, 2, 3])),
+    ).toBeNull(); // no end of image
+    expect(
+      stripJpegMetadata(
+        Uint8Array.from([
+          0xff,
+          0xd8,
+          ...seg(0xda, [1, 1, 0, 0, 63, 0]),
+          1,
+          0xff,
+          0xc0,
+          0,
+          2,
+          0xff,
+          0xd9,
+        ]),
+      ),
+    ).toBeNull(); // a frame after a scan
     expect(stripJpegMetadata(Uint8Array.from([0xff, 0xd8, 0xff, 0xe1, 0x00]))).toBeNull(); // cut short
     expect(
       stripJpegMetadata(Uint8Array.from([0xff, 0xd8, 0xff, 0xe1, 0xff, 0xff, 1, 2])),

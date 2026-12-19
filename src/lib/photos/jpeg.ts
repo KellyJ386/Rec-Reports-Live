@@ -29,15 +29,25 @@ function isStandalone(marker: number): boolean {
   return marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7);
 }
 
+/** Segments kept between the scans of a progressive JPEG: tables, restart interval, a new scan. */
+function isBetweenScans(marker: number): boolean {
+  return (
+    marker === 0xc4 || marker === 0xdb || marker === 0xdd || marker === 0xdc || marker === 0xcc
+  );
+}
+
 /**
  * The same image without its metadata segments, or null when the bytes are not a well-formed
- * JPEG (a broken length, no image data). Everything from the start of scan on is copied as is.
+ * JPEG (a broken length, no image data, no end of image). The entropy-coded data of each scan is
+ * copied as is; between scans only tables and new scans are kept; everything after the end of
+ * image is dropped (phones append whole extra JPEGs there, each with its own EXIF).
  */
 export function stripJpegMetadata(bytes: Uint8Array): Uint8Array | null {
   if (!isJpeg(bytes)) return null;
   const at = (k: number): number => bytes[k] ?? -1;
   const out: Uint8Array[] = [bytes.subarray(0, 2)];
   let i = 2;
+  let scanned = false;
   while (i < bytes.length) {
     if (at(i) !== 0xff) return null;
     // Fill bytes: any number of 0xFF before a marker.
@@ -45,9 +55,13 @@ export function stripJpegMetadata(bytes: Uint8Array): Uint8Array | null {
     while (m < bytes.length && at(m) === 0xff) m++;
     if (m >= bytes.length) return null;
     const marker = at(m);
-    if (marker === EOI) return null; // an image with no scan
+    if (marker === EOI) {
+      if (!scanned) return null; // an image with no scan
+      out.push(bytes.subarray(m - 1, m + 1));
+      return concat(out);
+    }
     if (isStandalone(marker)) {
-      out.push(bytes.subarray(i, m + 1));
+      out.push(bytes.subarray(m - 1, m + 1));
       i = m + 1;
       continue;
     }
@@ -56,12 +70,33 @@ export function stripJpegMetadata(bytes: Uint8Array): Uint8Array | null {
     if (length < 2) return null;
     const end = m + 1 + length;
     if (end > bytes.length) return null;
-    if (marker === SOS) {
-      out.push(bytes.subarray(i)); // the scan and everything after it
-      return concat(out);
-    }
-    if (!isMetadataMarker(marker)) out.push(bytes.subarray(i, end));
+    if (scanned && !isBetweenScans(marker) && marker !== SOS && !isMetadataMarker(marker))
+      return null;
+    if (!isMetadataMarker(marker)) out.push(bytes.subarray(m - 1, end));
     i = end;
+    if (marker === SOS) {
+      scanned = true;
+      // Entropy-coded data: runs until a marker that is not a stuffed 0xFF00 or a restart marker.
+      let k = i;
+      while (k < bytes.length) {
+        if (at(k) === 0xff) {
+          const next = at(k + 1);
+          if (next === 0x00 || (next >= 0xd0 && next <= 0xd7)) {
+            k += 2;
+            continue;
+          }
+          if (next === 0xff) {
+            k += 1;
+            continue;
+          }
+          break;
+        }
+        k++;
+      }
+      if (k >= bytes.length) return null; // no end of image
+      out.push(bytes.subarray(i, k));
+      i = k;
+    }
   }
   return null;
 }

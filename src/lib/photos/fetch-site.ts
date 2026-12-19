@@ -5,3 +5,8 @@
 export function sameSiteFetch(fetchSite: string | null): boolean {
   return fetchSite === null || fetchSite === 'same-origin' || fetchSite === 'none';
 }
+
+/** Stricter, for the PDF downloads (each writes an audit row): the header must be there. */
+export function sameSiteDownload(fetchSite: string | null): boolean {
+  return fetchSite === 'same-origin' || fetchSite === 'none';
+}

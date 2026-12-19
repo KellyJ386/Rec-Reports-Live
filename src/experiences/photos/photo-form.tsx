@@ -6,6 +6,7 @@
 // file again; this is only so it fits. Nothing is kept on the phone: a photo needs a connection.
 import { useActionState, useRef } from 'react';
 import type { AdminFormState } from '@/experiences/admin/actions/helpers';
+import { MAX_PHOTO_BYTES, PHOTO_NOT_JPEG, PHOTO_TOO_BIG } from '@/lib/photos/jpeg';
 
 type Props = {
   action: (previous: AdminFormState, formData: FormData) => Promise<AdminFormState>;
@@ -50,11 +51,21 @@ export function PhotoForm({ action, submissionId, children }: Props) {
     async (previous, formData) => {
       const picked = formData.get('photo');
       if (picked instanceof File && picked.size > 0) {
-        formData.set('photo', await shrink(picked), 'photo.jpg');
+        const small = await shrink(picked);
+        if (small.type !== 'image/jpeg') return { ok: false, message: PHOTO_NOT_JPEG };
+        if (small.size > MAX_PHOTO_BYTES) return { ok: false, message: PHOTO_TOO_BIG };
+        formData.set('photo', small, 'photo.jpg');
       }
-      const result = await action(previous, formData);
-      if (result.ok && inputRef.current) inputRef.current.value = '';
-      return result;
+      try {
+        const result = await action(previous, formData);
+        if (result.ok && inputRef.current) inputRef.current.value = '';
+        return result;
+      } catch {
+        return {
+          ok: false,
+          message: 'The photo did not send. Check your connection and try again.',
+        };
+      }
     },
     {},
   );

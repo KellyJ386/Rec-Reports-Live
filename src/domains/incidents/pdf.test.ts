@@ -31,6 +31,18 @@ describe('wrapText', () => {
   });
 });
 
+describe('wrapText speed', () => {
+  it('cuts 4,000 characters with no space quickly', async () => {
+    const doc = await PDFDocument.create();
+    const font = await doc.embedFont(StandardFonts.Helvetica);
+    const started = Date.now();
+    const lines = wrapText('W'.repeat(4000), font, 10.5, 504);
+    expect(Date.now() - started).toBeLessThan(500);
+    for (const l of lines) expect(font.widthOfTextAtSize(l, 10.5)).toBeLessThanOrEqual(504);
+    expect(lines.join('')).toBe('W'.repeat(4000));
+  });
+});
+
 describe('buildReportPdf', () => {
   it('makes a PDF with the blocks, photos and a footer on each page', async () => {
     const bytes = await buildReportPdf({

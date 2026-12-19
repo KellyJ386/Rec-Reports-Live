@@ -8,7 +8,7 @@ import { z } from 'zod';
 import { getActiveOrganization, getSessionContext, requireModulePermission } from '@/lib/auth';
 import { mfaStepPath } from '@/lib/auth/mfa';
 import { formatInZone } from '@/lib/time';
-import { sameSiteFetch } from '@/lib/photos/fetch-site';
+import { sameSiteDownload } from '@/lib/photos/fetch-site';
 import {
   bodyPartLabel,
   getReport,
@@ -99,7 +99,7 @@ export async function reportPdfResponse(
   rawId: string,
   kind: 'incident' | 'accident',
 ): Promise<Response> {
-  if (!sameSiteFetch(request.headers.get('sec-fetch-site'))) return plain(403, 'Not allowed.');
+  if (!sameSiteDownload(request.headers.get('sec-fetch-site'))) return plain(403, 'Not allowed.');
   const parsed = z.guid().safeParse(rawId);
   if (!parsed.success) return plain(404, 'Not found.');
   const id = parsed.data;
