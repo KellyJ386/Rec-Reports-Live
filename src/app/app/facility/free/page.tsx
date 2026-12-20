@@ -170,7 +170,22 @@ export default async function FreeSpacePage({ searchParams }: { searchParams: Pr
                       Book it
                     </Link>
                   </>
-                ) : null}
+                ) : (
+                  <>
+                    {' '}
+                    <Link
+                      href={buildHref('/app/facility/request', {
+                        location: location.id,
+                        date,
+                        space: s.space_id,
+                        start: firstParam(sp.start),
+                        end: firstParam(sp.end),
+                      })}
+                    >
+                      Ask for it
+                    </Link>
+                  </>
+                )}
               </li>
             ))}
           </ul>

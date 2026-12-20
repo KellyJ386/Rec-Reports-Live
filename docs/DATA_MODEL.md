@@ -405,3 +405,23 @@ Migration `20261214000100_photos_and_incident_pdf`. Photos of incidents, acciden
 - RPCs: `begin_incident_photo`, `finish_incident_photo`, `open_incident_photo`, `remove_incident_photo`, `record_incident_export`, `begin_work_order_photo`, `finish_work_order_photo`, `open_work_order_photo`, `remove_work_order_photo`. Write limits `photo_add`, `photo_remove`, `report_export`.
 - No event. Incident tables still never reference a maintenance table, and the other way round.
 
+## Phase 8 schema: booking requests and the waitlist (built)
+
+Migration `20261225000200_booking_requests_and_waitlist`. Module `facility_schedule`, domain `scheduling`. Signed-in staff only (no public form). Requests and waitlist entries live in their own tables: `bookings` gains no status value, and an approved request is a normal confirmed booking.
+
+- `booking_requests`: `organization_id`, `location_id`, `space_id` (foreign key on `(id, organization_id, location_id)` of `spaces`), `title`, `kind` (the booking kinds), `start_at`, `end_at` (at most 24 hours, one time only: no weekly requests), `contact_name`, `contact_note` (Confidential, not selectable by `authenticated`), `status` pending / approved / declined / withdrawn, `requested_by_person_id`, `client_submission_id` (unique per requester), `booking_id` (the one booking an approval made; set exactly when approved; a partial unique index makes one booking belong to at most one request), `decided_by_person_id`, `decided_at`, `decline_reason` (set exactly when declined), `withdrawn_at`, `events_capped`. Immutable after insert: everything but the status columns.
+- `booking_waitlist_entries`: `organization_id`, `location_id`, `space_id`, `person_id`, `window_start`, `window_end` (at most 24 hours), `status` waiting / left, `left_at`, `client_submission_id` (unique per person), `created_at` (the join order). No sweep: an entry whose window has ended counts as ended.
+- RPCs: `request_booking`, `approve_booking_request` (books through `create_booking` with the request id as the booking's submission id), `decline_booking_request`, `withdraw_booking_request`, `booking_request_contact`, `join_booking_waitlist`, `leave_booking_waitlist`. Worker reads (service_role only): `worker_booking_request_for_event`, `worker_booking_request_recipients`, `worker_waitlist_recipients`. Private helpers: `booking_request_replay`, `waitlist_replay`, `emit_booking_request_event`, `lock_booking_request_for_editor`, `spaces_overlap`, `booking_space_imported`, and the limits `max_pending_booking_requests` (20), `max_booking_request_events_per_hour` (30), `max_booking_decision_events_per_hour` (120), `max_waitlist_entries_per_person` (20), `max_waitlist_entries_per_window` (25), `max_waitlist_notifications_per_event` (100).
+- Write limits (a marked block at the end of `private.write_limits()`): `booking_request` 20/h, `booking_request_decide` 120/10 min, `booking_request_withdraw` 30/h, `booking_waitlist` 30/h. An approval also counts against `booking_edit` and `booking_volume` (it is a `create_booking`).
+- Not changed: `admin_attention`, `private.install_job_schedule()`.
+
+### Outbox event types emitted by Phase 8 (schema_version 1)
+
+| Type | Emitted by | Payload (ids only) | Cap |
+| --- | --- | --- | --- |
+| `booking_request.submitted` | `request_booking` | `request_id`, `location_id`, `space_id`, `actor_person_id` | 30 per location per clock hour; over it the request saves with `events_capped` |
+| `booking_request.approved` | `approve_booking_request` | the same, plus `booking_id` | 120 per location per clock hour, shared with declined |
+| `booking_request.declined` | `decline_booking_request` | the same as submitted | (shared) |
+
+None is a workflow trigger. The approval's booking emits its own `booking.confirmed` (never capped, as before). The waitlist has no event: the drain reads `worker_waitlist_recipients` on `booking.cancelled` and `booking.rescheduled`.
+

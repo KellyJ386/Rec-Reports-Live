@@ -3,6 +3,12 @@ import { z } from 'zod';
 import { getLocationsWithPermission, requireAdminArea } from '@/experiences/admin/access';
 import { ActionForm } from '@/experiences/admin/action-form';
 import {
+  approveBookingRequestAction,
+  declineBookingRequestAction,
+} from '@/experiences/admin/actions/facility-requests';
+import { listLocationPeople } from '@/experiences/schedule/people';
+import { displayName } from '@/domains/identity';
+import {
   archiveBookingTaskAction,
   archiveCoverageRuleAction,
   saveBookingTaskAction,
@@ -18,9 +24,11 @@ import {
   anchorLabel,
   coverageGaps,
   formatBookingSpan,
+  getBookingRequestContact,
   kindLabel,
   listBookingTaskTemplates,
   listCoverageRules,
+  listPendingBookingRequests,
 } from '@/domains/scheduling';
 import { buildHref, firstParam } from '@/lib/paging';
 
@@ -29,6 +37,8 @@ export const dynamic = 'force-dynamic';
 
 const PATH = '/app/admin/facility';
 const HOURS_48 = 48 * 3_600_000;
+/** Requests shown in the queue at once (each reads its contact once). */
+const QUEUE_LIMIT = 50;
 
 export default async function AdminFacilityPage({
   searchParams,
@@ -46,18 +56,25 @@ export default async function AdminFacilityPage({
   if (!location) return <p>You do not manage the facility schedule at any location.</p>;
 
   const now = currentTimeMs();
-  const [templates, rules, gaps, spaces, kinds, positions, taskChoices] = await Promise.all([
-    listBookingTaskTemplates(orgId, location.id, true),
-    listCoverageRules(orgId, location.id, true),
-    coverageGaps(location.id, {
-      from: new Date(now).toISOString(),
-      to: new Date(now + HOURS_48).toISOString(),
-    }),
-    listSpaces(orgId, location.id),
-    listSpaceKinds(orgId),
-    listPositions(orgId, { locationId: location.id }),
-    listTemplateChoices(orgId),
-  ]);
+  const [templates, rules, gaps, spaces, kinds, positions, taskChoices, pending, people] =
+    await Promise.all([
+      listBookingTaskTemplates(orgId, location.id, true),
+      listCoverageRules(orgId, location.id, true),
+      coverageGaps(location.id, {
+        from: new Date(now).toISOString(),
+        to: new Date(now + HOURS_48).toISOString(),
+      }),
+      listSpaces(orgId, location.id),
+      listSpaceKinds(orgId),
+      listPositions(orgId, { locationId: location.id }),
+      listTemplateChoices(orgId),
+      listPendingBookingRequests(orgId, location.id, now),
+      listLocationPeople(orgId, location.id),
+    ]);
+  const queue = pending.ok ? pending.data.slice(0, QUEUE_LIMIT) : [];
+  // The contact of each request in the queue: once per page view, for the editors who approve.
+  const contacts = await Promise.all(queue.map((r) => getBookingRequestContact(r.id)));
+  const personName = new Map(people.map((p) => [p.id, displayName(p)]));
   if (!templates.ok) return <ErrorMessage message={templates.message} />;
   if (!rules.ok) return <ErrorMessage message={rules.message} />;
 
@@ -80,6 +97,53 @@ export default async function AdminFacilityPage({
           See the facility schedule
         </Link>
       </p>
+
+      <section id="requests">
+        <h2>Space requests</h2>
+        <p>
+          Approve books the space with every booking rule. Decline needs a reason; the person who
+          asked reads it.
+        </p>
+        {!pending.ok ? <ErrorMessage message={pending.message} /> : null}
+        {pending.ok && queue.length === 0 ? <p>No requests are waiting.</p> : null}
+        <ul>
+          {queue.map((r, i) => {
+            const contact = contacts[i];
+            return (
+              <li key={r.id}>
+                <p className="font-bold">{r.title}</p>
+                <p>
+                  {spaceName.get(r.space_id) ?? 'A space'},{' '}
+                  {formatBookingSpan(r.start_at, r.end_at, zone)}. {kindLabel(r.kind)}. Asked by{' '}
+                  {personName.get(r.requested_by_person_id) ?? 'a team member'}.
+                </p>
+                {contact?.ok && (contact.data.contact_name || contact.data.contact_note) ? (
+                  <p>
+                    Contact:{' '}
+                    {[contact.data.contact_name, contact.data.contact_note]
+                      .filter(Boolean)
+                      .join(', ')}
+                  </p>
+                ) : null}
+                <ActionForm action={approveBookingRequestAction} submitLabel="Approve">
+                  <input type="hidden" name="request_id" value={r.id} />
+                </ActionForm>
+                <ActionForm action={declineBookingRequestAction} submitLabel="Decline">
+                  <input type="hidden" name="request_id" value={r.id} />
+                  <label>
+                    Reason <input name="reason" required maxLength={500} />
+                  </label>
+                </ActionForm>
+              </li>
+            );
+          })}
+        </ul>
+        {pending.ok && pending.data.length > QUEUE_LIMIT ? (
+          <p>
+            Showing the first {QUEUE_LIMIT} of {pending.data.length}.
+          </p>
+        ) : null}
+      </section>
 
       <section>
         <h2>Bookings short of staff in the next 48 hours</h2>
