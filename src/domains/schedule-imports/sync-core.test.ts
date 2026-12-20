@@ -293,6 +293,15 @@ describe('runSync — failures call fail once, with a plain message and no secre
     expectNoSecret([out, calls.fail, calls.logged.map((e) => e.message)]);
   });
 
+  it('a run the database already stopped ends without reading or failing it again', async () => {
+    const { p, calls } = ports({ secret: { stopped: true } });
+    const out = await runSync('s', 'cron', p);
+    expect(out.status).toBe('inactive');
+    expect(calls.fetch).toEqual([]);
+    expect(calls.apply).toEqual([]);
+    expect(calls.fail).toEqual([]);
+  });
+
   it('a saved link that is no longer allowed (http) fails without fetching', async () => {
     const { p, calls } = ports({
       secret: { feedUrl: 'http://calendar.example.com/ical/9f8e7d6c5b4a3210/x.ics' },

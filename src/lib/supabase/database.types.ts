@@ -3845,6 +3845,7 @@ export type Database = {
           created_by_person_id: string | null
           created_at: string
           updated_at: string
+          last_refused_removals: number | null
         }
         Insert: {
           id?: string
@@ -3875,6 +3876,7 @@ export type Database = {
           created_by_person_id?: string | null
           created_at?: string
           updated_at?: string
+          last_refused_removals?: number | null
         }
         Update: {
           id?: string
@@ -3905,6 +3907,7 @@ export type Database = {
           created_by_person_id?: string | null
           created_at?: string
           updated_at?: string
+          last_refused_removals?: number | null
         }
         Relationships: [
           {

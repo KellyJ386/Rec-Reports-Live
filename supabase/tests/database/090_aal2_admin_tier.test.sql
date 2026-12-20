@@ -939,7 +939,7 @@ insert into cases values
   (143, 'delete_import_place_rule',    $$public.delete_import_place_rule(coalesce((select r.id from public.schedule_import_place_rules r where r.pattern = 'Matrix'), pg_temp.id('iplr_a')))$$, '^ERR 42501$', '^$'),
   (144, 'save_import_kind_rule',       $$public.save_import_kind_rule(null, pg_temp.id('isrc_a'), 'exact', 'Matrix', 'game')$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
   (145, 'delete_import_kind_rule',     $$public.delete_import_kind_rule(pg_temp.id('iknr_a'))$$, '^ERR 42501$', '^$'),
-  (146, 'confirm_import_removal',      $$public.confirm_import_removal(pg_temp.id('isrc_a'), 10)$$, '^ERR 42501$', '^$'),
+  (146, 'confirm_import_removal',      $$public.confirm_import_removal(pg_temp.id('isrc_a'), 10)$$, '^ERR 42501$', '^ERR 55000$'),
   (147, 'start_import_run',            $$public.start_import_run(pg_temp.id('isrc_a'), 'manual') ->> 'status'$$, '^ERR 42501$', '^started$'),
   (148, 'import_schedule_status',      $$(select count(*) from public.import_schedule_status(pg_temp.id('loc_a1')))$$, '^ERR 42501$', '^2$'),
   (149, 'set_import_source_status',    $$public.set_import_source_status(pg_temp.id('isrc_a'), 'paused')$$, '^ERR 42501$', '^$');

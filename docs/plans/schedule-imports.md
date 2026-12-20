@@ -52,7 +52,7 @@ Who can do what: everything here needs `facility_schedule` **admin** at the sour
 - `private.schedule_import_secrets` (not in `public`, no API role can reach it). `source_id` primary key, `organization_id`, `feed_url` text, `api_key`, `api_secret`. Check: `ical_feed` has a URL and no keys; `daysmart` has both keys and no URL; `file` has no row. Read only by `import_run_secret(p_run_id)` (service role, only while that run is `running`). Never audited by content, never returned to a tenant, never logged.
 - `schedule_import_place_rules` (organization, location, `source_id`). `match_type` `exact` / `prefix` / `contains` (no regex), `pattern` 1-200 (compared case-insensitively, trimmed), `space_id` (a non-archived space of the source's location), `priority` 0-1000. At most 200 per source. Maps the other system's place name (iCal LOCATION, DaySmart resource, CSV `location` column) to a space.
 - `schedule_import_kind_rules` (same shape, `kind` instead of `space_id`): maps an event title to a booking kind. At most 200 per source.
-- `schedule_import_runs` (organization, location, `source_id`). `trigger` `cron` / `manual` / `file`, `started_by_person_id` (null for cron), `status` `running` / `ok` / `failed` / `refused`, `started_at`, `finished_at`, `events_seen`, `inserted`, `updated`, `removed`, `skipped`, `clashes`, `unmatched_places` jsonb (at most 50 `{name, count}`), `warnings` text[] (at most 20, each at most 200), `error` (plain, at most 300). Runs older than 90 days are deleted by `start_import_run`.
+- `schedule_import_runs` (organization, location, `source_id`). `trigger` `cron` / `manual` / `file`, `started_by_person_id` (null for cron), `status` `running` / `ok` / `failed` / `refused`, `started_at`, `finished_at`, `events_seen`, `inserted`, `updated`, `removed`, `skipped`, `clashes`, `unmatched_places` jsonb (at most 50 `{name, count}`), `warnings` text[] (at most 20, each at most 200), `error` (plain, at most 300). Runs older than 90 days are deleted by `start_import_run` and, across all sources, by `import_sources_due`.
 - `bookings` (changed). New columns: `source` `native` / `imported` (default `native`), `import_source_id`, `import_uid` (at most 500), `import_occurrence_start`, `import_place` (the other system's place name, at most 200), `import_clash` boolean (default false). Unique `(import_source_id, import_uid, import_occurrence_start)`. `created_by_person_id` becomes nullable: required for `native`, null for `imported`. For `imported`: `series_id`, `client_submission_id`, `contact_name`, `contact_note` null, `hours_override` false, all three `import_*` keys set. `bookings_one_off_or_series` applies to `native` rows only. The billing lane reads `source` and never invoices an `imported` booking.
 
 ### The write lock (trigger `bookings_00_import_lock`, before insert or update on `bookings`)
@@ -107,6 +107,16 @@ Where the migration differs from, or adds to, the design above:
 - A clashing imported booking is retried on every sync; when its clash has cleared it takes its holds (counted as `updated`).
 - `private.schedule_import_secrets` also has `provider` and `updated_at`; `set_import_source_secret` refuses a link on a DaySmart source and a key on a feed.
 - The `vercel.json` daily backup at 17:00 belongs with the app's `/api/cron/schedule-imports` route (not part of the migration).
+
+Review fixes (`20261224000200_schedule_imports_review_fixes`; details in `docs/SECURITY.md`, "Schedule imports review fixes (20261224000200)"):
+
+- At most 5,000 confirmed upcoming imported bookings per source: past the room, new and returning bookings are skipped, counted and named in a warning; a complete read still removes what the feed no longer lists, so a re-keyed feed converges. At most 10,000 import booking events per location per clock hour: a run that would go past it is refused, nothing written, "This sync would make too many changes at once. It will try again next hour." (`refused_removals` null). An archive cancels at most 5,000 and counts its events.
+- A booking moved into the past emits `booking.cancelled` with `moved_to_past: true` and its confirmation's id, and its tasks are cancelled; workflow rules ignore that event.
+- Errors and warnings have the source's link (three shapes), key and secret replaced by `[secret]`; the audit log redacts `last_error` and runs' `error`.
+- Archive deletes the link or key (a restore needs it again) and stops a running sync.
+- `import_run_secret` answers `{"status": "stopped"}` (and fails the run, not counted) when the source is paused, the location archived or `facility_schedule` off; the apply does the same.
+- `confirm_import_removal` needs the last sync to have been refused for removals (`last_refused_removals`) and at most that many; any change to the source or its rules, and every ok sync, clears the waiver.
+- `import_sources_due` prunes runs older than 90 days of every source (5,000 a call).
 
 ### App
 

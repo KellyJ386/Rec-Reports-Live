@@ -134,8 +134,10 @@ export function parseRunSecret(raw: unknown): RunSecret {
     .union([
       z.object({ feed_url: z.string().min(1) }),
       z.object({ api_key: z.string().min(1), api_secret: z.string().min(1) }),
+      z.object({ status: z.literal('stopped') }),
     ])
     .parse(raw);
+  if ('status' in parsed) return { stopped: true };
   return 'feed_url' in parsed
     ? { feedUrl: parsed.feed_url }
     : { apiKey: parsed.api_key, apiSecret: parsed.api_secret };

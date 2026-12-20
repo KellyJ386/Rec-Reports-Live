@@ -99,6 +99,7 @@ describe('parseRunSecret', () => {
       feedUrl: 'https://a.example.com/x.ics',
     });
     expect(parseRunSecret({ api_key: 'k', api_secret: 's' })).toEqual({ apiKey: 'k', apiSecret: 's' });
+    expect(parseRunSecret({ status: 'stopped' })).toEqual({ stopped: true });
     expect(() => parseRunSecret({})).toThrow();
   });
 });

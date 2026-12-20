@@ -652,6 +652,9 @@ const SHOW_AS_WRITTEN_DETAILS: ReadonlySet<string> = new Set([
  * there." and "<space> gets its schedule from <source>. Book it there." name a space and a source,
  * never a title or a link; shown as the database wrote them.
  */
+/** Schedule imports: confirm_import_removal refusals ("Confirm N or fewer."). */
+const IMPORT_WAIVER_DETAILS: ReadonlySet<string> = new Set(['no_refused_removal', 'removal_waiver_too_big']);
+
 const SHOW_AS_WRITTEN_DENIALS: ReadonlySet<string> = new Set(['imported_booking', 'imported_space']);
 const IMPORTED_BOOKING_ERROR = 'This booking comes from an outside schedule. Change it there.';
 
@@ -704,6 +707,14 @@ export function mapDbError(
     if (message.includes(fragment)) return text;
   }
   if (code === '23P01') return clashText(error.message);
+  // Schedule imports: the removal waiver's two refusals name only a count; shown as written.
+  if (
+    (code === '55000' || code === '22023') &&
+    IMPORT_WAIVER_DETAILS.has((error.details ?? '').trim()) &&
+    (error.message ?? '').trim() !== ''
+  ) {
+    return (error.message ?? '').trim();
+  }
   // A 23514 from the schedule rules carries the rule code in DETAIL.
   if (code === '23514') {
     const detail = (error.details ?? '').trim();

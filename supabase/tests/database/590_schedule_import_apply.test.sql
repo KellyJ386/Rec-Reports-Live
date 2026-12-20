@@ -528,7 +528,7 @@ insert into ids values ('runf', (public.start_import_run(pg_temp.gid('src'), 'cr
 select is(pg_temp.v(format('public.fail_import_run(%L, %L)', pg_temp.gid('runf'), E'GET https://calendar.example.com/league/t0ken.ics failed:\n 404')), '',
   'the app fails a run');
 select pg_temp.act_as('postgres');
-select is((select r.error from public.schedule_import_runs r where r.id = pg_temp.gid('runf')), 'GET [link] failed: 404', 'the error is stored without the link');
+select is((select r.error from public.schedule_import_runs r where r.id = pg_temp.gid('runf')), 'GET [secret] failed: 404', 'the error is stored without the link (20261224000200: the link is [secret])');
 select is((select count(*) from public.schedule_import_runs r where r::text like '%t0ken%') + (select count(*) from public.schedule_import_sources s where s::text like '%t0ken%')
           + (select count(*) from public.audit_log a where a::text like '%t0ken%') + (select count(*) from public.outbox_events e where e::text like '%t0ken%'),
   0::bigint, 'the link is in no run, source, audit row or event');

@@ -84,7 +84,7 @@ export function windowFor(
 }
 
 function secretsOf(s: RunSecret | null): string[] {
-  if (!s) return [];
+  if (!s || 'stopped' in s) return [];
   return 'feedUrl' in s ? [s.feedUrl] : [s.apiKey, s.apiSecret];
 }
 
@@ -197,6 +197,10 @@ export async function runSync(
   try {
     // A file source has no secret row; the others read theirs only now, only for this run.
     if (config.provider !== 'file') secret = await ports.secret(runId);
+    if (secret && 'stopped' in secret) {
+      // The database already failed the run (paused, archived, or the module switched off).
+      return { status: 'inactive', message: describeNotStarted('inactive') };
+    }
 
     const win = windowFor(ports.now(), config);
     const read_ = await read(config, secret, win, ports, opts.file);

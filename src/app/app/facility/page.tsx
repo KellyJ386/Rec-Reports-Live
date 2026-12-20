@@ -6,6 +6,7 @@ import { nowInDay } from '@/experiences/facility/day-window';
 import { FacilityView } from '@/experiences/facility/facility-view';
 import { AlertNote, PageHeader } from '@/experiences/ui/shell';
 import { listSpaces } from '@/domains/resources';
+import { importBanner, importScheduleStatus } from '@/domains/schedule-imports';
 import {
   dateRun,
   layoutDay,
@@ -89,9 +90,10 @@ async function FacilityBody({
   }
   const bounds = { start: first.start, end: last.end };
 
-  const [spacesRes, bookingsRes] = await Promise.all([
+  const [spacesRes, bookingsRes, importRes] = await Promise.all([
     listSpaces(orgId, location.id),
     listBookings(orgId, location.id, bounds),
+    importScheduleStatus(location.id),
   ]);
   const failed = !spacesRes.ok ? spacesRes.message : !bookingsRes.ok ? bookingsRes.message : null;
   if (failed || !spacesRes.ok || !bookingsRes.ok) {
@@ -124,6 +126,7 @@ async function FacilityBody({
       bookings={bookings}
       spaceName={spaceName}
       layout={week ? null : layoutDay(spaces, bookings, first, zone)}
+      importBanner={importRes.ok ? importBanner(importRes.data, now) : null}
       nowPct={!week && date === today ? nowInDay(now, first) : null}
     />
   );

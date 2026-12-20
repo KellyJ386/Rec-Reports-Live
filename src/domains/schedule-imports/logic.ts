@@ -247,3 +247,67 @@ export function capWarnings(warnings: readonly string[]): string[] {
     .slice(0, IMPORT_LIMITS.maxWarnings)
     .map((w) => Array.from(w).slice(0, IMPORT_LIMITS.maxWarningChars).join(''));
 }
+
+// ---- The schedule banner and the source list ------------------------------------------------
+
+/** "just now", "3 hours ago", "2 days ago" (plain, rounded down). */
+export function timeAgo(iso: string | null, nowMs: number): string {
+  if (!iso) return 'never';
+  const t = Date.parse(iso);
+  if (Number.isNaN(t)) return 'never';
+  const minutes = Math.max(0, Math.floor((nowMs - t) / 60_000));
+  if (minutes < 2) return 'just now';
+  if (minutes < 60) return `${minutes} minutes ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 48) return hours === 1 ? '1 hour ago' : `${hours} hours ago`;
+  return `${Math.floor(hours / 24)} days ago`;
+}
+
+type BannerRow = {
+  provider: string;
+  status: string;
+  last_synced_at: string | null;
+  last_status: string | null;
+  stale: boolean;
+};
+
+export type ImportBanner = { tone: 'failed' | 'stale'; message: string };
+
+/**
+ * The banner on /app/facility from `import_schedule_status`: "Schedule import failed. An admin
+ * can check it." when a running source's last sync failed or was refused, else "Imported schedule
+ * last updated <time ago>" when one is stale. Null when all is well. Paused sources are ignored.
+ * It names no source, link or error text.
+ */
+export function importBanner(rows: readonly BannerRow[], nowMs: number): ImportBanner | null {
+  const live = rows.filter((r) => r.status === 'active');
+  if (live.some((r) => r.last_status === 'failed' || r.last_status === 'refused')) {
+    return { tone: 'failed', message: 'Schedule import failed. An admin can check it.' };
+  }
+  const stale = live.filter((r) => r.stale);
+  if (stale.length === 0) return null;
+  // The oldest success among the stale sources (a source that never synced counts as never).
+  const times = stale.map((r) => (r.last_synced_at ? Date.parse(r.last_synced_at) : Number.NaN));
+  const oldest = times.some(Number.isNaN)
+    ? null
+    : new Date(Math.min(...(times as number[]))).toISOString();
+  return {
+    tone: 'stale',
+    message: `Imported schedule last updated ${timeAgo(oldest, nowMs)}.`,
+  };
+}
+
+/** A source's state in a list: "Paused", "Failing", "Stale" or "Working"; "Not run yet" before a first run. */
+export function sourceState(
+  s: { status: string; last_status: string | null; last_synced_at: string | null; provider: string },
+  nowMs: number,
+): 'archived' | 'paused' | 'failing' | 'stale' | 'ok' | 'new' {
+  if (s.status === 'archived') return 'archived';
+  if (s.status === 'paused') return 'paused';
+  if (s.last_status === 'failed' || s.last_status === 'refused') return 'failing';
+  if (s.last_status === null && s.last_synced_at === null) return 'new';
+  if (isStale({ provider: s.provider as Provider, lastSyncedAt: s.last_synced_at }, new Date(nowMs))) {
+    return 'stale';
+  }
+  return 'ok';
+}

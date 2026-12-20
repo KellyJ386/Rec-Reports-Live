@@ -9,7 +9,10 @@ import {
   describeImportError,
   describeNotStarted,
   describeRefusal,
+  importBanner,
   isStale,
+  sourceState,
+  timeAgo,
   maskFeedUrl,
   maskKey,
   massRemovalMessage,
@@ -240,5 +243,58 @@ describe('messages', () => {
     const w = capWarnings(Array.from({ length: 30 }, () => 'x'.repeat(250)));
     expect(w).toHaveLength(20);
     expect(w.every((x) => x.length === 200)).toBe(true);
+  });
+});
+
+describe('importBanner, timeAgo and sourceState', () => {
+  const now = Date.parse('2026-12-20T12:00:00Z');
+  const ago = (h: number) => new Date(now - h * 3_600_000).toISOString();
+  const row = (o: Partial<Parameters<typeof importBanner>[0][number]> = {}) => ({
+    provider: 'ical_feed',
+    status: 'active',
+    last_synced_at: ago(1),
+    last_status: 'ok',
+    stale: false,
+    ...o,
+  });
+
+  it('says nothing when all is well', () => {
+    expect(importBanner([row()], now)).toBeNull();
+    expect(importBanner([], now)).toBeNull();
+  });
+  it('a failed or refused last run wins over staleness', () => {
+    const b = importBanner([row({ stale: true }), row({ last_status: 'refused' })], now);
+    expect(b).toEqual({ tone: 'failed', message: 'Schedule import failed. An admin can check it.' });
+  });
+  it('a stale source says how long ago, using the oldest success', () => {
+    const b = importBanner(
+      [row({ stale: true, last_synced_at: ago(7) }), row({ stale: true, last_synced_at: ago(30) })],
+      now,
+    );
+    expect(b).toEqual({ tone: 'stale', message: 'Imported schedule last updated 30 hours ago.' });
+  });
+  it('a stale source that never synced says never', () => {
+    expect(importBanner([row({ stale: true, last_synced_at: null, last_status: null })], now)?.message).toBe(
+      'Imported schedule last updated never.',
+    );
+  });
+  it('ignores paused sources', () => {
+    expect(importBanner([row({ status: 'paused', stale: true, last_status: 'failed' })], now)).toBeNull();
+  });
+  it('words time ago plainly', () => {
+    expect(timeAgo(ago(0), now)).toBe('just now');
+    expect(timeAgo(new Date(now - 5 * 60_000).toISOString(), now)).toBe('5 minutes ago');
+    expect(timeAgo(ago(1), now)).toBe('1 hour ago');
+    expect(timeAgo(ago(72), now)).toBe('3 days ago');
+    expect(timeAgo(null, now)).toBe('never');
+  });
+  it('names a source state', () => {
+    const s = (o: object) => ({ status: 'active', last_status: 'ok', last_synced_at: ago(1), provider: 'ical_feed', ...o });
+    expect(sourceState(s({}), now)).toBe('ok');
+    expect(sourceState(s({ last_synced_at: ago(9) }), now)).toBe('stale');
+    expect(sourceState(s({ last_synced_at: ago(9), provider: 'file' }), now)).toBe('ok');
+    expect(sourceState(s({ last_status: 'failed' }), now)).toBe('failing');
+    expect(sourceState(s({ status: 'paused' }), now)).toBe('paused');
+    expect(sourceState(s({ last_status: null, last_synced_at: null }), now)).toBe('new');
   });
 });

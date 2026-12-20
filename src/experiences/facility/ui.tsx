@@ -307,6 +307,11 @@ export function DayGrid({
                       {formatTimeSpan(b.startAt, b.endAt, timeZone)}
                     </span>
                     {b.held ? <em className="block truncate text-muted">Whole space</em> : null}
+                    {b.imported ? (
+                      <em className="block truncate text-muted">
+                        {b.clash ? 'Imported. Clash' : 'Imported'}
+                      </em>
+                    ) : null}
                   </Link>
                 ))}
                 {showNow ? (

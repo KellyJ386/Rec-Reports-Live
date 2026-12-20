@@ -462,11 +462,12 @@ select is(pg_temp.v(format('public.delete_import_kind_rule(%L)', pg_temp.gid('kr
 select is(pg_temp.ocnt('schedule_import_kind_rules', format('id = %L', pg_temp.gid('kr'))), 0::bigint, 'it is gone');
 select is(pg_temp.v(format('public.confirm_import_removal(%L, 0)', pg_temp.gid('src'))),
   'ERR 22023 choose how many bookings may be removed (1 to 5,000)', 'a waiver of 0 bookings is refused');
-select is(pg_temp.v(format('public.confirm_import_removal(%L, 40)', pg_temp.gid('src'))), '', 'manager A1 confirms a removal of up to 40');
-select is((select row(s.removal_waiver_max, s.removal_waiver_person_id = pg_temp.id('p_manager_a1'),
-                      s.removal_waiver_expires_at between now() + interval '14 minutes' and now() + interval '16 minutes')::text
-           from public.schedule_import_sources s where s.id = pg_temp.gid('src')), '(40,t,t)',
-  'the waiver records how many, who and until when (15 minutes)');
+-- 20261224000200 R7: a waiver answers a refused sync only (610 covers the waiver itself).
+select is(pg_temp.vd(format('public.confirm_import_removal(%L, 40)', pg_temp.gid('src'))), 'ERR 55000 no_refused_removal',
+  'with no refused sync there is nothing to confirm');
+select is((select row(s.removal_waiver_max, s.removal_waiver_person_id, s.removal_waiver_expires_at)::text
+           from public.schedule_import_sources s where s.id = pg_temp.gid('src')), '(,,)',
+  'and no waiver is recorded');
 
 -- ===========================================================================
 -- Who may: viewers, editors, other organizations, a switched-off module

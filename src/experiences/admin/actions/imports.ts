@@ -7,7 +7,7 @@
 // form (the state returned after a refusal leaves those fields out), never logged.
 import { revalidatePath } from 'next/cache';
 import { requireModulePermission } from '@/lib/auth';
-import { fail, type Result } from '@/lib/db-errors';
+import type { Result } from '@/lib/db-errors';
 import {
   BAD_ID,
   activeOrgId,
@@ -259,7 +259,7 @@ export async function testConnectionAction(
 }
 
 /** The most a Server Action takes (next.config.ts serverActions.bodySizeLimit is 3 MB). */
-export const UPLOAD_ACTION_MAX_BYTES = 2_900_000;
+const UPLOAD_ACTION_MAX_BYTES = 2_900_000;
 
 /** Upload an .ics or .csv for a `file` source. */
 export async function uploadFileAction(
@@ -385,4 +385,3 @@ export async function deleteKindRuleAction(
   return answer(formData, result, 'Deleted.');
 }
 
-export { fail };

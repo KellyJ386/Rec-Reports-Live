@@ -11,6 +11,15 @@ import {
   requireChanged,
 } from './db-errors';
 
+describe('mapDbError: schedule import removal waiver', () => {
+  it('shows both waiver refusals as written', () => {
+    const msg = 'The last sync would have removed 12 bookings. Confirm 12 or fewer.';
+    expect(mapDbError({ code: '22023', details: 'removal_waiver_too_big', message: msg })).toBe(msg);
+    const none = 'The last sync was not held back for removals, so there is nothing to confirm.';
+    expect(mapDbError({ code: '55000', details: 'no_refused_removal', message: none })).toBe(none);
+  });
+});
+
 describe('mapDbError', () => {
   it('maps 42501 and RLS messages to a permission message', () => {
     expect(mapDbError({ code: '42501', message: 'x' })).toBe(DENIED_ERROR);
