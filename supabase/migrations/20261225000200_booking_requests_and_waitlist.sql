@@ -49,7 +49,7 @@
 -- lane's bookings_00_import_lock trigger inside create_booking. No imports column is read here.
 --
 -- Write limits: the four Phase 8 rows are one clearly marked block at the end of private.write_limits() below. The
--- security lane redefines write_limits() in 20261221000200: on merge, keep that body and append this block.
+-- security lane's rows from 20261221000200 (profile_edit, person_create) are carried above this block.
 --
 -- Not changed here: admin_attention and private.install_job_schedule.
 
@@ -57,7 +57,7 @@
 -- Limits and constants
 -- ===========================================================================
 
--- Same signature as 20261214000100, every earlier row kept, Phase 8 request rows added.
+-- Same signature as 20261221000200, every earlier row kept (the security rows included), Phase 8 request rows added.
 create or replace function private.write_limits()
 returns table (action text, max_hits integer, window_seconds integer)
 language sql
@@ -125,6 +125,9 @@ as $$
     ('photo_add',       30,   600),   -- begin_incident_photo, begin_work_order_photo (a replay is free): 30 per 10 minutes
     ('photo_remove',    30,   600),   -- remove_incident_photo, remove_work_order_photo: 30 per 10 minutes
     ('report_export',   30,   600),   -- record_incident_export (a PDF): 30 per 10 minutes
+    -- Function review fixes (20261221000200)
+    ('profile_edit',    30,   600),   -- update_own_profile: 30 per 10 minutes
+    ('person_create',   60,   600),   -- create_person_with_assignment: 60 per 10 minutes
     -- Phase 8 booking requests and waitlist (20261225000200)
     ('booking_request', 20,   3600),  -- request_booking (a replay is free): 20 per hour (below the location cap of 30)
     ('booking_request_decide', 120, 600),   -- approve_booking_request, decline_booking_request: 120 per 10 minutes
