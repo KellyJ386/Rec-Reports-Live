@@ -585,6 +585,47 @@ const TRIGGER_MESSAGES: ReadonlyArray<readonly [string, string]> = [
   ['you are already on the waitlist for that time', 'You are already waiting for that time.'],
   ['you already left this waitlist', 'You already left this waitlist.'],
   // END PHASE 8 REQUESTS
+  // Phase 11 (20261225000300): readings. None of these texts repeats a value or a note. The first
+  // is a 42501, so it comes before the plain "not allowed" mapping.
+  [
+    'only the person who took it or a readings admin can correct a reading',
+    'Only the person who took it or a manager can correct a reading.',
+  ],
+  ['a reading needs a submission id', 'Reload the page and try again.'],
+  ['this reading is not in use yet', 'This reading is not in use yet. Ask a manager.'],
+  ['this reading is archived', 'This reading is archived. Restore it first.'],
+  ['a reading with that name already exists', 'A reading with that name already exists here.'],
+  [
+    'a location has at most 100 readings',
+    'This location already has 100 readings. Archive one first.',
+  ],
+  ['the space of a reading cannot change', 'The space of a reading cannot change. Add a new one.'],
+  [
+    'say what was done (1 to 500 characters)',
+    'Out of range: say what was done (up to 500 characters).',
+  ],
+  ['the reading time is in the future', 'The reading time cannot be in the future.'],
+  ['the reading time is more than 4 hours ago', 'The reading time is more than 4 hours ago.'],
+  ['that is not an earlier reading of this kind', 'That is not an earlier reading of this kind.'],
+  ['enter a number', 'Enter a number.'],
+  ['a unit has at most 20 characters', 'A unit has at most 20 characters.'],
+  ['a safe value is between -999999 and 999999', 'A safe value is between -999999 and 999999.'],
+  ['the lowest safe value is above the highest', 'The lowest safe value is above the highest.'],
+  ['decimals are 0 to 3', 'Decimals are 0 to 3.'],
+  ['the grace time is 5 to 240 minutes', 'The grace time is 5 to 240 minutes.'],
+  ['choose when readings are due', 'Choose when readings are due.'],
+  [
+    'a reading with no schedule has no times or days',
+    'With no schedule, leave the times and days empty.',
+  ],
+  ['choose 1 to 7 different days', 'Choose 1 to 7 different days.'],
+  ['fixed times have no repeat', 'Fixed times have no repeat. Leave "Every" empty.'],
+  ['a repeat has no fixed times', 'A repeat has no fixed times. Leave "Times" empty.'],
+  ['repeat every 15 to 720 minutes', 'Repeat every 15 minutes to 12 hours.'],
+  ['the first time must be before the last', 'The first time must be before the last.'],
+  ['choose in use or draft', 'Choose in use or draft.'],
+  ['choose archive or restore', 'Choose archive or restore.'],
+  ['choose starter readings from the list', 'Choose starter readings from the list.'],
 ];
 
 const RULE_DETAIL_TEXT: Readonly<Record<string, string>> = {

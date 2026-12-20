@@ -175,7 +175,7 @@ Audit redactions added: `positions.name`, `qualifications.name`, `shift_template
 
 ## Job schedule (20261207000100, ADR-0007)
 
-No new tables. `private.install_job_schedule()` (owner only; no API role can run it) schedules the `/api/cron/*` routes (five since `20261208000100`: `rec-reports-checklists`, every 15 minutes at minute 4, calls `/api/cron/checklists`; six since `20261211000100`: `rec-reports-coverage`, every 15 minutes at minute 9, calls `/api/cron/coverage`; seven since `20261212000100`: `rec-reports-maintenance`, hourly at minute 11; eight since `20261213000100`: `rec-reports-time-clock`, every 15 minutes at minute 13, calls `/api/cron/time-clock`) with Supabase Cron + pg_net, reading `rec_reports_app_url` and `rec_reports_cron_secret` from Supabase Vault at each run. Run it once in the SQL Editor after turning on `pg_cron` and `pg_net`; it replaces jobs of the same name, so it is safe to repeat.
+No new tables. `private.install_job_schedule()` (owner only; no API role can run it) schedules the `/api/cron/*` routes (five since `20261208000100`: `rec-reports-checklists`, every 15 minutes at minute 4, calls `/api/cron/checklists`; six since `20261211000100`: `rec-reports-coverage`, every 15 minutes at minute 9, calls `/api/cron/coverage`; seven since `20261212000100`: `rec-reports-maintenance`, hourly at minute 11; eight since `20261213000100`: `rec-reports-time-clock`, every 15 minutes at minute 13, calls `/api/cron/time-clock`; nine since `20261225000300`: `rec-reports-readings`, every 15 minutes at minute 8, calls `/api/cron/readings`) with Supabase Cron + pg_net, reading `rec_reports_app_url` and `rec_reports_cron_secret` from Supabase Vault at each run. Run it once in the SQL Editor after turning on `pg_cron` and `pg_net`; it replaces jobs of the same name, so it is safe to repeat.
 
 ## Phase 4a schema (built)
 
@@ -440,3 +440,47 @@ Migration `20261225000200_booking_requests_and_waitlist`. Module `facility_sched
 
 None is a workflow trigger. The approval's booking emits its own `booking.confirmed` (never capped, as before). The waitlist has no event: the drain reads `worker_waitlist_recipients` on `booking.cancelled` and `booking.rescheduled`.
 
+## Phase 11 schema (built)
+
+Migration `20261225000300_readings_logs` (roadmap Phase 11, readings logs and the missed-log watch). The app (domain `src/domains/readings`, `/app/readings`, `/app/admin/readings`, the drain handlers and `/api/cron/readings`) is built. Access rules, levels and RPC contracts are in `docs/SECURITY.md` ("Readings logs"). Same conventions as Phase 5c: composite FKs, server timestamps, RLS with SELECT policies only, `zz_audit`, no INSERT / UPDATE / DELETE for any API role, and no service_role SELECT on these tables (every write is a SECURITY DEFINER RPC; the worker reads through the service-only functions). Rink readings (refrigeration, air quality, ice depth) are not here: they stay in RinkReports Pro (ADR-0008).
+
+| Table | Scope | Notes that differ from the obvious |
+| --- | --- | --- |
+| `reading_types` | location (optional `space_id`, immutable) | `name` (unique per location among unarchived, case-insensitive), `unit`, `min_value` / `max_value` (either may be null: no limit on that side; min <= max), `decimals` 0-3, `schedule_kind` none / times / every, `times` (1-24 distinct local times), `every_minutes` 15-720 with `window_start` < `window_end` (the first and last expected time of the day, both included when the step lands on it), `days_of_week` (ISO 1-7, required with a schedule), `grace_minutes` 5-240 (a reading within the grace either side of an expected time covers it), `status` draft / active (a new type is active; starters arrive as drafts), `starter_key` (unique per location), `scheduled_since` (set on activation and on any schedule change; the watch reports nothing due before it), `archived_at`. At most 100 unarchived per location. |
+| `readings` | location | Append-only (no UPDATE or DELETE for anyone; a wrong reading is fixed by a new one with `corrects_reading_id`, an earlier reading of the same type; the original stays). `value` rounded to the type's decimals; the type's `unit`, `min_value`, `max_value` copied at the time; `out_of_range` (CHECK: equals the range test); `action_note` 1-500, required when out of range (CHECK), redacted in the audit log, **not granted to `authenticated`** (read through `readings_day` only); `taken_at` (server time, or an earlier time at most 4 hours back; CHECK against `created_at`); `taken_by_person_id`; `client_submission_id` (`unique (taken_by_person_id, client_submission_id)`); `events_capped` (out of range, but a cap held the alert back). |
+| `reading_missed_slots` | location | The watch's memory, `unique (reading_type_id, slot_at)`: `on_duty_person_ids` (at most 50), `event_id` (null when the hourly cap held the event back; such a slot is never sent later). |
+| `checklist_missed_alerts` | location | The watch's memory for checklist runs the checklist sweep marked missed, `unique (run_id)` (FK to `checklist_runs`, no cascade): `due_at`, `on_duty_person_ids`, `event_id` (as above). |
+| `private.missed_log_sweep_state` | location and module (`readings`, `checklists`) | When the watch first visited the location with the module on. RLS on, no policy, no grant. |
+
+**Expected times.** `private.reading_type_slots(type, zone, from, to)`: on each local date on one of the type's weekdays, each fixed time, or every `every_minutes` from `window_start` up to `window_end`, read as `(date + time) AT TIME ZONE zone`. On a clock-change day Postgres moves a time that does not exist (spring, 02:30 in New York) forward by the jump, and reads a time that happens twice (autumn, 01:30) once, as standard time; two times that land on the same instant count once. `private.reading_slot_open` drops an expected time when a closure of the location, the type's space or its parent space covers it, or when that space (or its parent) has opening hours and the time falls outside that day's hours. The app mirrors the slot rule in `src/domains/readings/logic.ts` (`expectedSlots`, tested against the same clock-change cases as pgTAP 922).
+
+**Watch.** `flag_missed_readings(p_limit default 500)` (service_role, `/api/cron/readings`, every 15 minutes at minute 8): for every active, scheduled, unarchived type at an active location with `readings` on, each expected time from `greatest(now - 24 hours, the watch's start there (private.missed_log_since), scheduled_since or created_at)` to `now - grace_minutes` that is open and has no reading within the grace either side gets one `reading_missed_slots` row with who was on duty, and, within 30 per location per clock hour, `reading.missed`. Then every checklist run marked `missed` in the last 24 hours, due at or after the watch's start for `checklists` there, gets one `checklist_missed_alerts` row and, within its own 30 per hour, `checklist.missed`. **Who was on duty**: the assignees of scheduled shifts of a published schedule at the location with `starts_at <= time < ends_at` (`private.on_duty_person_ids`, at most 50). The watch's start at a location is its first visit with the module on, or the last time the module was switched back on (`location_modules.updated_at`), whichever is later, so turning the module on never reports the past. Running it twice adds nothing.
+
+**Starter readings** (`apply_starter_reading_types`; drafts, to be checked against the local health code before "Turn on"):
+
+| Key | Name | Safe range | Due | Source |
+| --- | --- | --- | --- | --- |
+| `pool_free_chlorine` | Pool free chlorine | 1.0 to 10.0 ppm | every 4 h, 08:00 to 20:00 | CDC healthy swimming (pool operators): free chlorine at least 1 ppm in pools (3 ppm in hot tubs); CDC Model Aquatic Health Code (MAHC) 5.7.3: at most 10 ppm |
+| `pool_combined_chlorine` | Pool combined chlorine | 0.4 ppm or less | 08:00 | MAHC 5.7.3 (combined chlorine at most 0.4 ppm) |
+| `pool_ph` | Pool pH | 7.0 to 7.8 | every 4 h, 08:00 to 20:00 | CDC healthy swimming and MAHC 5.7.3 (pH 7.0 to 7.8); CDC: test at least twice a day, more when busy |
+| `pool_total_alkalinity` | Pool total alkalinity | 60 to 180 ppm | 08:00 | MAHC 5.7.3 |
+| `pool_water_temperature` | Pool water temperature | 104 °F or less | 08:00 and 16:00 | MAHC 5.7.3 (spa and pool water at most 104 °F) |
+| `food_cooler` | Walk-in cooler | 41 °F or less | 08:00, 14:00, 20:00 | FDA Food Code 3-501.16 (cold holding at 41 °F or below) |
+| `food_freezer` | Freezer | 0 °F or less | 08:00, 14:00, 20:00 | FDA / USDA consumer guidance (freezer at 0 °F) |
+| `food_hot_holding` | Hot holding | 135 °F or more | 11:00, 13:00, 17:00 | FDA Food Code 3-501.16 (hot holding at 135 °F or above) |
+
+The section numbers were read from the public CDC and FDA pages; state and local codes differ (some require free chlorine of 2 ppm, or a different pH band), so the starters stay drafts. Every day of the week, grace 30 minutes.
+
+Seeded defaults: module `readings` (sort 175), edit / admin / admin (staff / manager / admin; super_admin admin). Per-person write limits added: `readings_config` 120 / 10 min (save, status, archive, starters), `reading_record` 60 / 10 min. `private.install_job_schedule()` schedules a ninth job, `rec-reports-readings` (`8-59/15 * * * *`, `/api/cron/readings`). `admin_attention` gains `out_of_range_readings_today` and `missed_readings_today` at the end (null unless `readings` = `admin`).
+
+### Outbox event types emitted by Phase 11 (schema_version 1)
+
+None is a workflow trigger. No payload carries a value, a note or a name.
+
+| Type | Entity | Emitted by | Payload |
+| --- | --- | --- | --- |
+| `reading.out_of_range` | `readings` | `record_reading`, once per reading, when out of range, taken at most 2 hours ago, and not a correction of a reading that was already out of range; at most 20 per location per clock hour and 2 per person per hour (the first of a reading type each hour skips the person cap) | `reading_id, reading_type_id, location_id, anchor_at` |
+| `reading.missed` | `reading_missed_slots` | `flag_missed_readings`, once per type and expected time; 30 per location per clock hour | `missed_slot_id, reading_type_id, location_id, slot_at, anchor_at` |
+| `checklist.missed` | `checklist_runs` | `flag_missed_readings`, once per missed run; 30 per location per clock hour | `run_id, location_id, due_at, anchor_at` |
+
+Handlers (`src/domains/readings/worker`): each sends one notification per recipient from `worker_reading_recipients` (`reading.out_of_range`: the readings admins at the location, the person who took it excluded; `reading.missed`: the readings admins while no reading covers the slot; `checklist.missed`: the checklists admins while the run is still missed), titled "Out of range: <type>, <location>, <local time>", "Missed reading: ..." or "Missed checklist: ...", linking to `/app/admin/readings?location=&date=`.

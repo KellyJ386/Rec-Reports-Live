@@ -467,6 +467,33 @@ select pg_temp.id('bwl_' || v.k), b.organization_id, b.location_id, b.space_id, 
        pg_temp.id('bwl_csid_' || v.k)
 from (values ('a', 'p_staff_a1'), ('b', 'p_staff_b1')) v (k, person) join public.bookings b on b.id = pg_temp.id('bk_' || v.k);
 -- END PHASE 8 REQUESTS ROWS
+-- BEGIN PHASE 11 ROWS: byte-identical in every file that uses it (020, 050, 090, 100).
+-- Phase 11 rows: in each organization (A1, B1) one active reading type at the main pool, one out-of-range reading of it by
+-- staff (an hour ago, with what was done), the watch's memory of one missed slot and of one missed run of the Phase 4a checklist
+-- (Tuesday 2026-01-06), both with staff as on duty, written with the owner's rights (the API roles cannot write these tables).
+insert into public.reading_types (id, organization_id, location_id, space_id, name, unit, min_value, max_value, decimals,
+                                  schedule_kind, times, days_of_week, status, scheduled_since)
+select pg_temp.id('rt_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id(v.space), 'Pool free chlorine ' || v.k, 'ppm',
+       1.0, 10.0, 1, 'times', array[time '08:00'], '{1,2,3,4,5,6,7}', 'active', now()
+from (values ('a', 'org_a', 'loc_a1', 'space_a1'), ('b', 'org_b', 'loc_b1', 'space_b1')) v (k, org, loc, space);
+insert into public.readings (id, organization_id, location_id, reading_type_id, value, unit, min_value, max_value, out_of_range,
+                             action_note, taken_at, taken_by_person_id, client_submission_id)
+select pg_temp.id('rd_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('rt_' || v.k), 0.4, 'ppm', 1.0, 10.0, true,
+       'Added chlorine and closed the pool ' || v.k, now() - interval '1 hour', pg_temp.id(v.person), pg_temp.id('rd_csid_' || v.k)
+from (values ('a', 'org_a', 'loc_a1', 'p_staff_a1'), ('b', 'org_b', 'loc_b1', 'p_staff_b1')) v (k, org, loc, person);
+insert into public.reading_missed_slots (id, organization_id, location_id, reading_type_id, slot_at, on_duty_person_ids)
+select pg_temp.id('rms_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('rt_' || v.k), v.at::timestamptz,
+       array[pg_temp.id(v.person)]
+from (values ('a', 'org_a', 'loc_a1', 'p_staff_a1', '2030-01-08 08:00-05'),
+             ('b', 'org_b', 'loc_b1', 'p_staff_b1', '2030-01-08 08:00-07')) v (k, org, loc, person, at);
+insert into public.checklist_runs (id, organization_id, location_id, assignment_id, template_version_id, due_at, opens_at, status, missed_at)
+select pg_temp.id('cr_missed_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('ca_' || v.k), pg_temp.id('fv_' || v.k),
+       v.due::timestamptz, v.due::timestamptz - interval '60 minutes', 'missed', v.due::timestamptz + interval '61 minutes'
+from (values ('a', 'org_a', 'loc_a1', '2026-01-06 09:00-05'), ('b', 'org_b', 'loc_b1', '2026-01-06 09:00-07')) v (k, org, loc, due);
+insert into public.checklist_missed_alerts (id, organization_id, location_id, run_id, due_at, on_duty_person_ids)
+select pg_temp.id('cma_' || v.k), r.organization_id, r.location_id, r.id, r.due_at, array[pg_temp.id(v.person)]
+from (values ('a', 'p_staff_a1'), ('b', 'p_staff_b1')) v (k, person) join public.checklist_runs r on r.id = pg_temp.id('cr_missed_' || v.k);
+-- END PHASE 11 ROWS
 
 -- Tables that are private by design: only the person they belong to (sender/recipient/owner) reads them.
 -- No role of the organization (not even an organization admin) and no platform admin can.

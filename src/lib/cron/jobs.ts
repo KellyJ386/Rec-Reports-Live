@@ -36,6 +36,7 @@ import {
 } from '@/domains/scheduling';
 import { createMaintenanceHandlers, createMaintenancePort } from '@/domains/maintenance';
 import { createTimeClockHandlers, createTimeClockPort } from '@/domains/time-clock';
+import { createReadingsHandlers, createReadingsPort } from '@/domains/readings';
 import {
   CHECKLIST_HORIZON_HOURS,
   COVERAGE_WITHIN_HOURS,
@@ -46,6 +47,7 @@ import {
   OVERDUE_SWEEP_LIMIT,
   MISSED_CHECKLIST_LIMIT,
   PREVENTIVE_SWEEP_LIMIT,
+  READINGS_SWEEP_LIMIT,
   SOFT_BUDGET_MS,
   TIME_CLOCK_SWEEP_LIMIT,
   UNCOVERED_WITHIN_HOURS,
@@ -78,6 +80,7 @@ export async function runDrainOutbox(): Promise<CronSummary> {
       ...createBookingRequestHandlers({ requests: createBookingRequestPort(client), notifier }),
       ...createMaintenanceHandlers({ maintenance: createMaintenancePort(client), notifier }),
       ...createTimeClockHandlers({ timeClock: createTimeClockPort(client), notifier }),
+      ...createReadingsHandlers({ readings: createReadingsPort(client), notifier }),
     ],
   });
   const summary = await drainOutbox(createOutboxPort(client), registry, {
@@ -170,5 +173,15 @@ export async function runMaintenance(): Promise<CronSummary> {
 export async function runTimeClock(): Promise<CronSummary> {
   const emitted =
     await createTimeClockPort(createAdminClient()).flagExceptions(TIME_CLOCK_SWEEP_LIMIT);
+  return { emitted };
+}
+
+/**
+ * The missed-log watch: emits reading.missed once per expected reading time with no reading in its
+ * grace window, and checklist.missed once per missed checklist run (the checklist sweep marks runs
+ * missed but tells nobody). The drain turns those into notifications.
+ */
+export async function runReadings(): Promise<CronSummary> {
+  const emitted = await createReadingsPort(createAdminClient()).flagMissed(READINGS_SWEEP_LIMIT);
   return { emitted };
 }

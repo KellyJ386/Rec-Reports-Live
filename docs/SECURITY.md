@@ -886,6 +886,39 @@ Signed-in staff ask for a space or wait for one that is taken. No public form, n
 - **Imported spaces** (imports lane, `20261224000100`). `request_booking` and `join_booking_waitlist` refuse a space an outside schedule import locks (42501, DETAIL `imported_space`) through `private.booking_space_imported`, which calls `private.import_source_for_space` by name only when it exists (so this migration does not depend on the imports migration; pgTAP 910 stands it in). An approval onto such a space is refused by `bookings_00_import_lock` inside `create_booking`. `src/lib/db-errors.ts` maps `imported_space` and `imported_booking` to plain words.
 - Tests: pgTAP `910_booking_requests_waitlist` (118), the aal1/aal2 matrix rows 140 to 147, the service_role calls 54 to 56 in 100, the write-limit table in 180, tenant isolation rows for both tables (the Phase 8 requests rows block in 020, 050, 090, 100); vitest `src/domains/scheduling/requests.test.ts`, `worker/request-handlers.test.ts`, `src/lib/cron/booking-registry.test.ts`, `src/lib/db-errors.test.ts`.
 
+### Readings logs (Phase 11, migration `20261225000300_readings_logs`)
+
+Admin-defined readings (pool chemistry, food temperatures) with safe ranges, an alert when one is out of range, and the missed-log watch for readings and checklists. Built with the review lessons from the start: a required submission id with same-person replay, server time, per-person write limits, silent per-location caps, no service_role SELECT, bounded loops, the note redacted and out of every event, and every level check through `has_permission` (so `readings` off at a location refuses there).
+
+**Module** (seeded staff / manager / admin):
+
+| Module | Defaults | `view` | `edit` | `admin` |
+| --- | --- | --- | --- | --- |
+| `readings` | edit / admin / admin | The reading types in use and the readings at the location (value, range, time; never the note) | Also record a reading, and fix your own | Draft types too; add, change, turn on, archive types and starters; the day's readings with who took them and what was done; missed readings with who was on duty; fix anyone's reading; the alerts; the two admin home counts |
+
+**RLS.** SELECT policies only. `reading_types`: active ones with `readings` >= `view`, all with `admin`. `readings`: `view`, through a column grant without `action_note` (no API role reads the note from the table; `readings_day` returns it to readings admins). `reading_missed_slots`: `readings` = `admin`. `checklist_missed_alerts`: `checklists` = `admin`. Every privilege revoked from `public`, `anon`, `authenticated` and `service_role`; `authenticated` gets SELECT back (columns, for `readings`).
+
+**RPCs** (security definer, `search_path = ''`, revoked from public and anon, granted to authenticated and service_role; without a user: `not signed in`; a missing or forbidden row: 42501 `not allowed`, checked on the row's own organization and location before any lock):
+
+| RPC | Who | Notes |
+| --- | --- | --- |
+| `save_reading_type(p_location_id, p_name, p_unit, p_min_value, p_max_value, p_decimals, p_schedule_kind, p_times, p_every_minutes, p_window_start, p_window_end, p_days, p_grace_minutes, p_space_id default null, p_reading_type_id default null)` | `readings` = `admin` at the location | Create (active) or change; the space never changes; an archived type is refused. Shape rules in `private.check_reading_type` (mirrored by the zod schema). A schedule change resets `scheduled_since` |
+| `set_reading_type_status(p_reading_type_id, p_status)` | admin | draft / active; turning on sets `scheduled_since` |
+| `archive_reading_type(p_reading_type_id, p_archived default true)` | admin | Restore checks the name and the 100-per-location cap again |
+| `apply_starter_reading_types(p_location_id, p_keys)` | admin | Adds the chosen starters as drafts; a key already there is skipped; returns the new ids |
+| `record_reading(p_reading_type_id, p_value, p_client_submission_id, p_taken_at default null, p_action_note default null, p_corrects_reading_id default null)` | `readings` >= `edit` | Required id, replayed for the same person and type before the write limit; an active, unarchived type at an active location; value rounded; time not later than now and at most 4 hours back; out of range needs a note (`say what was done (1 to 500 characters)`); a correction only of an earlier reading of the same type, by its taker or a readings admin. Emits `reading.out_of_range` as in `docs/DATA_MODEL.md`; over a cap the reading is saved with `events_capped` |
+| `readings_day(p_location_id, p_date)` | admin | The local day's readings with the type name, who took them, the note, `corrected`, `events_capped`. At most 5000 |
+| `missed_logs_day(p_location_id, p_date)` | `readings` = `admin` (readings rows) and / or `checklists` = `admin` (checklist rows); 42501 with neither | Missed slots and missed checklist runs of the local day with `covered`, `flagged` and who was on duty by name. The only place on-duty names are shown |
+| `admin_attention(p_location_id)` (changed) | as before | Two new last columns, `out_of_range_readings_today` and `missed_readings_today`; null unless `readings` = `admin` |
+
+Worker functions, **service_role only** (`private.assert_service_caller()`; each reads only the event's organization; safe to run twice): `flag_missed_readings(p_limit default 500)` (the watch; returns the number of events), `worker_reading_for_event(p_event_id)` (kind, location name and zone, the type or checklist name, the time; never a value, a note or a person), `worker_reading_recipients(p_event_id)` (from the current state: nobody once a late reading covers a slot, a type is archived or turned off, or a run is no longer missed; nobody for a capped reading).
+
+**Write limits** (PT429): `readings_config` 120 / 10 min, `reading_record` 60 / 10 min. **Silent caps**: `reading.out_of_range` 20 per location per clock hour and 2 per person per hour (the first of a type each hour only meets the location cap); `reading.missed` and `checklist.missed` 30 per location per clock hour each. A slot or run held back is recorded and never sent later; the admin screen still lists it ("No alert sent").
+
+**Data classes.** Readings and missed-log flags are Internal. "What was done" is free text that may name people: redacted in the audit log, never in an event, a notification, a worker result or a log, and not readable from the table. Who was on duty is shown by name on the admin screen only; notifications name the type, the location and a local time.
+
+Tests: `920_readings_types` (61), `921_readings_record` (72), `922_readings_missed_watch` (54); 000, 020, 050, 090, 100, 180, 300 and 420 adjusted (the Phase 11 rows block in 020 / 050 / 090 / 100, the allowlists, the aal matrix rows 140 to 146, service calls 54 to 56, the write-limit table, the ninth job, the two admin_attention columns).
+
 ### Offline on the phone (slice 5d, no migration)
 
 What a phone keeps, all of it tagged with the signed-in account (the auth user id, `owner`) and partitioned by it (`src/lib/offline/owners.ts`); a person's own sign-out deletes their part:
@@ -930,7 +963,7 @@ The 5d queue now also holds a **daily log entry or handoff** (`/app/log`; never 
 
 ### Job schedule (migration `20261207000100_background_job_schedule`, ADR-0007)
 
-`private.install_job_schedule()` is security invoker, has `search_path = pg_catalog, pg_temp`, and is revoked from `public`, `anon`, `authenticated` and `service_role`: only the owner (`postgres`, as in the SQL Editor) runs it. The jobs it creates call the cron routes with `Authorization: Bearer <secret>`, read from Supabase Vault at each run, so the secret is never stored in `cron.job` and rotating it is a Vault update plus the same value in Vercel's `CRON_SECRET`. The routes still refuse a missing or short secret (`src/lib/cron/auth.ts`). Tests: `300_job_schedule.test.sql` (grants, refusals, and the eight jobs (`rec-reports-checklists` since `20261208000100`, `rec-reports-coverage` since `20261211000100`, `rec-reports-maintenance`, hourly at minute 11, since `20261212000100`, `rec-reports-time-clock`, every 15 minutes at minute 13, since `20261213000100`) against stand-ins for pg_cron, pg_net and Vault).
+`private.install_job_schedule()` is security invoker, has `search_path = pg_catalog, pg_temp`, and is revoked from `public`, `anon`, `authenticated` and `service_role`: only the owner (`postgres`, as in the SQL Editor) runs it. The jobs it creates call the cron routes with `Authorization: Bearer <secret>`, read from Supabase Vault at each run, so the secret is never stored in `cron.job` and rotating it is a Vault update plus the same value in Vercel's `CRON_SECRET`. The routes still refuse a missing or short secret (`src/lib/cron/auth.ts`). Tests: `300_job_schedule.test.sql` (grants, refusals, and the nine jobs (`rec-reports-checklists` since `20261208000100`, `rec-reports-coverage` since `20261211000100`, `rec-reports-maintenance`, hourly at minute 11, since `20261212000100`, `rec-reports-time-clock`, every 15 minutes at minute 13, since `20261213000100`, `rec-reports-readings`, every 15 minutes at minute 8, since `20261225000300`) against stand-ins for pg_cron, pg_net and Vault).
 
 ### People RPCs (migration `20261111000500_people_rpcs`)
 
@@ -975,7 +1008,7 @@ Append-only, written by a trigger in the same transaction as every change to a P
 | Class | Examples | Who can read |
 | --- | --- | --- |
 | Public | Facility name, space names | Anyone in the org |
-| Internal | Schedules, tasks, notices, forms, checklist answers, module switches, daily log entries and handoff reads, headcounts, bookings and booking series (contact details redacted in the audit log), booking requests and waitlist entries (contacts and decline reasons redacted in the audit log; contacts for editors only), coverage rules and alerts | Org members in scope |
+| Internal | Schedules, tasks, notices, forms, checklist answers, module switches, daily log entries and handoff reads, headcounts, bookings and booking series (contact details redacted in the audit log), booking requests and waitlist entries (contacts and decline reasons redacted in the audit log; contacts for editors only), coverage rules and alerts, readings and missed-log flags ("what was done" redacted in the audit log and read only through `readings_day`) | Org members in scope |
 | Confidential | Incident and accident reports: summary, answers, people involved and witnesses (`incidents`, `incident_parties`), notes (`incident_history`) | The module's `admin` at the location, plus the reporter for their own report |
 | Restricted | Injury and medical details of an accident (`incident_sensitive_details`): the injured person, guardian, body parts, injury types, treatment, staff-injury facts; accident photos (`incident_photos` of an accident) | `accidents` = `admin` at the location (and platform admins) only, at aal2 (two-step sign-in, since 20261221000200), through `get_accident_details` (photos through `open_incident_photo`). Never in events, notifications, errors, logs or the audit log. Every read is recorded in the audit log (who, when, which report) |
 

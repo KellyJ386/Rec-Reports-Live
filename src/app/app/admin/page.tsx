@@ -199,6 +199,12 @@ export default async function AdminIndexPage({
             and missed punches
           </li>
         ) : null}
+        {access.canReadings ? (
+          <li>
+            <Link href="/app/admin/readings">Readings</Link>: reading types and safe ranges, the
+            day&apos;s readings and missed logs
+          </li>
+        ) : null}
         {access.canAudit ? (
           <li>
             <Link href="/app/admin/jobs">Failed jobs</Link>: notices, tasks and messages that did

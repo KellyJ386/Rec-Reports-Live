@@ -37,3 +37,9 @@ export const MISSED_CHECKLIST_LIMIT = 200;
  * database allows 1 to 5000; the job runs every 15 minutes).
  */
 export const TIME_CLOCK_SWEEP_LIMIT = 500;
+
+/**
+ * New rows the missed-log watch handles per run, for each of missed reading slots and missed
+ * checklist runs (the database allows 1 to 5000; the job runs every 15 minutes).
+ */
+export const READINGS_SWEEP_LIMIT = 500;

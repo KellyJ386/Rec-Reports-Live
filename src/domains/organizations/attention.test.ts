@@ -36,6 +36,8 @@ describe('getAdminAttention', () => {
           overdue_work_orders: null,
           no_shows_today: 2,
           open_punches_over_16h: null,
+          out_of_range_readings_today: 3,
+          missed_readings_today: null,
         },
       ],
       error: null,
@@ -53,6 +55,8 @@ describe('getAdminAttention', () => {
       overdue_work_orders: null,
       no_shows_today: 2,
       open_punches_over_16h: null,
+      out_of_range_readings_today: 3,
+      missed_readings_today: null,
     });
   });
 

@@ -5,7 +5,7 @@
 begin;
 -- Needed by `supabase test db` (a no-op if pgTAP is already there, as in scripts/db/test-local.sh).
 create extension if not exists pgtap with schema extensions;
-select plan(372 + 18 * (select count(*)::int from pg_class c
+select plan(386 + 18 * (select count(*)::int from pg_class c
   where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p') and (c.relname = 'organizations'
     or exists (select 1 from pg_attribute a where a.attrelid = c.oid and a.attname = 'organization_id' and not a.attisdropped))));
 
@@ -465,6 +465,33 @@ select pg_temp.id('bwl_' || v.k), b.organization_id, b.location_id, b.space_id, 
        pg_temp.id('bwl_csid_' || v.k)
 from (values ('a', 'p_staff_a1'), ('b', 'p_staff_b1')) v (k, person) join public.bookings b on b.id = pg_temp.id('bk_' || v.k);
 -- END PHASE 8 REQUESTS ROWS
+-- BEGIN PHASE 11 ROWS: byte-identical in every file that uses it (020, 050, 090, 100).
+-- Phase 11 rows: in each organization (A1, B1) one active reading type at the main pool, one out-of-range reading of it by
+-- staff (an hour ago, with what was done), the watch's memory of one missed slot and of one missed run of the Phase 4a checklist
+-- (Tuesday 2026-01-06), both with staff as on duty, written with the owner's rights (the API roles cannot write these tables).
+insert into public.reading_types (id, organization_id, location_id, space_id, name, unit, min_value, max_value, decimals,
+                                  schedule_kind, times, days_of_week, status, scheduled_since)
+select pg_temp.id('rt_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id(v.space), 'Pool free chlorine ' || v.k, 'ppm',
+       1.0, 10.0, 1, 'times', array[time '08:00'], '{1,2,3,4,5,6,7}', 'active', now()
+from (values ('a', 'org_a', 'loc_a1', 'space_a1'), ('b', 'org_b', 'loc_b1', 'space_b1')) v (k, org, loc, space);
+insert into public.readings (id, organization_id, location_id, reading_type_id, value, unit, min_value, max_value, out_of_range,
+                             action_note, taken_at, taken_by_person_id, client_submission_id)
+select pg_temp.id('rd_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('rt_' || v.k), 0.4, 'ppm', 1.0, 10.0, true,
+       'Added chlorine and closed the pool ' || v.k, now() - interval '1 hour', pg_temp.id(v.person), pg_temp.id('rd_csid_' || v.k)
+from (values ('a', 'org_a', 'loc_a1', 'p_staff_a1'), ('b', 'org_b', 'loc_b1', 'p_staff_b1')) v (k, org, loc, person);
+insert into public.reading_missed_slots (id, organization_id, location_id, reading_type_id, slot_at, on_duty_person_ids)
+select pg_temp.id('rms_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('rt_' || v.k), v.at::timestamptz,
+       array[pg_temp.id(v.person)]
+from (values ('a', 'org_a', 'loc_a1', 'p_staff_a1', '2030-01-08 08:00-05'),
+             ('b', 'org_b', 'loc_b1', 'p_staff_b1', '2030-01-08 08:00-07')) v (k, org, loc, person, at);
+insert into public.checklist_runs (id, organization_id, location_id, assignment_id, template_version_id, due_at, opens_at, status, missed_at)
+select pg_temp.id('cr_missed_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('ca_' || v.k), pg_temp.id('fv_' || v.k),
+       v.due::timestamptz, v.due::timestamptz - interval '60 minutes', 'missed', v.due::timestamptz + interval '61 minutes'
+from (values ('a', 'org_a', 'loc_a1', '2026-01-06 09:00-05'), ('b', 'org_b', 'loc_b1', '2026-01-06 09:00-07')) v (k, org, loc, due);
+insert into public.checklist_missed_alerts (id, organization_id, location_id, run_id, due_at, on_duty_person_ids)
+select pg_temp.id('cma_' || v.k), r.organization_id, r.location_id, r.id, r.due_at, array[pg_temp.id(v.person)]
+from (values ('a', 'p_staff_a1'), ('b', 'p_staff_b1')) v (k, person) join public.checklist_runs r on r.id = pg_temp.id('cr_missed_' || v.k);
+-- END PHASE 11 ROWS
 
 
 -- BEGIN GENERIC HELPERS: byte-identical in every file that uses them (020, 090).
@@ -960,7 +987,15 @@ insert into cases values
   (150, 'decline_booking_request',     $$public.decline_booking_request(pg_temp.id('breq_a'), 'Pool closed for a meet')$$, '^ERR 42501$', '^$'),
   (151, 'booking_request_contact',     $$(select count(*) from public.booking_request_contact(pg_temp.id('breq_a')))$$, '^ERR 42501$', '^1$'),
   (152, 'join_booking_waitlist',       $$public.join_booking_waitlist(pg_temp.id('loc_a1'), pg_temp.id('space_a1_lane'), pg_temp.req_at(3), pg_temp.req_at(3) + interval '1 hour', gen_random_uuid())$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
-  (153, 'leave_booking_waitlist',      $$public.leave_booking_waitlist((select w.id from public.booking_waitlist_entries w where w.person_id = pg_temp.id('p_orgadmin_a')))$$, '^ERR 42501$', '^$');
+  (153, 'leave_booking_waitlist',      $$public.leave_booking_waitlist((select w.id from public.booking_waitlist_entries w where w.person_id = pg_temp.id('p_orgadmin_a')))$$, '^ERR 42501$', '^$'),
+  -- Phase 11 (20261225000300): readings (the org admin is a readings admin at A1; the Phase 11 rows: reading type rt_a)
+  (154, 'save_reading_type',           $$public.save_reading_type(pg_temp.id('loc_a1'), 'Matrix reading', 'ppm', 1, 3, 1, 'none', null, null, null, null, null, 30)$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
+  (155, 'set_reading_type_status',     $$public.set_reading_type_status((select t.id from public.reading_types t where t.name = 'Matrix reading'), 'draft')$$, '^ERR 42501$', '^$'),
+  (156, 'archive_reading_type',        $$public.archive_reading_type((select t.id from public.reading_types t where t.name = 'Matrix reading'))$$, '^ERR 42501$', '^$'),
+  (157, 'apply_starter_reading_types', $$public.apply_starter_reading_types(pg_temp.id('loc_a1'), array['food_cooler'])$$, '^ERR 42501$', '^\{[0-9a-f-]{36}\}$'),
+  (158, 'record_reading',              $$public.record_reading(pg_temp.id('rt_a'), 5, gen_random_uuid())$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
+  (159, 'readings_day',                $$(select count(*) from public.readings_day(pg_temp.id('loc_a1'), current_date))$$, '^ERR 42501$', '^[0-9]+$'),
+  (160, 'missed_logs_day',             $$(select count(*) from public.missed_logs_day(pg_temp.id('loc_a1'), current_date))$$, '^ERR 42501$', '^[0-9]+$');
 insert into public.time_punches (id, organization_id, location_id, person_id, clock_in_at, source, client_submission_id)
 values (pg_temp.id('tp_oa_open'), pg_temp.id('org_a'), pg_temp.id('loc_a1'), pg_temp.id('p_orgadmin_a'), now() - interval '1 hour', 'app', gen_random_uuid());
 
