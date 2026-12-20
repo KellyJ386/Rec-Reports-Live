@@ -20,7 +20,7 @@ Kelly's decision: every RinkReports capability must be a full "yes" in Rec Repor
 6. **Outside schedule imports are in scope.** One import engine with a calendar-feed reader, a file upload, and vendor connections. When a location imports its schedule, its imported bookings are read-only and billing for them is off, because the other system bills. Research and build order: `docs/plans/schedule-imports.md`.
 7. **Offline covers every staff submission except accident reports.** Accident reports stay online-only with no draft (unchanged).
 8. **No fixed pilot date.** The May 1, 2027 target is withdrawn. The roadmap is ordered by gates, not dates. The pilot starts when every gate has passed.
-9. **Go live before building more.** The next phase is running the app that already exists on the hosted Supabase project and a configured Vercel project, because nothing has been used with a real sign-in yet.
+9. **Prove the live copy before building more.** The app is deployed and a first sign-in works (checked Dec 20, 2026), but invites, email, push, the jobs, offline and the demo workflow have not been walked through on it. That walk-through is the next phase.
 
 ## Consequences
 

@@ -8,7 +8,7 @@ Revised Dec 20, 2026 (ADR-0008). The earlier version (Nov 10, 2026) with the age
 
 Build order stays: infrastructure and working features first on plain standard components; visual design late.
 
-## Built (in the repository, not yet used live)
+## Built
 
 | Phase | Built | What |
 | --- | --- | --- |
@@ -19,13 +19,13 @@ Build order stays: infrastructure and working features first on plain standard c
 | 4. Facility operations | Dec 2026 | Form builder, checklists, incidents and accidents, daily log, headcounts, photos, report PDF |
 | 5. Facility schedule, maintenance, time clock, offline | Dec 2026 | Bookings with divided spaces, coverage check, equipment, problem reports, work orders, preventive plans, time clock, offline for checklists and incident drafts |
 
-"Built" means the checks and database tests pass in CI. Nobody has signed in to a running copy yet.
+"Built" means the checks and database tests pass in CI. Checked on Dec 20, 2026: the app is deployed at `rec-reports-live.vercel.app` from `main`, all 29 migrations are on the hosted Supabase project, the eight scheduled jobs are installed and running, and one login has signed in with two-step sign-in. Not yet proven on the live copy: invites, email, push alerts, what each job does when it runs, offline on a phone, and the demo workflow end to end.
 
 ## Next, in order
 
 | Phase | Builds | Gate |
 | --- | --- | --- |
-| 6. Go live on the hosted stack | Vercel project configured, every migration on the hosted Supabase project, the job schedule installed, hosted Auth settings matched to `supabase/config.toml` | On a real phone: sign-in, two-step sign-in, an invite, an email, a push alert, each of the eight jobs, and one offline checklist, all at the two mock facilities |
+| 6. Prove the live copy | Walk the two mock facilities through the app that is already deployed, fix what breaks, match the hosted Auth settings to `supabase/config.toml` | On a real phone: an invite, an email, a push alert, each of the eight jobs doing its work, one offline checklist, and the first demo workflow end to end |
 | 7. Records every customer needs | Reports and trends, Excel, CSV and PDF exports, weekly, monthly, quarterly and year-end report emails, documents with expiry reminders and versions, retention with archive before purge, legal hold, audit log retention, timesheets and payroll export, certification expiry | A month of mock data exports and purges correctly; a held record survives a purge |
 | 8. Facility schedule parity | Drag-and-drop calendar with resize and month view, booking requests, waitlist, public schedule link, calendar feeds for Google, Outlook and Apple, display boards, staff calendar sync, team schedule view | A public feed never shows a contact or a private title; a double booking is still impossible |
 | 9. Billing | Customers, rate cards, invoices from bookings, manual payments, aging report, season contracts with automatic monthly invoices, PDF invoices. No card processing | The database owns every total; an invoice is made from a booking exactly once |
