@@ -614,6 +614,50 @@ function clashText(message: string | null | undefined): string {
   return plain ? text : BOOKING_CLASH_ERROR;
 }
 
+/**
+ * 22023 refusals of the billing functions (20261223000100). Their messages are already plain
+ * sentences ("that is more than the balance of $50.00", "Court A has no price: ..."). They name an
+ * amount, an invoice number or a booking title, never a customer's details, a note or a reason, so
+ * they are shown as written, with a capital letter and a full stop. A DETAIL code or a known start
+ * of sentence marks them; anything else gets the general "not in the right format" text.
+ */
+const BILLING_WRITTEN_DETAILS: ReadonlySet<string> = new Set([
+  'on_invoice',
+  'not_customer',
+  'unpriced',
+  'duplicate_name',
+  'has_contract',
+  'rate_card_tie',
+  'no_customer',
+  'booking_line',
+  'number_taken',
+  'has_payments',
+  'key_reused',
+  'overpayment',
+  'customer_in_use',
+  'nothing_to_bill',
+  'not_draft',
+  'no_lines',
+  'not_active',
+  'outside_season',
+  'reversal',
+  'draft',
+  'void',
+  'closed',
+  'active',
+]);
+const BILLING_WRITTEN_START =
+  /^(an invoice (prefix|needs|number)|payment terms|a tax (rate|label)|a card or account|a customer needs|a contact has|that email|a rate card needs|a price is|unknown (space|booking kind|customer|booking)|prime time|the last day|this rate card is|choose |notes have|a line needs|a quantity|a unit price|a payment (is|needs|date)|that payment key|issue the invoice|a reference has|a reversal needs|voiding needs|a contract needs|a season ends|a bill day|the season cannot|activate the contract|that submission id|this booking is cancelled|this (invoice|contract) is|a draft is deleted|only a draft)/i;
+
+function billingWritten(error: DbErrorLike): string | null {
+  const text = (error.message ?? '').trim();
+  if (text === '' || text.length > 300 || text.toLowerCase().includes('violates')) return null;
+  const detail = (error.details ?? '').trim();
+  if (!BILLING_WRITTEN_DETAILS.has(detail) && !BILLING_WRITTEN_START.test(text)) return null;
+  const sentence = text.charAt(0).toUpperCase() + text.slice(1);
+  return /[.!?]$/.test(sentence) ? sentence : `${sentence}.`;
+}
+
 /** "you are already clocked in at <location>": the location of the caller's own open punch. */
 const CLOCKED_IN_AT = /^you are already clocked in at (.{1,200})$/;
 
@@ -660,6 +704,12 @@ export function mapDbError(
   if (code === '22023') {
     const rule = RULE_DETAIL_TEXT[(error.details ?? '').trim()];
     if (rule) return rule;
+    const written = billingWritten(error);
+    if (written) return written;
+  }
+  // A billing limit (too many customers, lines or payments), named in DETAIL.
+  if (code === '23514' && (error.details ?? '').trim().startsWith('too_many_')) {
+    return 'That is over the limit. Remove something and try again.';
   }
   if (code === 'PT429' || code === '429' || error.status === 429) return TOO_FAST_ERROR;
   if (code === '54000') return 'That is over the limit. Remove something and try again.';

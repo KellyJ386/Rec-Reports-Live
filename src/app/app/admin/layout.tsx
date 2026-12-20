@@ -65,6 +65,10 @@ export default async function AdminLayout({ children }: { children: React.ReactN
       ],
     },
     {
+      title: 'Billing',
+      links: [...link(a.canBilling, '/app/admin/billing', 'Billing')],
+    },
+    {
       title: 'System',
       links: [
         ...link(a.canAudit, '/app/admin/jobs', 'Failed jobs'),

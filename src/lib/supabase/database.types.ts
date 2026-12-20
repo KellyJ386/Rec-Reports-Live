@@ -5434,6 +5434,842 @@ export type Database = {
           },
         ]
       }
+      billing_settings: {
+        Row: {
+          id: string
+          organization_id: string
+          invoice_prefix: string
+          payment_terms_days: number
+          tax_rate_bp: number
+          tax_label: string | null
+          remit_to: string | null
+          footer_note: string | null
+          updated_by_person_id: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          invoice_prefix?: string
+          payment_terms_days?: number
+          tax_rate_bp?: number
+          tax_label?: string | null
+          remit_to?: string | null
+          footer_note?: string | null
+          updated_by_person_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          invoice_prefix?: string
+          payment_terms_days?: number
+          tax_rate_bp?: number
+          tax_label?: string | null
+          remit_to?: string | null
+          footer_note?: string | null
+          updated_by_person_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "billing_settings_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: true
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "billing_settings_updated_by_person_id_organization_id_fkey"
+            columns: ["updated_by_person_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "organization_id"]
+          },
+        ]
+      }
+      customers: {
+        Row: {
+          id: string
+          organization_id: string
+          name: string
+          contact_name: string | null
+          email: string | null
+          phone: string | null
+          billing_address: string | null
+          notes: string | null
+          archived_at: string | null
+          created_by_person_id: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          name: string
+          contact_name?: string | null
+          email?: string | null
+          phone?: string | null
+          billing_address?: string | null
+          notes?: string | null
+          archived_at?: string | null
+          created_by_person_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          name?: string
+          contact_name?: string | null
+          email?: string | null
+          phone?: string | null
+          billing_address?: string | null
+          notes?: string | null
+          archived_at?: string | null
+          created_by_person_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "customers_created_by_person_id_organization_id_fkey"
+            columns: ["created_by_person_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "customers_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      rate_cards: {
+        Row: {
+          id: string
+          organization_id: string
+          location_id: string
+          name: string
+          space_id: string | null
+          booking_kind: string | null
+          hourly_cents: number
+          prime_days: number[] | null
+          prime_start: string | null
+          prime_end: string | null
+          prime_hourly_cents: number | null
+          flat_cents: number
+          active_from: string | null
+          active_to: string | null
+          archived_at: string | null
+          created_by_person_id: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          location_id: string
+          name: string
+          space_id?: string | null
+          booking_kind?: string | null
+          hourly_cents: number
+          prime_days?: number[] | null
+          prime_start?: string | null
+          prime_end?: string | null
+          prime_hourly_cents?: number | null
+          flat_cents?: number
+          active_from?: string | null
+          active_to?: string | null
+          archived_at?: string | null
+          created_by_person_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          location_id?: string
+          name?: string
+          space_id?: string | null
+          booking_kind?: string | null
+          hourly_cents?: number
+          prime_days?: number[] | null
+          prime_start?: string | null
+          prime_end?: string | null
+          prime_hourly_cents?: number | null
+          flat_cents?: number
+          active_from?: string | null
+          active_to?: string | null
+          archived_at?: string | null
+          created_by_person_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rate_cards_created_by_person_id_organization_id_fkey"
+            columns: ["created_by_person_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "rate_cards_location_id_organization_id_fkey"
+            columns: ["location_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "locations"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "rate_cards_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rate_cards_space_id_organization_id_location_id_fkey"
+            columns: ["space_id", "organization_id", "location_id"]
+            isOneToOne: false
+            referencedRelation: "spaces"
+            referencedColumns: ["id", "organization_id", "location_id"]
+          },
+        ]
+      }
+      season_contracts: {
+        Row: {
+          id: string
+          organization_id: string
+          location_id: string
+          customer_id: string
+          name: string
+          starts_on: string
+          ends_on: string
+          hourly_cents: number
+          bill_day: number
+          status: string
+          last_invoiced_month: string | null
+          activated_at: string | null
+          cancelled_at: string | null
+          created_by_person_id: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          location_id: string
+          customer_id: string
+          name: string
+          starts_on: string
+          ends_on: string
+          hourly_cents: number
+          bill_day: number
+          status?: string
+          last_invoiced_month?: string | null
+          activated_at?: string | null
+          cancelled_at?: string | null
+          created_by_person_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          location_id?: string
+          customer_id?: string
+          name?: string
+          starts_on?: string
+          ends_on?: string
+          hourly_cents?: number
+          bill_day?: number
+          status?: string
+          last_invoiced_month?: string | null
+          activated_at?: string | null
+          cancelled_at?: string | null
+          created_by_person_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "season_contracts_created_by_person_id_organization_id_fkey"
+            columns: ["created_by_person_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "season_contracts_customer_id_organization_id_fkey"
+            columns: ["customer_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "customers"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "season_contracts_location_id_organization_id_fkey"
+            columns: ["location_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "locations"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "season_contracts_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      booking_charges: {
+        Row: {
+          id: string
+          organization_id: string
+          location_id: string
+          booking_id: string
+          customer_id: string
+          contract_id: string | null
+          rate_card_id: string | null
+          amount_cents: number | null
+          price_source: string | null
+          priced_at: string | null
+          created_by_person_id: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          location_id: string
+          booking_id: string
+          customer_id: string
+          contract_id?: string | null
+          rate_card_id?: string | null
+          amount_cents?: number | null
+          price_source?: string | null
+          priced_at?: string | null
+          created_by_person_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          location_id?: string
+          booking_id?: string
+          customer_id?: string
+          contract_id?: string | null
+          rate_card_id?: string | null
+          amount_cents?: number | null
+          price_source?: string | null
+          priced_at?: string | null
+          created_by_person_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "booking_charges_booking_id_organization_id_location_id_fkey"
+            columns: ["booking_id", "organization_id", "location_id"]
+            isOneToOne: false
+            referencedRelation: "bookings"
+            referencedColumns: ["id", "organization_id", "location_id"]
+          },
+          {
+            foreignKeyName: "booking_charges_contract_id_organization_id_location_id_cu_fkey"
+            columns: ["contract_id", "organization_id", "location_id", "customer_id"]
+            isOneToOne: false
+            referencedRelation: "season_contracts"
+            referencedColumns: ["id", "organization_id", "location_id", "customer_id"]
+          },
+          {
+            foreignKeyName: "booking_charges_created_by_person_id_organization_id_fkey"
+            columns: ["created_by_person_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "booking_charges_customer_id_organization_id_fkey"
+            columns: ["customer_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "customers"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "booking_charges_location_id_organization_id_fkey"
+            columns: ["location_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "locations"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "booking_charges_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "booking_charges_rate_card_id_organization_id_location_id_fkey"
+            columns: ["rate_card_id", "organization_id", "location_id"]
+            isOneToOne: false
+            referencedRelation: "rate_cards"
+            referencedColumns: ["id", "organization_id", "location_id"]
+          },
+        ]
+      }
+      booking_series_customers: {
+        Row: {
+          id: string
+          organization_id: string
+          location_id: string
+          series_id: string
+          customer_id: string
+          contract_id: string | null
+          created_by_person_id: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          location_id: string
+          series_id: string
+          customer_id: string
+          contract_id?: string | null
+          created_by_person_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          location_id?: string
+          series_id?: string
+          customer_id?: string
+          contract_id?: string | null
+          created_by_person_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "booking_series_customers_contract_id_organization_id_locat_fkey"
+            columns: ["contract_id", "organization_id", "location_id", "customer_id"]
+            isOneToOne: false
+            referencedRelation: "season_contracts"
+            referencedColumns: ["id", "organization_id", "location_id", "customer_id"]
+          },
+          {
+            foreignKeyName: "booking_series_customers_created_by_person_id_organization_fkey"
+            columns: ["created_by_person_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "booking_series_customers_customer_id_organization_id_fkey"
+            columns: ["customer_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "customers"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "booking_series_customers_location_id_organization_id_fkey"
+            columns: ["location_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "locations"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "booking_series_customers_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "booking_series_customers_series_id_organization_id_locatio_fkey"
+            columns: ["series_id", "organization_id", "location_id"]
+            isOneToOne: false
+            referencedRelation: "booking_series"
+            referencedColumns: ["id", "organization_id", "location_id"]
+          },
+        ]
+      }
+      invoices: {
+        Row: {
+          id: string
+          organization_id: string
+          location_id: string
+          customer_id: string
+          contract_id: string | null
+          period_month: string | null
+          number: string | null
+          status: string
+          issued_on: string | null
+          due_on: string | null
+          tax_rate_bp: number
+          subtotal_cents: number
+          tax_cents: number
+          total_cents: number
+          amount_paid_cents: number
+          balance_cents: number
+          out_of_sync: boolean
+          notes: string | null
+          voided_at: string | null
+          void_reason: string | null
+          voided_by_person_id: string | null
+          issued_by_person_id: string | null
+          created_by_person_id: string | null
+          client_submission_id: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          location_id: string
+          customer_id: string
+          contract_id?: string | null
+          period_month?: string | null
+          number?: string | null
+          status?: string
+          issued_on?: string | null
+          due_on?: string | null
+          tax_rate_bp?: number
+          subtotal_cents?: number
+          tax_cents?: number
+          total_cents?: number
+          amount_paid_cents?: number
+          balance_cents?: number
+          out_of_sync?: boolean
+          notes?: string | null
+          voided_at?: string | null
+          void_reason?: string | null
+          voided_by_person_id?: string | null
+          issued_by_person_id?: string | null
+          created_by_person_id?: string | null
+          client_submission_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          location_id?: string
+          customer_id?: string
+          contract_id?: string | null
+          period_month?: string | null
+          number?: string | null
+          status?: string
+          issued_on?: string | null
+          due_on?: string | null
+          tax_rate_bp?: number
+          subtotal_cents?: number
+          tax_cents?: number
+          total_cents?: number
+          amount_paid_cents?: number
+          balance_cents?: number
+          out_of_sync?: boolean
+          notes?: string | null
+          voided_at?: string | null
+          void_reason?: string | null
+          voided_by_person_id?: string | null
+          issued_by_person_id?: string | null
+          created_by_person_id?: string | null
+          client_submission_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "invoices_contract_id_organization_id_location_id_customer__fkey"
+            columns: ["contract_id", "organization_id", "location_id", "customer_id"]
+            isOneToOne: false
+            referencedRelation: "season_contracts"
+            referencedColumns: ["id", "organization_id", "location_id", "customer_id"]
+          },
+          {
+            foreignKeyName: "invoices_created_by_person_id_organization_id_fkey"
+            columns: ["created_by_person_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "invoices_customer_id_organization_id_fkey"
+            columns: ["customer_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "customers"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "invoices_issued_by_person_id_organization_id_fkey"
+            columns: ["issued_by_person_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "invoices_location_id_organization_id_fkey"
+            columns: ["location_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "locations"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "invoices_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "invoices_voided_by_person_id_organization_id_fkey"
+            columns: ["voided_by_person_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "organization_id"]
+          },
+        ]
+      }
+      invoice_lines: {
+        Row: {
+          id: string
+          organization_id: string
+          location_id: string
+          invoice_id: string
+          line_type: string
+          booking_id: string | null
+          description: string
+          quantity_milli: number
+          unit_cents: number
+          amount_cents: number
+          live: boolean
+          sort_order: number
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          location_id: string
+          invoice_id: string
+          line_type: string
+          booking_id?: string | null
+          description: string
+          quantity_milli: number
+          unit_cents: number
+          amount_cents: number
+          live?: boolean
+          sort_order?: number
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          location_id?: string
+          invoice_id?: string
+          line_type?: string
+          booking_id?: string | null
+          description?: string
+          quantity_milli?: number
+          unit_cents?: number
+          amount_cents?: number
+          live?: boolean
+          sort_order?: number
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "invoice_lines_booking_id_organization_id_location_id_fkey"
+            columns: ["booking_id", "organization_id", "location_id"]
+            isOneToOne: false
+            referencedRelation: "bookings"
+            referencedColumns: ["id", "organization_id", "location_id"]
+          },
+          {
+            foreignKeyName: "invoice_lines_invoice_id_organization_id_location_id_fkey"
+            columns: ["invoice_id", "organization_id", "location_id"]
+            isOneToOne: false
+            referencedRelation: "invoices"
+            referencedColumns: ["id", "organization_id", "location_id"]
+          },
+          {
+            foreignKeyName: "invoice_lines_location_id_organization_id_fkey"
+            columns: ["location_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "locations"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "invoice_lines_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      payments: {
+        Row: {
+          id: string
+          organization_id: string
+          location_id: string
+          invoice_id: string
+          amount_cents: number
+          paid_on: string
+          method: string
+          reference: string | null
+          reverses_payment_id: string | null
+          reversal_reason: string | null
+          client_payment_key: string | null
+          recorded_by_person_id: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          location_id: string
+          invoice_id: string
+          amount_cents: number
+          paid_on: string
+          method: string
+          reference?: string | null
+          reverses_payment_id?: string | null
+          reversal_reason?: string | null
+          client_payment_key?: string | null
+          recorded_by_person_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          location_id?: string
+          invoice_id?: string
+          amount_cents?: number
+          paid_on?: string
+          method?: string
+          reference?: string | null
+          reverses_payment_id?: string | null
+          reversal_reason?: string | null
+          client_payment_key?: string | null
+          recorded_by_person_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "payments_invoice_id_organization_id_location_id_fkey"
+            columns: ["invoice_id", "organization_id", "location_id"]
+            isOneToOne: false
+            referencedRelation: "invoices"
+            referencedColumns: ["id", "organization_id", "location_id"]
+          },
+          {
+            foreignKeyName: "payments_location_id_organization_id_fkey"
+            columns: ["location_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "locations"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "payments_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "payments_recorded_by_person_id_organization_id_fkey"
+            columns: ["recorded_by_person_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "payments_reverses_payment_id_organization_id_location_id_fkey"
+            columns: ["reverses_payment_id", "organization_id", "location_id"]
+            isOneToOne: false
+            referencedRelation: "payments"
+            referencedColumns: ["id", "organization_id", "location_id"]
+          },
+        ]
+      }
+      billing_job_runs: {
+        Row: {
+          id: string
+          organization_id: string
+          location_id: string
+          run_on: string
+          status: string
+          contracts_seen: number
+          drafted_count: number
+          note: string | null
+          started_at: string
+          finished_at: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          location_id: string
+          run_on: string
+          status: string
+          contracts_seen?: number
+          drafted_count?: number
+          note?: string | null
+          started_at?: string
+          finished_at?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          location_id?: string
+          run_on?: string
+          status?: string
+          contracts_seen?: number
+          drafted_count?: number
+          note?: string | null
+          started_at?: string
+          finished_at?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "billing_job_runs_location_id_organization_id_fkey"
+            columns: ["location_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "locations"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "billing_job_runs_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Views: {
       [_ in never]: never
@@ -5989,7 +6825,7 @@ export type Database = {
       }
       admin_attention: {
         Args: { p_location_id: string }
-        Returns: { overdue_tasks: number | null; uncovered_shifts_48h: number | null; missed_checklists_today: number | null; open_checklists_now: number | null; incidents_waiting: number | null; accidents_waiting: number | null; pending_time_off: number | null; pending_swaps_and_claims: number | null; handoffs_unread_by_me: number | null; over_capacity_today: number | null; coverage_gaps_48h: number | null; open_urgent_requests: number | null; overdue_work_orders: number | null; no_shows_today: number | null; open_punches_over_16h: number | null }[]
+        Returns: { overdue_tasks: number | null; uncovered_shifts_48h: number | null; missed_checklists_today: number | null; open_checklists_now: number | null; incidents_waiting: number | null; accidents_waiting: number | null; pending_time_off: number | null; pending_swaps_and_claims: number | null; handoffs_unread_by_me: number | null; over_capacity_today: number | null; coverage_gaps_48h: number | null; open_urgent_requests: number | null; overdue_work_orders: number | null; no_shows_today: number | null; open_punches_over_16h: number | null; overdue_invoices: number | null; unpriced_bookings: number | null }[]
       }
       apply_starter_checklists: {
         Args: { p_location_id: string; p_keys: string[] }
@@ -6210,6 +7046,122 @@ export type Database = {
       worker_time_clock_recipients: {
         Args: { p_event_id: string }
         Returns: { person_id: string; reason: string }[]
+      }
+      save_billing_settings: {
+        Args: { p_organization_id: string; p_invoice_prefix: string; p_payment_terms_days: number; p_tax_rate_bp: number; p_tax_label?: string | null; p_remit_to?: string | null; p_footer_note?: string | null }
+        Returns: undefined
+      }
+      save_customer: {
+        Args: { p_organization_id: string; p_name: string; p_contact_name?: string | null; p_email?: string | null; p_phone?: string | null; p_billing_address?: string | null; p_notes?: string | null; p_customer_id?: string | null }
+        Returns: string
+      }
+      archive_customer: {
+        Args: { p_customer_id: string; p_archived?: boolean }
+        Returns: undefined
+      }
+      save_rate_card: {
+        Args: { p_location_id: string; p_name: string; p_hourly_cents: number; p_space_id?: string | null; p_booking_kind?: string | null; p_flat_cents?: number; p_prime_days?: number[] | null; p_prime_start?: string | null; p_prime_end?: string | null; p_prime_hourly_cents?: number | null; p_active_from?: string | null; p_active_to?: string | null; p_rate_card_id?: string | null }
+        Returns: string
+      }
+      archive_rate_card: {
+        Args: { p_rate_card_id: string; p_archived?: boolean }
+        Returns: undefined
+      }
+      quote_booking: {
+        Args: { p_booking_id: string }
+        Returns: { amount_cents: number | null; rate_card_id: string | null; rate_card_name: string | null; price_source: string | null; minutes: number | null; prime_minutes: number | null; reason: string | null }[]
+      }
+      set_booking_customer: {
+        Args: { p_booking_id: string; p_customer_id: string | null }
+        Returns: { charge_id: string; amount_cents: number | null; price_source: string | null; rate_card_id: string | null; contract_id: string | null }[]
+      }
+      set_series_customer: {
+        Args: { p_series_id: string; p_customer_id: string | null }
+        Returns: number
+      }
+      set_booking_price: {
+        Args: { p_booking_id: string; p_amount_cents: number | null }
+        Returns: { charge_id: string; amount_cents: number | null; price_source: string | null; rate_card_id: string | null; contract_id: string | null }[]
+      }
+      create_invoice_from_bookings: {
+        Args: { p_location_id: string; p_customer_id: string; p_booking_ids: string[]; p_client_submission_id: string }
+        Returns: string
+      }
+      create_manual_invoice: {
+        Args: { p_location_id: string; p_customer_id: string; p_client_submission_id: string; p_notes?: string | null }
+        Returns: string
+      }
+      add_invoice_line: {
+        Args: { p_invoice_id: string; p_description: string | null; p_quantity_milli: number | null; p_unit_cents: number | null; p_booking_id?: string | null }
+        Returns: string
+      }
+      update_invoice_line: {
+        Args: { p_line_id: string; p_description: string; p_quantity_milli: number; p_unit_cents: number }
+        Returns: undefined
+      }
+      remove_invoice_line: {
+        Args: { p_line_id: string }
+        Returns: undefined
+      }
+      update_invoice_notes: {
+        Args: { p_invoice_id: string; p_notes: string | null }
+        Returns: undefined
+      }
+      issue_invoice: {
+        Args: { p_invoice_id: string }
+        Returns: string
+      }
+      void_invoice: {
+        Args: { p_invoice_id: string; p_reason: string }
+        Returns: undefined
+      }
+      delete_draft_invoice: {
+        Args: { p_invoice_id: string }
+        Returns: undefined
+      }
+      record_payment: {
+        Args: { p_invoice_id: string; p_amount_cents: number; p_paid_on: string; p_method: string; p_reference: string | null; p_client_payment_key: string }
+        Returns: string
+      }
+      reverse_payment: {
+        Args: { p_payment_id: string; p_reason: string }
+        Returns: string
+      }
+      save_season_contract: {
+        Args: { p_location_id: string; p_customer_id: string; p_name: string; p_starts_on: string; p_ends_on: string; p_hourly_cents: number; p_bill_day: number; p_contract_id?: string | null }
+        Returns: string
+      }
+      activate_season_contract: {
+        Args: { p_contract_id: string }
+        Returns: undefined
+      }
+      cancel_season_contract: {
+        Args: { p_contract_id: string }
+        Returns: undefined
+      }
+      attach_contract_bookings: {
+        Args: { p_contract_id: string; p_booking_ids?: string[]; p_series_ids?: string[] }
+        Returns: number
+      }
+      generate_contract_invoice_now: {
+        Args: { p_contract_id: string }
+        Returns: string
+      }
+      invoice_detail: {
+        Args: { p_invoice_id: string }
+        Returns: Json
+      }
+      billing_aging: {
+        Args: { p_location_id?: string | null; p_as_of?: string | null }
+        Returns: { customer_id: string; customer_name: string; current_cents: number; days_1_30_cents: number; days_31_60_cents: number; days_61_90_cents: number; over_90_cents: number; total_cents: number; invoice_count: number }[]
+      }
+      uninvoiced_bookings: {
+        Args: { p_location_id: string; p_customer_id?: string | null }
+        Returns: { booking_id: string; customer_id: string; contract_id: string | null; series_id: string | null; space_id: string; title: string; start_at: string; end_at: string; amount_cents: number | null; price_source: string | null }[]
+      }
+      make_contract_invoices: {
+        Args: { p_today?: string | null }
+        Returns: number
       }
     }
     Enums: {

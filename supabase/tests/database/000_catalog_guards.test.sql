@@ -365,7 +365,18 @@ select is((select coalesce(string_agg(sig, ', ' order by sig), '') from gf
                                  -- open_incident_photo audits every accident photo; record_incident_export audits
                                  'begin_incident_photo', 'finish_incident_photo', 'open_incident_photo', 'remove_incident_photo',
                                  'record_incident_export', 'begin_work_order_photo', 'finish_work_order_photo',
-                                 'open_work_order_photo', 'remove_work_order_photo')),
+                                 'open_work_order_photo', 'remove_work_order_photo',
+                                 -- Billing (20261223000100): each checks sign-in and the billing level in its body (settings:
+                                 -- billing admin at organization scope; customers: billing edit anywhere in the organization);
+                                 -- money columns are written only inside them; invoice_detail, billing_aging,
+                                 -- uninvoiced_bookings and quote_booking read only
+                                 'save_billing_settings', 'save_customer', 'archive_customer', 'save_rate_card', 'archive_rate_card',
+                                 'quote_booking', 'set_booking_customer', 'set_series_customer', 'set_booking_price',
+                                 'create_invoice_from_bookings', 'create_manual_invoice', 'add_invoice_line', 'update_invoice_line',
+                                 'remove_invoice_line', 'update_invoice_notes', 'issue_invoice', 'void_invoice', 'delete_draft_invoice',
+                                 'record_payment', 'reverse_payment', 'save_season_contract', 'activate_season_contract',
+                                 'cancel_season_contract', 'attach_contract_bookings', 'generate_contract_invoice_now',
+                                 'invoice_detail', 'billing_aging', 'uninvoiced_bookings')),
   '', 'only the reviewed SECURITY DEFINER functions in public are callable by authenticated through /rpc (add new ones here on purpose)');
 
 select is((select coalesce(string_agg(x, ', '), '') from unnest(array[
@@ -419,7 +430,15 @@ select is((select coalesce(string_agg(x, ', '), '') from unnest(array[
              -- Slice 4d (20261214000100)
              'begin_incident_photo', 'finish_incident_photo', 'open_incident_photo', 'remove_incident_photo',
              'record_incident_export', 'begin_work_order_photo', 'finish_work_order_photo',
-             'open_work_order_photo', 'remove_work_order_photo']) x
+             'open_work_order_photo', 'remove_work_order_photo',
+             -- Billing (20261223000100)
+             'save_billing_settings', 'save_customer', 'archive_customer', 'save_rate_card', 'archive_rate_card',
+             'quote_booking', 'set_booking_customer', 'set_series_customer', 'set_booking_price',
+             'create_invoice_from_bookings', 'create_manual_invoice', 'add_invoice_line', 'update_invoice_line',
+             'remove_invoice_line', 'update_invoice_notes', 'issue_invoice', 'void_invoice', 'delete_draft_invoice',
+             'record_payment', 'reverse_payment', 'save_season_contract', 'activate_season_contract',
+             'cancel_season_contract', 'attach_contract_bookings', 'generate_contract_invoice_now',
+             'invoice_detail', 'billing_aging', 'uninvoiced_bookings']) x
            where not exists (select 1 from gf where gf.nspname = 'public' and gf.proname = x and gf.prosecdef)),
   '', 'the /rpc allowlist has no stale entries');
 
@@ -477,7 +496,9 @@ insert into svc_only values
   -- Phase 5b review fixes (20261212000200): the recovery of checklist work orders a cap held back
   ('public', 'open_missed_checklist_work_orders'),
   -- Phase 5c (20261213000100): the time clock sweep and the notification lookups (ids, place and times only)
-  ('public', 'flag_time_clock_exceptions'), ('public', 'worker_time_clock_for_event'), ('public', 'worker_time_clock_recipients');
+  ('public', 'flag_time_clock_exceptions'), ('public', 'worker_time_clock_for_event'), ('public', 'worker_time_clock_recipients'),
+  -- Billing (20261223000100): the contract-invoice job (drafts only; ids and amounts in its events)
+  ('public', 'make_contract_invoices');
 
 select is((select coalesce(string_agg(g.sig, ', ' order by g.sig), '') from gf g
            join svc_only s on s.schema_name = g.nspname and s.proname = g.proname

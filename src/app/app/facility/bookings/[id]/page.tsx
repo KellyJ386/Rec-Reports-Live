@@ -13,6 +13,7 @@ import {
 } from '@/experiences/employee/actions/facility';
 import { FillForm } from '@/experiences/checklists/fill-form';
 import { BookingFields } from '@/experiences/facility/ui';
+import { BookingCustomerBox } from '@/experiences/billing/booking-customer';
 import { SpaceWarnings } from '@/experiences/maintenance/space-warnings';
 import { listSpaces } from '@/domains/resources';
 import {
@@ -121,6 +122,13 @@ export default async function BookingPage({
         </p>
       ) : null}
       {ended && !cancelled ? <p>This booking has ended, so it cannot be changed.</p> : null}
+      <BookingCustomerBox
+        orgId={orgId}
+        bookingId={booking.id}
+        locationId={booking.location_id}
+        seriesId={booking.series_id}
+        cancelled={cancelled}
+      />
 
       {changeable ? (
         <>

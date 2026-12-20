@@ -819,3 +819,34 @@ describe('mapDbError: equipment and maintenance (Phase 5b)', () => {
     ).toBe('The form fields are not valid.');
   });
 });
+
+describe('mapDbError: billing refusals (20261223000100)', () => {
+  const refuse = (message: string, details?: string, code = '22023') =>
+    mapDbError({ code, message, details: details ?? null });
+  it('shows the plain sentences as written', () => {
+    expect(refuse('that is more than the balance of $50.00', 'overpayment')).toBe(
+      'That is more than the balance of $50.00.',
+    );
+    expect(refuse('this booking is on invoice INV-2027-0004', 'on_invoice')).toBe(
+      'This booking is on invoice INV-2027-0004.',
+    );
+    expect(refuse('a reversal needs a reason of 1 to 500 characters')).toBe(
+      'A reversal needs a reason of 1 to 500 characters.',
+    );
+    expect(
+      refuse(
+        'another active rate card already covers that space and kind on those dates',
+        'rate_card_tie',
+      ),
+    ).toMatch(/^Another active rate card/);
+  });
+  it('keeps the limits and the retry cap plain', () => {
+    expect(refuse('at most 500 lines on an invoice', 'too_many_lines', '23514')).toBe(
+      'That is over the limit. Remove something and try again.',
+    );
+    expect(refuse('too fast', undefined, 'PT429')).toMatch(/too fast/);
+  });
+  it('does not show a raw constraint message', () => {
+    expect(refuse('violates check constraint "x"')).toBe('A value is not in the right format.');
+  });
+});
