@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { Chip } from '@/experiences/ui/chip';
 import { notFound } from 'next/navigation';
 import { ErrorMessage, Pager } from '@/experiences/admin/ui';
 import { getLocationMap, requireStaffArea } from '@/experiences/employee/access';
@@ -27,7 +28,9 @@ export default async function MyReportsPage({
     <main>
       <h1>My reports</h1>
       <p>
-        <Link href="/app/report">Make a new report</Link>
+        <Link href="/app/report" className="btn btn-primary">
+          Make a new report
+        </Link>
       </p>
       {!reports.ok ? <ErrorMessage message={reports.message} /> : null}
       {reports.ok && reports.data.rows.length === 0 ? <p>You have not sent any reports.</p> : null}
@@ -36,18 +39,21 @@ export default async function MyReportsPage({
           const place = places.get(r.location_id);
           return (
             <li key={r.id}>
-              <p>
-                <Link href={`/app/incidents/${r.id}`}>
+              <p className="flex flex-wrap items-center gap-2 font-bold">
+                <Link
+                  href={`/app/incidents/${r.id}`}
+                  className="text-ink no-underline hover:underline"
+                >
                   {kindLabel(r.kind)}
                   {r.incident_type_id && typeName.get(r.incident_type_id)
                     ? `: ${typeName.get(r.incident_type_id)}`
                     : ''}
                 </Link>
-                <br />
+                <Chip>{statusLabel(r.status)}</Chip>
+              </p>
+              <p className="mt-0.5 text-sm text-muted">
                 {place?.name ?? 'A location'},{' '}
                 {formatInZone(r.occurred_at, place?.timezone ?? 'UTC')}
-                <br />
-                Status: {statusLabel(r.status)}
               </p>
             </li>
           );
