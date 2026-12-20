@@ -5,7 +5,6 @@ import { ErrorMessage } from '@/experiences/admin/ui';
 import { requireStaffArea } from '@/experiences/employee/access';
 import { currentTimeMs } from '@/experiences/employee/clock';
 import { chooseStaffPlace } from '@/experiences/employee/places';
-import { StaffNav } from '@/experiences/employee/ui';
 import { createBookingAction, createSeriesAction } from '@/experiences/employee/actions/facility';
 import { FillForm } from '@/experiences/checklists/fill-form';
 import { newSubmissionId } from '@/experiences/checklists/ids';
@@ -54,7 +53,6 @@ export default async function BookPage({
   return (
     <main>
       <h1>Book a space</h1>
-      <StaffNav access={access} />
       <p>
         <Link href={back}>Back to the day</Link>
       </p>

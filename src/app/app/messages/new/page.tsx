@@ -5,7 +5,6 @@ import { ActionForm } from '@/experiences/admin/action-form';
 import { ErrorMessage } from '@/experiences/admin/ui';
 import { requireStaffArea } from '@/experiences/employee/access';
 import { sendMessageAction } from '@/experiences/employee/actions/messages';
-import { StaffNav } from '@/experiences/employee/ui';
 import { buildHref, firstParam } from '@/lib/paging';
 import { searchWords } from '@/lib/text';
 import {
@@ -46,7 +45,6 @@ export default async function NewMessagePage({
   return (
     <main>
       <h1>Write a message</h1>
-      <StaffNav access={access} />
       <p>Pick who it is for first, then write it. Only you and those people can read it.</p>
 
       <h2>Who it is for</h2>

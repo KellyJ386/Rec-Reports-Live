@@ -3,7 +3,6 @@ import { ActionForm } from '@/experiences/admin/action-form';
 import { ErrorMessage, Pager } from '@/experiences/admin/ui';
 import { requireStaffArea } from '@/experiences/employee/access';
 import { cancelClaimAction, requestClaimAction } from '@/experiences/employee/actions/schedule';
-import { StaffNav } from '@/experiences/employee/ui';
 import { loadScheduleLookups, placeOf, zoneOf } from '@/experiences/schedule/lookups';
 import { ScheduleNav } from '@/experiences/schedule/ui';
 import { parsePage } from '@/lib/paging';
@@ -44,7 +43,6 @@ export default async function OpenShiftsPage({
   return (
     <main>
       <h1>Open shifts</h1>
-      <StaffNav access={access} />
       <ScheduleNav />
       <p>These shifts have nobody on them and you can work them now.</p>
       {!claimable.ok ? <ErrorMessage message={claimable.message} /> : null}

@@ -4,7 +4,6 @@ import { ActionForm } from '@/experiences/admin/action-form';
 import { ErrorMessage, Pager } from '@/experiences/admin/ui';
 import { requireStaffArea } from '@/experiences/employee/access';
 import { requestDropAction, requestSwapAction } from '@/experiences/employee/actions/schedule';
-import { StaffNav } from '@/experiences/employee/ui';
 import { ClockCard } from '@/experiences/time-clock/clock-card';
 import { getMyScheduleLocations } from '@/experiences/schedule/locations';
 import {
@@ -14,7 +13,7 @@ import {
   placeOf,
   zoneOf,
 } from '@/experiences/schedule/lookups';
-import { ScheduleNav } from '@/experiences/schedule/ui';
+import { DayBadge, ScheduleNav } from '@/experiences/schedule/ui';
 import { addDays } from '@/lib/time';
 import { firstParam, parsePage } from '@/lib/paging';
 import {
@@ -84,7 +83,6 @@ export default async function SchedulePage({
   return (
     <main>
       <h1>Schedule</h1>
-      <StaffNav access={access} />
       {access.timeClock ? (
         <ClockCard
           orgId={orgId}
@@ -101,11 +99,18 @@ export default async function SchedulePage({
       <ul>
         {myRows.map((s) => (
           <li key={s.id}>
-            <p>
-              {formatShiftRange(s.starts_at, s.ends_at, zoneOf(lookups, s.location_id))}
-              <br />
-              {lookups.positions.get(s.position_id) ?? 'Shift'} at {placeOf(lookups, s.location_id)}
-            </p>
+            <div className="flex items-center gap-3">
+              <DayBadge iso={s.starts_at} timeZone={zoneOf(lookups, s.location_id)} />
+              <p className="m-0 min-w-0">
+                <strong className="block">
+                  {formatShiftRange(s.starts_at, s.ends_at, zoneOf(lookups, s.location_id))}
+                </strong>
+                <span className="block text-sm text-muted">
+                  {lookups.positions.get(s.position_id) ?? 'Shift'} at{' '}
+                  {placeOf(lookups, s.location_id)}
+                </span>
+              </p>
+            </div>
             {notStarted(s.starts_at) ? (
               <details>
                 <summary>Swap or drop this shift</summary>

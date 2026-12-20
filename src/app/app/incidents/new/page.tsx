@@ -3,7 +3,6 @@ import { notFound } from 'next/navigation';
 import { ErrorMessage } from '@/experiences/admin/ui';
 import { requireStaffArea } from '@/experiences/employee/access';
 import { submitIncidentAction } from '@/experiences/employee/actions/reports';
-import { StaffNav } from '@/experiences/employee/ui';
 import { newSubmissionId } from '@/experiences/checklists/ids';
 import { OfflineFillForm } from '@/experiences/offline/offline-fill-form';
 import { OfflineSetup } from '@/experiences/offline/offline-setup';
@@ -34,7 +33,6 @@ export default async function NewIncidentPage({
   return (
     <main>
       <h1>Report an incident</h1>
-      <StaffNav access={access} />
       <OfflineSetup owner={userId} />
       <QueuePanel owner={userId} />
       <IncidentDrafts owner={userId} orgId={orgId} />

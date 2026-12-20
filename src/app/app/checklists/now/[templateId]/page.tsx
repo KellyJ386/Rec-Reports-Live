@@ -5,7 +5,6 @@ import { ErrorMessage } from '@/experiences/admin/ui';
 import { guidParam } from '@/experiences/admin/page-params';
 import { requireStaffArea } from '@/experiences/employee/access';
 import { submitAdHocAction } from '@/experiences/employee/actions/checklists';
-import { StaffNav } from '@/experiences/employee/ui';
 import { FieldInputs } from '@/experiences/checklists/fields';
 import { FillForm } from '@/experiences/checklists/fill-form';
 import { newSubmissionId } from '@/experiences/checklists/ids';
@@ -44,7 +43,6 @@ export default async function DoChecklistNowFormPage({
   return (
     <main>
       <h1>{form.data.name}</h1>
-      <StaffNav access={access} />
       <p>
         <Link href="/app/checklists/now">Pick another</Link>
         {place.ok && place.data ? ` | ${place.data.name}` : ''}

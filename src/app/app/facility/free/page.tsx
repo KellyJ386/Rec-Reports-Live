@@ -4,7 +4,6 @@ import { ErrorMessage } from '@/experiences/admin/ui';
 import { requireStaffArea } from '@/experiences/employee/access';
 import { currentTimeMs } from '@/experiences/employee/clock';
 import { chooseStaffPlace } from '@/experiences/employee/places';
-import { StaffNav } from '@/experiences/employee/ui';
 import { readSearchRange, type Fields } from '@/experiences/employee/facility-form';
 import { LocationLinks } from '@/experiences/facility/ui';
 import { listSpaces } from '@/domains/resources';
@@ -77,7 +76,6 @@ export default async function FreeSpacePage({ searchParams }: { searchParams: Pr
   return (
     <main>
       <h1>Find a free space</h1>
-      <StaffNav access={access} />
       <p>
         <Link href={buildHref('/app/facility', { location: location.id, date })}>
           Back to the day

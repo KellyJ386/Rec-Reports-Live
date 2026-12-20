@@ -3,7 +3,6 @@ import { notFound } from 'next/navigation';
 import { ErrorMessage } from '@/experiences/admin/ui';
 import { requireStaffArea } from '@/experiences/employee/access';
 import { reportProblemAction } from '@/experiences/employee/actions/maintenance';
-import { StaffNav } from '@/experiences/employee/ui';
 import { FillForm } from '@/experiences/checklists/fill-form';
 import { newSubmissionId } from '@/experiences/checklists/ids';
 import { LocationLinks, SpaceSelect } from '@/experiences/facility/ui';
@@ -38,7 +37,6 @@ export default async function ReportProblemPage({
   return (
     <main>
       <h1>Report a problem</h1>
-      <StaffNav access={access} />
       <p>
         <Link href="/app/report">Back to Report</Link>
       </p>

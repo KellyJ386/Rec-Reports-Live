@@ -655,7 +655,7 @@ select matches(pg_temp.v(pg_temp.sr('court_a', 'L5 series', 3, '12:00', 60, pg_t
 select pg_temp.act_as('postgres');
 select pg_temp.reset_limits();
 select pg_temp.act_as('u_manager_a1');
-select matches(pg_temp.v(pg_temp.sr('court_b', 'L5 year', 4, '12:00', 60, pg_temp.mon() + 3, pg_temp.mon() + 360, gen_random_uuid())),
+select matches(pg_temp.v(pg_temp.sr('court_b', 'L5 year', 4, '12:00', 60, pg_temp.mon() + 10, pg_temp.mon() + 367, gen_random_uuid())),
   '^\([0-9a-f-]{36},52,\{\},\{\},\{\}\)$', 'a 52-week weekly booking fits well inside the limit');
 
 select * from finish();

@@ -3,7 +3,6 @@ import { ActionForm } from '@/experiences/admin/action-form';
 import { ErrorMessage, Pager } from '@/experiences/admin/ui';
 import { requireStaffArea } from '@/experiences/employee/access';
 import { cancelTimeOffAction, requestTimeOffAction } from '@/experiences/employee/actions/schedule';
-import { StaffNav } from '@/experiences/employee/ui';
 import { ScheduleNav } from '@/experiences/schedule/ui';
 import { parsePage } from '@/lib/paging';
 import { dateRangeText, listMyTimeOff, timeOffStatusLabel } from '@/domains/staffing';
@@ -24,7 +23,6 @@ export default async function TimeOffPage({
   return (
     <main>
       <h1>Time off</h1>
-      <StaffNav access={access} />
       <ScheduleNav />
       <h2>Ask for time off</h2>
       <ActionForm action={requestTimeOffAction} submitLabel="Ask for time off">

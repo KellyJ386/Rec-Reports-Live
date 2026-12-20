@@ -3,13 +3,11 @@ import { getActiveOrganization, getSessionContext } from '@/lib/auth/session';
 import { redirectIfMfaPending } from '@/lib/auth/mfa-server';
 import { getAdminAccess } from '@/experiences/admin/access';
 import { getLocationMap, getMyTitleScopes, getStaffAccess } from '@/experiences/employee/access';
-import { NO_STAFF_ACCESS, greetingFor } from '@/experiences/employee/home-logic';
+import { greetingFor } from '@/experiences/employee/home-logic';
 import { HomeView, type NextShift } from '@/experiences/employee/home-view';
-import { AppShell } from '@/experiences/ui/shell';
 import { Icon } from '@/experiences/ui/icons';
 import {
   countUnreadMessages,
-  countUnreadNotifications,
   acknowledgedIds,
   listMyNotices,
   needsAcknowledgment,
@@ -44,14 +42,13 @@ export default async function AppHomePage({
   const [staff, admin] = orgId
     ? await Promise.all([getStaffAccess(orgId), getAdminAccess(orgId)])
     : [null, null];
-  const [openTasks, unreadMessages, unreadNotifications, toConfirm] =
+  const [openTasks, unreadMessages, toConfirm] =
     orgId && personId && staff
       ? await Promise.all([
           staff.tasks
             ? getMyTitleScopes(orgId, personId).then((t) => countMyOpenTasks(orgId, personId, t))
             : null,
           staff.comms ? countUnreadMessages(orgId, personId) : null,
-          countUnreadNotifications(orgId, personId),
           staff.comms
             ? listMyNotices(orgId).then((notices) => {
                 if (!notices.ok) return null;
@@ -60,7 +57,7 @@ export default async function AppHomePage({
               })
             : null,
         ])
-      : [null, null, null, null];
+      : [null, null, null];
   const nextShift =
     orgId && personId && staff?.schedule ? await getMyNextShift(orgId, personId) : null;
   const nextShiftZone =
@@ -187,17 +184,5 @@ export default async function AppHomePage({
     </>
   );
 
-  return (
-    <AppShell
-      access={staff ?? NO_STAFF_ACCESS}
-      isAdmin={hasAdmin}
-      active="home"
-      orgName={active?.organizationName ?? null}
-      unreadNotifications={
-        unreadNotifications && unreadNotifications.ok ? unreadNotifications.data : null
-      }
-    >
-      {body}
-    </AppShell>
-  );
+  return <main>{body}</main>;
 }

@@ -5,7 +5,7 @@ import { guidParam } from '@/experiences/admin/page-params';
 import { ErrorMessage } from '@/experiences/admin/ui';
 import { requireStaffArea } from '@/experiences/employee/access';
 import { acknowledgeNoticeAction } from '@/experiences/employee/actions/notices';
-import { Paragraphs, StaffNav } from '@/experiences/employee/ui';
+import { Paragraphs } from '@/experiences/employee/ui';
 import { formatInZone } from '@/lib/time';
 import {
   getMyAcknowledgment,
@@ -18,14 +18,13 @@ import { getOrganizationSettings } from '@/domains/organizations';
 export const metadata = { title: 'Notice | Rec Reports' };
 
 export default async function NoticePage({ params }: { params: Promise<{ id: string }> }) {
-  const { orgId, personId, access } = await requireStaffArea();
+  const { orgId, personId } = await requireStaffArea();
   const id = guidParam((await params).id);
   const res = await getNotice(orgId, id);
   if (!res.ok) {
     return (
       <main>
         <h1>Notice</h1>
-        <StaffNav access={access} />
         <ErrorMessage message={res.message} />
       </main>
     );
@@ -48,7 +47,6 @@ export default async function NoticePage({ params }: { params: Promise<{ id: str
         {urgencyFlag(notice.urgency)}
         {notice.title}
       </h1>
-      <StaffNav access={access} />
       <p>
         {urgencyLabel(notice.urgency)} notice.
         {notice.publish_at ? ` Posted ${formatInZone(notice.publish_at, tz)}.` : ''}

@@ -5,7 +5,7 @@ import { ActionForm } from '@/experiences/admin/action-form';
 import { requireStaffArea } from '@/experiences/employee/access';
 import { currentTimeMs } from '@/experiences/employee/clock';
 import { chooseStaffPlace } from '@/experiences/employee/places';
-import { StaffNav, Paragraphs } from '@/experiences/employee/ui';
+import { Paragraphs } from '@/experiences/employee/ui';
 import { markReadAction, postEntryAction } from '@/experiences/employee/actions/log';
 import { hasPermission } from '@/experiences/admin/access';
 import { newSubmissionId } from '@/experiences/checklists/ids';
@@ -40,7 +40,6 @@ export default async function LogPage({
   return (
     <main>
       <h1>Log</h1>
-      <StaffNav access={access} />
       {!choice.ok ? <ErrorMessage message={choice.message} /> : null}
       {choice.ok && choice.none ? <p>You cannot see the log at any location.</p> : null}
       {choice.ok && !choice.none ? (

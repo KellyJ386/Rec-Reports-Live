@@ -1,7 +1,7 @@
 import Link from 'next/link';
+import { Icon, type IconName } from '@/experiences/ui/icons';
 import { notFound } from 'next/navigation';
 import { requireStaffArea } from '@/experiences/employee/access';
-import { StaffNav } from '@/experiences/employee/ui';
 
 export const metadata = { title: 'Report | Rec Reports' };
 
@@ -11,31 +11,39 @@ export default async function ReportLandingPage() {
   return (
     <main>
       <h1>Report</h1>
-      <StaffNav access={access} />
       <p>What happened?</p>
-      <ul>
+      <ul className="grid gap-3 sm:grid-cols-3">
         {access.incidentsEdit ? (
           <li>
-            <h2>
-              <Link href="/app/incidents/new">Report an incident</Link>
-            </h2>
-            <p>Something went wrong or was unsafe, and nobody needs first aid.</p>
+            <ReportTile
+              href="/app/incidents/new"
+              icon="alert"
+              tone="bg-warn-soft text-warn"
+              title="Report an incident"
+              text="Something went wrong or was unsafe, and nobody needs first aid."
+            />
           </li>
         ) : null}
         {access.accidentsEdit ? (
           <li>
-            <h2>
-              <Link href="/app/accidents/new">Report an accident</Link>
-            </h2>
-            <p>Someone was hurt.</p>
+            <ReportTile
+              href="/app/accidents/new"
+              icon="people"
+              tone="bg-danger-soft text-danger"
+              title="Report an accident"
+              text="Someone was hurt."
+            />
           </li>
         ) : null}
         {access.maintenanceEdit ? (
           <li>
-            <h2>
-              <Link href="/app/report/problem">Report a problem</Link>
-            </h2>
-            <p>Something is broken or needs fixing.</p>
+            <ReportTile
+              href="/app/report/problem"
+              icon="wrench"
+              tone="bg-brand-soft text-brand"
+              title="Report a problem"
+              text="Something is broken or needs fixing."
+            />
           </li>
         ) : null}
       </ul>
@@ -50,5 +58,34 @@ export default async function ReportLandingPage() {
         </p>
       ) : null}
     </main>
+  );
+}
+
+function ReportTile({
+  href,
+  icon,
+  tone,
+  title,
+  text,
+}: {
+  href: string;
+  icon: IconName;
+  tone: string;
+  title: string;
+  text: string;
+}) {
+  return (
+    <Link
+      href={href}
+      className="card flex h-full items-start gap-3 p-4 text-ink no-underline hover:bg-surface-2 sm:flex-col"
+    >
+      <span className={`grid size-12 shrink-0 place-items-center rounded-2xl ${tone}`}>
+        <Icon name={icon} className="size-6" />
+      </span>
+      <span>
+        <span className="block text-lg font-bold">{title}</span>
+        <span className="mt-0.5 block text-sm text-muted">{text}</span>
+      </span>
+    </Link>
   );
 }

@@ -3,7 +3,6 @@ import { ActionForm } from '@/experiences/admin/action-form';
 import { ErrorMessage, Pager } from '@/experiences/admin/ui';
 import { requireStaffArea } from '@/experiences/employee/access';
 import { cancelSwapAction, respondSwapAction } from '@/experiences/employee/actions/schedule';
-import { StaffNav } from '@/experiences/employee/ui';
 import { loadNames, loadScheduleLookups, nameOf, zoneOf } from '@/experiences/schedule/lookups';
 import { ScheduleNav } from '@/experiences/schedule/ui';
 import { parsePage } from '@/lib/paging';
@@ -50,7 +49,6 @@ export default async function SwapsPage({
   return (
     <main>
       <h1>Swaps and drops</h1>
-      <StaffNav access={access} />
       <ScheduleNav />
       <p>To offer a swap or ask to drop a shift, open the shift on My schedule.</p>
       {swaps && !swaps.ok ? <ErrorMessage message={swaps.message} /> : null}
