@@ -445,6 +445,7 @@ select pg_temp.id('fpl_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), 'schedul
        sha256(convert_to('test-token-' || v.k, 'UTF8')), now()
 from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
 -- END PHASE 8 ROWS
+
 -- BEGIN PHASE 8 REQUESTS ROWS: byte-identical in every file that uses it (020, 050, 090, 100).
 -- Phase 8 rows: in each organization (A1, B1) one waiting booking request by staff for the pool (with a contact) and one
 -- waitlist entry by staff for the time of the Phase 5a booking, written with the owner's rights (the API roles cannot write
@@ -462,6 +463,7 @@ select pg_temp.id('bwl_' || v.k), b.organization_id, b.location_id, b.space_id, 
        pg_temp.id('bwl_csid_' || v.k)
 from (values ('a', 'p_staff_a1'), ('b', 'p_staff_b1')) v (k, person) join public.bookings b on b.id = pg_temp.id('bk_' || v.k);
 -- END PHASE 8 REQUESTS ROWS
+
 -- BEGIN PHASE 11 ROWS: byte-identical in every file that uses it (020, 050, 090, 100).
 -- Phase 11 rows: in each organization (A1, B1) one active reading type at the main pool, one out-of-range reading of it by
 -- staff (an hour ago, with what was done), the watch's memory of one missed slot and of one missed run of the Phase 4a checklist
