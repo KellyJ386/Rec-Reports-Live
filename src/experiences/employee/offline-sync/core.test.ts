@@ -604,6 +604,16 @@ describe('Phase 14: runOfflineSync', () => {
     expect(
       countedAtNoLaterThanNow('2026-12-20T12:30:00+01:00', Date.parse('2026-12-20T12:00:00Z')),
     ).toBe('2026-12-20T11:30:00.000Z');
+    // Exactly 12 hours back is kept; anything older is dated on arrival.
+    expect(
+      countedAtNoLaterThanNow('2026-12-20T00:00:00Z', Date.parse('2026-12-20T12:00:00Z')),
+    ).toBe('2026-12-20T00:00:00.000Z');
+    expect(
+      countedAtNoLaterThanNow('2026-12-19T23:59:59Z', Date.parse('2026-12-20T12:00:00Z')),
+    ).toBe('2026-12-20T12:00:00.000Z');
+    expect(
+      countedAtNoLaterThanNow('2026-12-14T12:00:00Z', Date.parse('2026-12-20T12:00:00Z')),
+    ).toBe('2026-12-20T12:00:00.000Z');
   });
 
   it('leaves a non-incident item sent as an incident (an older worker) to retry', async () => {

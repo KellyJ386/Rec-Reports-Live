@@ -252,9 +252,20 @@ async function syncIncident(item: IncidentItem, personId: string, deps: SyncDeps
  * count sent hours later is not an over-capacity alert (the 2-hour window) and the database
  * refuses one more than 7 days old.
  */
+/** How far back a queued headcount keeps its phone time; an older one is dated when it arrives. */
+export const MAX_QUEUED_HEADCOUNT_AGE_MS = 12 * 60 * 60 * 1000;
+
+/**
+ * The time a queued headcount is recorded at: the phone's time, never later than the server's
+ * clock, and never more than 12 hours back (an older or unreadable time becomes now, so a
+ * hand-made item cannot backdate a count by days or use a stale time to skip the over-capacity
+ * alert of a count that arrives now).
+ */
 export function countedAtNoLaterThanNow(countedAt: string, now = Date.now()): string {
   const at = Date.parse(countedAt);
-  return new Date(Number.isNaN(at) ? now : Math.min(at, now)).toISOString();
+  if (Number.isNaN(at) || at < now - MAX_QUEUED_HEADCOUNT_AGE_MS)
+    return new Date(now).toISOString();
+  return new Date(Math.min(at, now)).toISOString();
 }
 
 async function syncPlace(

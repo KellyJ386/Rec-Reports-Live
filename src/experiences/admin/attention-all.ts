@@ -1,8 +1,11 @@
 import 'server-only';
-// Loads admin_attention for every location the caller can list (the same list as the admin home,
-// read with their own session, so RLS decides), at most MAX_ATTENTION_LOCATIONS, a few calls at a
-// time. Through the organizations domain service only; the database does the counting.
-import { getAdminAttention, listAllLocations } from '@/domains/organizations';
+// Loads admin_attention for every location the caller reaches (the database's own test for
+// admin_attention: has_permission(..., 'locations_spaces', 'none') at each location, so a member
+// of one site in a large organization is not shown the others' refusals and the cap of
+// MAX_ATTENTION_LOCATIONS applies to their own locations), a few calls at a time. Through the
+// organizations domain service only; the database does the counting.
+import { getAdminAttention } from '@/domains/organizations';
+import { getLocationsWithPermission } from './access';
 import { MAX_ATTENTION_LOCATIONS, mapLimited, type LocationAttention } from './attention-compare';
 
 const PARALLEL = 8;
@@ -12,7 +15,7 @@ export type AllAttention =
   | { ok: false; message: string };
 
 export async function loadAllAttention(orgId: string): Promise<AllAttention> {
-  const locations = await listAllLocations(orgId);
+  const locations = await getLocationsWithPermission(orgId, 'locations_spaces', 'none');
   if (!locations.ok) return locations;
   const total = locations.data.length;
   const places = locations.data.slice(0, MAX_ATTENTION_LOCATIONS);
