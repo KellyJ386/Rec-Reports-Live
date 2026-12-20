@@ -13,6 +13,8 @@ import {
 import { buildHref } from '@/lib/paging';
 import { Icon } from '@/experiences/ui/icons';
 import { dayWindow } from './day-window';
+import { DragLayer, type DragItem } from './drag-layer';
+import { draggableInWindow, windowMs } from './drag-math';
 
 /** The locations as pills: the one shown is filled, the others are links. */
 export function LocationLinks({
@@ -227,11 +229,20 @@ export function DayGrid({
   layout,
   timeZone,
   nowPct,
+  drag,
 }: {
   layout: DayLayout;
   timeZone: string;
   /** Where "now" falls in the day, in percent, when the day shown is today. */
   nowPct?: number | null;
+  /**
+   * Only for people with facility_schedule edit: the day's bounds and the bookings they may drag
+   * (confirmed, not ended), with their buffers. Blocks of other bookings stay plain links.
+   */
+  drag?: {
+    bounds: { start: string; end: string };
+    bookings: readonly { id: string; setup_minutes: number; cleanup_minutes: number }[];
+  } | null;
 }) {
   if (layout.columns.length === 0) {
     return <p className="card p-4 text-muted">This location has no spaces yet.</p>;
@@ -246,7 +257,32 @@ export function DayGrid({
   );
   const showNow = typeof nowPct === 'number' && nowPct >= win.startPct && nowPct <= win.endPct;
 
-  return (
+  // What can be dragged: a booking's own block (not the striped copy in a sub-space) drawn whole.
+  const winMs = drag ? windowMs(drag.bounds, win) : null;
+  const buffers = new Map((drag?.bookings ?? []).map((b) => [b.id, b]));
+  const items: DragItem[] = [];
+  if (winMs) {
+    for (const c of layout.columns) {
+      for (const b of c.blocks) {
+        const own = buffers.get(b.bookingId);
+        if (b.held || !own) continue;
+        const span = { startMs: Date.parse(b.startAt), endMs: Date.parse(b.endAt) };
+        if (!draggableInWindow(span, winMs)) continue;
+        items.push({
+          id: b.bookingId,
+          spaceId: c.spaceId,
+          title: b.title,
+          startAt: b.startAt,
+          endAt: b.endAt,
+          setupMinutes: own.setup_minutes,
+          cleanupMinutes: own.cleanup_minutes,
+        });
+      }
+    }
+  }
+  const dragIds = new Set(items.map((i) => i.id));
+
+  const grid = (
     <div className="card overflow-hidden">
       <div className="overflow-x-auto" role="group" aria-label="Day view">
         <div className="flex min-w-min">
@@ -277,7 +313,11 @@ export function DayGrid({
                   </span>
                 ) : null}
               </div>
-              <div className="relative" style={{ height: `${heightRem}rem` }}>
+              <div
+                className="relative"
+                style={{ height: `${heightRem}rem` }}
+                data-drag-column={drag ? c.spaceId : undefined}
+              >
                 {hours.map((h) => (
                   <div
                     key={h.topPct}
@@ -286,29 +326,44 @@ export function DayGrid({
                     style={{ top: `${y(h.topPct)}%` }}
                   />
                 ))}
-                {c.blocks.map((b) => (
-                  <Link
-                    key={`${b.bookingId}:${c.spaceId}`}
-                    href={`/app/facility/bookings/${b.bookingId}`}
-                    className={`${kindClass(b.kind)} absolute inset-x-1 overflow-hidden rounded-lg border-l-4 px-2 py-1 text-xs leading-tight no-underline shadow-sm`}
-                    style={{
-                      top: `${y(b.holdTopPct)}%`,
-                      height: `${(b.holdHeightPct / span) * 100}%`,
-                      borderLeftColor: 'var(--k)',
-                      color: 'var(--ink)',
-                      background: b.held
-                        ? 'repeating-linear-gradient(135deg, var(--k-soft) 0 6px, var(--surface) 6px 12px)'
-                        : 'var(--k-soft)',
-                    }}
-                    title={`${b.title}, ${formatTimeSpan(b.startAt, b.endAt, timeZone)}`}
-                  >
-                    <strong className="block truncate">{b.title}</strong>
-                    <span className="block truncate text-muted">
-                      {formatTimeSpan(b.startAt, b.endAt, timeZone)}
-                    </span>
-                    {b.held ? <em className="block truncate text-muted">Whole space</em> : null}
-                  </Link>
-                ))}
+                {c.blocks.map((b) => {
+                  const movable = !b.held && dragIds.has(b.bookingId);
+                  return (
+                    <Link
+                      key={`${b.bookingId}:${c.spaceId}`}
+                      href={`/app/facility/bookings/${b.bookingId}`}
+                      data-drag-booking={movable ? b.bookingId : undefined}
+                      draggable={movable ? false : undefined}
+                      className={`${kindClass(b.kind)} absolute inset-x-1 overflow-hidden rounded-lg border-l-4 px-2 py-1 text-xs leading-tight no-underline shadow-sm ${movable ? 'cursor-grab select-none' : ''}`}
+                      style={{
+                        ...(movable ? { WebkitTouchCallout: 'none' as const } : {}),
+                        top: `${y(b.holdTopPct)}%`,
+                        height: `${(b.holdHeightPct / span) * 100}%`,
+                        borderLeftColor: 'var(--k)',
+                        color: 'var(--ink)',
+                        background: b.held
+                          ? 'repeating-linear-gradient(135deg, var(--k-soft) 0 6px, var(--surface) 6px 12px)'
+                          : 'var(--k-soft)',
+                      }}
+                      title={`${b.title}, ${formatTimeSpan(b.startAt, b.endAt, timeZone)}`}
+                    >
+                      <strong className="block truncate">{b.title}</strong>
+                      <span className="block truncate text-muted">
+                        {formatTimeSpan(b.startAt, b.endAt, timeZone)}
+                      </span>
+                      {b.held ? <em className="block truncate text-muted">Whole space</em> : null}
+                      {movable ? (
+                        <span
+                          data-drag-handle=""
+                          aria-hidden="true"
+                          className="absolute inset-x-0 bottom-0 flex h-3 cursor-ns-resize touch-none items-end justify-center pb-0.5"
+                        >
+                          <span className="h-1 w-6 rounded-full bg-ink/40" />
+                        </span>
+                      ) : null}
+                    </Link>
+                  );
+                })}
                 {showNow ? (
                   <div
                     aria-hidden="true"
@@ -322,6 +377,25 @@ export function DayGrid({
         </div>
       </div>
     </div>
+  );
+
+  if (!drag || !winMs || items.length === 0) return grid;
+  return (
+    <>
+      <DragLayer
+        bounds={drag.bounds}
+        startPct={win.startPct}
+        endPct={win.endPct}
+        timeZone={timeZone}
+        items={items}
+      >
+        {grid}
+      </DragLayer>
+      <p className="mt-2 text-xs text-muted">
+        Drag a booking to move it, or drag its bottom edge to change when it ends. On a phone, press
+        and hold it first. Tap a booking to open it.
+      </p>
+    </>
   );
 }
 
