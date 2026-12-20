@@ -2,7 +2,6 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ErrorMessage, Pager } from '@/experiences/admin/ui';
 import { requireStaffArea } from '@/experiences/employee/access';
-import { StaffNav } from '@/experiences/employee/ui';
 import { formatInZone } from '@/lib/time';
 import { firstParam, parsePage } from '@/lib/paging';
 import { excerpt, listInbox, listSent } from '@/domains/communications';
@@ -28,7 +27,6 @@ export default async function MessagesPage({
   const nav = (
     <>
       <h1>Messages</h1>
-      <StaffNav access={access} />
       <p>
         {view === 'inbox' ? 'Inbox' : <Link href="/app/messages">Inbox</Link>} |{' '}
         {view === 'sent' ? 'Sent' : <Link href="/app/messages?view=sent">Sent</Link>}

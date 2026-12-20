@@ -3,7 +3,6 @@ import { notFound } from 'next/navigation';
 import { ErrorMessage } from '@/experiences/admin/ui';
 import { getLocationMap, requireStaffArea } from '@/experiences/employee/access';
 import { currentTimeMs } from '@/experiences/employee/clock';
-import { StaffNav } from '@/experiences/employee/ui';
 import {
   formatDateOnly,
   isOverdue,
@@ -45,7 +44,6 @@ export default async function MaintenancePage({
   return (
     <main>
       <h1>Maintenance</h1>
-      <StaffNav access={access} />
       {firstParam(sp.reported) === '1' ? <p role="status">Sent. Thank you.</p> : null}
       <p>
         <Link href="/app/report/problem">Report a problem</Link>

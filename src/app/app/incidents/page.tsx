@@ -2,7 +2,6 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ErrorMessage, Pager } from '@/experiences/admin/ui';
 import { getLocationMap, requireStaffArea } from '@/experiences/employee/access';
-import { StaffNav } from '@/experiences/employee/ui';
 import { listLookups, listReports, kindLabel, statusLabel } from '@/domains/incidents';
 import { formatInZone } from '@/lib/time';
 import { parsePage } from '@/lib/paging';
@@ -27,7 +26,6 @@ export default async function MyReportsPage({
   return (
     <main>
       <h1>My reports</h1>
-      <StaffNav access={access} />
       <p>
         <Link href="/app/report">Make a new report</Link>
       </p>

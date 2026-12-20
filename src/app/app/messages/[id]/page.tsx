@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation';
 import { guidParam } from '@/experiences/admin/page-params';
 import { ErrorMessage } from '@/experiences/admin/ui';
 import { requireStaffArea } from '@/experiences/employee/access';
-import { Paragraphs, StaffNav } from '@/experiences/employee/ui';
+import { Paragraphs } from '@/experiences/employee/ui';
 import { formatInZone } from '@/lib/time';
 import { ActionForm } from '@/experiences/admin/action-form';
 import { markMessageReadAction } from '@/experiences/employee/actions/messages';
@@ -21,7 +21,6 @@ export default async function MessagePage({ params }: { params: Promise<{ id: st
     return (
       <main>
         <h1>Message</h1>
-        <StaffNav access={access} />
         <ErrorMessage message={res.message} />
       </main>
     );
@@ -47,7 +46,6 @@ export default async function MessagePage({ params }: { params: Promise<{ id: st
   return (
     <main>
       <h1>Message</h1>
-      <StaffNav access={access} />
       <p>
         From {iAmSender ? 'you' : nameOf(message.sender_person_id)} on{' '}
         {formatInZone(message.created_at, tz)}.

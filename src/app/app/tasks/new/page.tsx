@@ -5,7 +5,6 @@ import { getLocationsWithPermission } from '@/experiences/admin/access';
 import { ErrorMessage } from '@/experiences/admin/ui';
 import { getTaskLevels, requireStaffArea } from '@/experiences/employee/access';
 import { createTaskAction } from '@/experiences/employee/actions/tasks';
-import { StaffNav } from '@/experiences/employee/ui';
 import { firstParam } from '@/lib/paging';
 import { searchWords } from '@/lib/text';
 import { displayName, listJobTitles, listPeople } from '@/domains/identity';
@@ -28,7 +27,6 @@ export default async function NewTaskPage({
     return (
       <main>
         <h1>New task</h1>
-        <StaffNav access={access} />
         <ErrorMessage message={locations.message} />
       </main>
     );
@@ -42,7 +40,6 @@ export default async function NewTaskPage({
     return (
       <main>
         <h1>New task</h1>
-        <StaffNav access={access} />
         {options.length === 0 ? (
           <p>You cannot make tasks at any location.</p>
         ) : (
@@ -84,7 +81,6 @@ export default async function NewTaskPage({
   return (
     <main>
       <h1>New task</h1>
-      <StaffNav access={access} />
       <p>
         Location: {chosen.name}.{' '}
         {options.length > 1 ? <Link href="/app/tasks/new">Choose another location</Link> : null}

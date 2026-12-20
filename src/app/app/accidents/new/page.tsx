@@ -3,7 +3,6 @@ import { notFound } from 'next/navigation';
 import { ErrorMessage } from '@/experiences/admin/ui';
 import { requireStaffArea } from '@/experiences/employee/access';
 import { submitAccidentAction } from '@/experiences/employee/actions/reports';
-import { StaffNav } from '@/experiences/employee/ui';
 import { newSubmissionId } from '@/experiences/checklists/ids';
 import { FillForm } from '@/experiences/checklists/fill-form';
 import { AccidentFields } from '@/experiences/incidents/accident-fields';
@@ -35,7 +34,6 @@ export default async function NewAccidentPage({
   return (
     <main>
       <h1>Report an accident</h1>
-      <StaffNav access={access} />
       {ctx.kind === 'error' ? <ErrorMessage message={ctx.message} /> : null}
       {ctx.kind === 'none' ? <p>You cannot report an accident at any location.</p> : null}
       {ctx.kind === 'pick' ? (

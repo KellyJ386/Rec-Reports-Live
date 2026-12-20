@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { ActionForm } from '@/experiences/admin/action-form';
 import { formatInZone } from '@/lib/time';
+import { Chip, type ChipTone } from '@/experiences/ui/chip';
 import {
   describeAssignee,
   priorityLabel,
@@ -10,83 +11,12 @@ import {
   type TaskActions,
   type TaskRow,
 } from '@/domains/workflows';
-import type { StaffAccess } from './access';
 import {
   commentTaskAction,
   completeTaskAction,
   reopenTaskAction,
   startTaskAction,
 } from './actions/tasks';
-
-export function StaffNav({ access }: { access: StaffAccess }) {
-  return (
-    <nav aria-label="My screens">
-      <ul>
-        <li>
-          <Link href="/app">Home</Link>
-        </li>
-        {access.tasks ? (
-          <li>
-            <Link href="/app/my-work">My work</Link>
-          </li>
-        ) : null}
-        {access.checklists ? (
-          <li>
-            <Link href="/app/checklists">Checklists</Link>
-          </li>
-        ) : null}
-        {access.report || access.maintenanceEdit ? (
-          <li>
-            <Link href="/app/report">Report</Link>
-          </li>
-        ) : null}
-        {access.maintenanceEdit ? (
-          <li>
-            <Link href="/app/maintenance">Maintenance</Link>
-          </li>
-        ) : null}
-        {access.log ? (
-          <li>
-            <Link href="/app/log">Log</Link>
-          </li>
-        ) : null}
-        {access.headcounts ? (
-          <li>
-            <Link href="/app/headcounts">Headcounts</Link>
-          </li>
-        ) : null}
-        {access.facility ? (
-          <li>
-            <Link href="/app/facility">Facility</Link>
-          </li>
-        ) : null}
-        {access.schedule ? (
-          <li>
-            <Link href="/app/schedule">Schedule</Link>
-          </li>
-        ) : null}
-        {access.timeClock ? (
-          <li>
-            <Link href="/app/time">My time</Link>
-          </li>
-        ) : null}
-        {access.comms ? (
-          <li>
-            <Link href="/app/notices">Notices</Link>
-          </li>
-        ) : null}
-        {access.comms ? (
-          <li>
-            <Link href="/app/messages">Messages</Link>
-          </li>
-        ) : null}
-        <li>
-          <Link href="/app/notifications">Notifications</Link>
-        </li>
-      </ul>
-    </nav>
-  );
-}
 
 /** Text with blank lines becomes paragraphs and single line breaks stay line breaks. */
 export function Paragraphs({ text }: { text: string }) {
@@ -121,6 +51,14 @@ export function dueText(task: Pick<TaskRow, 'due_at'>, timezone: string): string
   return task.due_at ? formatInZone(task.due_at, timezone) : 'No due date';
 }
 
+const STATUS_TONE: Record<string, ChipTone> = {
+  open: 'neutral',
+  in_progress: 'brand',
+  done: 'ok',
+  cancelled: 'neutral',
+};
+const PRIORITY_TONE: Record<string, ChipTone> = { high: 'warn', urgent: 'danger' };
+
 /** One task in a list: what it is, where, when it is due, and the buttons this person may use. */
 export function TaskItem({
   task,
@@ -131,18 +69,26 @@ export function TaskItem({
   context: TaskContext;
   actions: TaskActions;
 }) {
+  const priorityTone = PRIORITY_TONE[task.priority];
   return (
     <li>
-      <p>
-        <Link href={`/app/tasks/${task.id}`}>{task.title}</Link>
+      <p className="font-bold">
+        <Link href={`/app/tasks/${task.id}`} className="text-ink no-underline hover:underline">
+          {task.title}
+        </Link>
       </p>
-      <p>
-        {statusLabel(task.status)}. Priority: {priorityLabel(task.priority)}. {context.locationName}
-        . Due: {dueText(task, context.timezone)}. For:{' '}
-        {describeAssignee(context.assigneeName, context.jobTitleName, task.status)}.
+      <p className="mt-1.5 flex flex-wrap items-center gap-1.5 text-sm">
+        <Chip tone={STATUS_TONE[task.status] ?? 'neutral'}>{statusLabel(task.status)}</Chip>
+        {priorityTone ? <Chip tone={priorityTone}>{priorityLabel(task.priority)}</Chip> : null}
+        <span className="text-muted">Due {dueText(task, context.timezone)}</span>
+      </p>
+      <p className="mt-1 text-sm text-muted">
+        {context.locationName} · For{' '}
+        {describeAssignee(context.assigneeName, context.jobTitleName, task.status)}
+        {priorityTone ? null : ` · ${priorityLabel(task.priority)} priority`}
       </p>
       <TaskButtons taskId={task.id} actions={actions} withComment={false} />
-      <p>
+      <p className="mt-1 text-sm">
         <Link href={`/app/tasks/${task.id}`}>Details and comments</Link>
       </p>
     </li>

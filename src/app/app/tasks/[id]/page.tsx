@@ -5,7 +5,7 @@ import { guidParam } from '@/experiences/admin/page-params';
 import { ErrorMessage } from '@/experiences/admin/ui';
 import { getLocationMap, getTaskLevels, requireStaffArea } from '@/experiences/employee/access';
 import { assignTaskAction, cancelTaskAction } from '@/experiences/employee/actions/tasks';
-import { Paragraphs, StaffNav, TaskButtons, dueText } from '@/experiences/employee/ui';
+import { Paragraphs, TaskButtons, dueText } from '@/experiences/employee/ui';
 import { formatInZone } from '@/lib/time';
 import { firstParam } from '@/lib/paging';
 import { searchWords } from '@/lib/text';
@@ -29,7 +29,7 @@ export default async function TaskPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const { orgId, access } = await requireStaffArea();
+  const { orgId } = await requireStaffArea();
   const id = guidParam((await params).id);
   const sp = await searchParams;
   const search = (firstParam(sp.q) ?? '').trim().slice(0, 100);
@@ -39,7 +39,6 @@ export default async function TaskPage({
     return (
       <main>
         <h1>Task</h1>
-        <StaffNav access={access} />
         <ErrorMessage message={found.message} />
       </main>
     );
@@ -83,7 +82,6 @@ export default async function TaskPage({
   return (
     <main>
       <h1>{task.title}</h1>
-      <StaffNav access={access} />
 
       <dl>
         <dt>Status</dt>

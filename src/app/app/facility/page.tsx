@@ -4,8 +4,7 @@ import { currentTimeMs } from '@/experiences/employee/clock';
 import { chooseStaffPlace } from '@/experiences/employee/places';
 import { nowInDay } from '@/experiences/facility/day-window';
 import { FacilityView } from '@/experiences/facility/facility-view';
-import { AlertNote, AppShell, PageHeader } from '@/experiences/ui/shell';
-import { getShellData } from '@/experiences/ui/shell-data';
+import { AlertNote, PageHeader } from '@/experiences/ui/shell';
 import { listSpaces } from '@/domains/resources';
 import {
   dateRun,
@@ -25,21 +24,12 @@ export default async function FacilityPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const { orgId, orgName, personId, access } = await requireStaffArea();
+  const { orgId, access } = await requireStaffArea();
   if (!access.facility) notFound();
   const sp = await searchParams;
-  const [choice, shell] = await Promise.all([
-    chooseStaffPlace(orgId, 'facility_schedule', firstParam(sp.location)),
-    getShellData(orgId, personId),
-  ]);
+  const choice = await chooseStaffPlace(orgId, 'facility_schedule', firstParam(sp.location));
   return (
-    <AppShell
-      access={access}
-      isAdmin={shell.isAdmin}
-      active="facility"
-      orgName={orgName}
-      unreadNotifications={shell.unread}
-    >
+    <main>
       {!choice.ok ? (
         <>
           <PageHeader title="Facility" />
@@ -62,7 +52,7 @@ export default async function FacilityPage({
           cancelled={firstParam(sp.cancelled)}
         />
       ) : null}
-    </AppShell>
+    </main>
   );
 }
 

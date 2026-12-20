@@ -1,7 +1,6 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { requireStaffArea } from '@/experiences/employee/access';
-import { StaffNav } from '@/experiences/employee/ui';
 
 export const metadata = { title: 'Report | Rec Reports' };
 
@@ -11,7 +10,6 @@ export default async function ReportLandingPage() {
   return (
     <main>
       <h1>Report</h1>
-      <StaffNav access={access} />
       <p>What happened?</p>
       <ul>
         {access.incidentsEdit ? (

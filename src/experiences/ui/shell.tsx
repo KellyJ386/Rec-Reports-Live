@@ -1,10 +1,11 @@
-// The frame around every staff screen: a top bar (where you are working, notifications), a tab
-// bar along the bottom on a phone and a side menu on a wide screen. Server component with no
-// state: "More" is a <details> sheet, so it works with JavaScript off. Like StaffNav, it only
-// chooses which links to show; every page still checks access itself.
+// The frame around every screen under /app: a top bar (where you are working, notifications), a
+// tab bar along the bottom on a phone and a side menu on a wide screen. "More" is a <details>
+// sheet, so it works with JavaScript off. It only chooses which links to show; every page still
+// checks access itself.
 import Link from 'next/link';
 import type { StaffAccess } from '@/experiences/employee/access';
 import { Icon, type IconName } from './icons';
+import { SideNav, TabBar } from './shell-nav';
 
 export type NavKey =
   | 'home'
@@ -78,19 +79,21 @@ export function staffNavItems(access: StaffAccess, isAdmin: boolean): NavItem[] 
 /** The phone's tab bar holds Home and up to three of these, in this order; the rest go in More. */
 const TAB_ORDER: NavKey[] = ['schedule', 'my-work', 'checklists', 'facility'];
 
+/**
+ * The frame of every screen under /app (src/app/app/layout.tsx). Pages keep their own <main>;
+ * the frame marks the screen you are on from the address.
+ */
 export function AppShell({
   access,
   isAdmin,
-  active,
   orgName,
   unreadNotifications,
   children,
 }: {
   access: StaffAccess;
   isAdmin: boolean;
-  active: NavKey;
   orgName: string | null;
-  /** Shown as a dot with a number on the bell; null or 0 shows none. */
+  /** Shown as a number on the bell; null or 0 shows none. */
   unreadNotifications?: number | null;
   children: React.ReactNode;
 }) {
@@ -103,10 +106,15 @@ export function AppShell({
     ),
   ].slice(0, 4);
   const rest = items.filter((i) => !tabs.includes(i));
-  const moreActive = rest.some((i) => i.key === active);
 
   return (
     <div className="min-h-dvh">
+      <a
+        href="#content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-2 focus:top-2 focus:z-50 focus:rounded-lg focus:bg-surface focus:p-2"
+      >
+        Skip to content
+      </a>
       <header className="sticky top-0 z-30 border-b border-line bg-surface/90 backdrop-blur supports-[backdrop-filter]:bg-surface/75">
         <div className="mx-auto flex h-14 max-w-6xl items-center gap-3 px-4">
           <Link href="/app" className="flex min-w-0 items-center gap-2.5 text-ink no-underline">
@@ -145,95 +153,42 @@ export function AppShell({
           aria-label="Menu"
           className="sticky top-14 hidden h-[calc(100dvh-3.5rem)] w-60 shrink-0 overflow-y-auto border-r border-line px-3 py-4 lg:block"
         >
-          <ul className="space-y-0.5">
-            {items.map((i) => (
-              <li key={i.key}>
-                <Link
-                  href={i.href}
-                  aria-current={i.key === active ? 'page' : undefined}
-                  className={`flex min-h-11 items-center gap-3 rounded-xl px-3 text-[0.9375rem] font-medium no-underline ${
-                    i.key === active ? 'bg-brand-soft text-brand' : 'text-ink hover:bg-surface-2'
-                  }`}
-                >
-                  <Icon name={i.icon} />
-                  {i.label}
-                </Link>
-              </li>
-            ))}
-          </ul>
+          <SideNav items={items} />
         </nav>
 
-        <main className="min-w-0 flex-1 px-4 pb-28 pt-5 lg:px-8 lg:pb-12">{children}</main>
+        <div id="content" className="content min-w-0 flex-1 px-4 pb-28 pt-5 lg:px-8 lg:pb-12">
+          {children}
+        </div>
       </div>
 
       <nav
         aria-label="Tabs"
         className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden"
       >
-        <ul className="mx-auto flex max-w-lg">
-          {tabs.map((i) => (
-            <li key={i.key} className="flex-1">
-              <TabLink item={i} active={i.key === active} />
-            </li>
-          ))}
-          {rest.length > 0 ? (
-            <li className="flex-1">
-              <details className="group">
-                <summary
-                  className={`flex h-16 cursor-pointer list-none flex-col items-center justify-center gap-1 text-[0.6875rem] font-semibold [&::-webkit-details-marker]:hidden ${
-                    moreActive ? 'text-brand' : 'text-muted'
-                  }`}
-                >
-                  <Icon name="more" className="size-6" />
-                  More
-                </summary>
-                <div className="fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] max-h-[70dvh] overflow-y-auto rounded-t-2xl border-t border-line bg-surface p-3 shadow-[0_-8px_24px_rgb(0_0_0/0.12)]">
-                  <ul className="grid grid-cols-3 gap-2">
-                    {rest.map((i) => (
-                      <li key={i.key}>
-                        <Link
-                          href={i.href}
-                          aria-current={i.key === active ? 'page' : undefined}
-                          className={`flex h-20 flex-col items-center justify-center gap-1.5 rounded-xl text-xs font-semibold no-underline ${
-                            i.key === active ? 'bg-brand-soft text-brand' : 'bg-surface-2 text-ink'
-                          }`}
-                        >
-                          <Icon name={i.icon} className="size-6" />
-                          {i.label}
-                        </Link>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              </details>
-            </li>
-          ) : null}
-        </ul>
+        <TabBar tabs={tabs} rest={rest} />
       </nav>
     </div>
   );
 }
 
-function TabLink({ item, active }: { item: NavItem; active: boolean }) {
+/** For screens shown before the menu applies (the second sign-in step): logo and content. */
+export function PlainFrame({ children }: { children: React.ReactNode }) {
   return (
-    <Link
-      href={item.href}
-      aria-current={active ? 'page' : undefined}
-      className={`flex h-16 flex-col items-center justify-center gap-1 text-[0.6875rem] font-semibold no-underline ${
-        active ? 'text-brand' : 'text-muted'
-      }`}
-    >
-      <span
-        className={`grid h-7 w-12 place-items-center rounded-full ${active ? 'bg-brand-soft' : ''}`}
-      >
-        <Icon name={item.icon} className="size-6" />
-      </span>
-      {item.label}
-    </Link>
+    <div className="min-h-dvh">
+      <header className="border-b border-line bg-surface">
+        <div className="mx-auto flex h-14 max-w-2xl items-center gap-2.5 px-4">
+          <LogoMark />
+          <span className="text-[0.9375rem] font-bold tracking-tight">Rec Reports</span>
+        </div>
+      </header>
+      <div id="content" className="content mx-auto max-w-2xl px-4 py-6">
+        {children}
+      </div>
+    </div>
   );
 }
 
-/** The Rec Reports mark: a check inside a rounded square, in the brand colour. */
+/** The Rec Reports mark: an R in a rounded square, in the brand colour. */
 export function LogoMark({ className = 'size-9' }: { className?: string }) {
   return (
     <svg viewBox="0 0 36 36" aria-hidden="true" className={`shrink-0 ${className}`}>

@@ -4,7 +4,6 @@ import { ErrorMessage } from '@/experiences/admin/ui';
 import { guidParam } from '@/experiences/admin/page-params';
 import { requireStaffArea } from '@/experiences/employee/access';
 import { submitRunAction } from '@/experiences/employee/actions/checklists';
-import { StaffNav } from '@/experiences/employee/ui';
 import { AnswerList, FieldInputs } from '@/experiences/checklists/fields';
 import { OfflineFillForm } from '@/experiences/offline/offline-fill-form';
 import { OfflineSetup } from '@/experiences/offline/offline-setup';
@@ -50,7 +49,6 @@ export default async function RunPage({
   return (
     <main>
       <h1>{version?.template_name ?? 'Checklist'}</h1>
-      <StaffNav access={access} />
       {/* Kept for offline use only when the run and its form loaded (no error render). */}
       <OfflineSetup owner={userId} keep={version !== undefined} />
       <p>

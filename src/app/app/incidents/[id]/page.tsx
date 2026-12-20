@@ -5,7 +5,7 @@ import { guidParam } from '@/experiences/admin/page-params';
 import { ErrorMessage } from '@/experiences/admin/ui';
 import { getLocationMap, requireStaffArea } from '@/experiences/employee/access';
 import { addMyNoteAction } from '@/experiences/employee/actions/reports';
-import { Paragraphs, StaffNav } from '@/experiences/employee/ui';
+import { Paragraphs } from '@/experiences/employee/ui';
 import {
   getReport,
   historyLine,
@@ -61,7 +61,6 @@ export default async function MyReportPage({
   return (
     <main>
       <h1>{kindLabel(r.kind)} report</h1>
-      <StaffNav access={access} />
       {sent ? <p role="status">Report sent. Status: {statusLabel(r.status)}.</p> : null}
       <p>
         <Link href="/app/incidents">My reports</Link>

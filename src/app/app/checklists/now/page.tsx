@@ -3,7 +3,6 @@ import { notFound } from 'next/navigation';
 import { ErrorMessage } from '@/experiences/admin/ui';
 import { getLocationsWithPermission } from '@/experiences/admin/access';
 import { requireStaffArea } from '@/experiences/employee/access';
-import { StaffNav } from '@/experiences/employee/ui';
 import { getLatestPublishedVersions, listFormTemplates } from '@/domains/forms';
 
 export const metadata = { title: 'Do a checklist now | Rec Reports' };
@@ -29,7 +28,6 @@ export default async function DoChecklistNowPage() {
   return (
     <main>
       <h1>Do a checklist now</h1>
-      <StaffNav access={access} />
       <p>
         <Link href="/app/checklists">All checklists</Link>
       </p>

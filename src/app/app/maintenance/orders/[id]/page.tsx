@@ -2,7 +2,6 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ErrorMessage } from '@/experiences/admin/ui';
 import { getLocationMap, requireStaffArea } from '@/experiences/employee/access';
-import { StaffNav } from '@/experiences/employee/ui';
 import { guidParam } from '@/experiences/admin/page-params';
 import { WorkOrderHistory, WorkOrderNoteForm } from '@/experiences/maintenance/history';
 import { loadLookups } from '@/experiences/maintenance/lookups';
@@ -39,7 +38,6 @@ export default async function MyWorkOrderPage({ params }: { params: Promise<{ id
   return (
     <main>
       <h1>{order.title}</h1>
-      <StaffNav access={access} />
       <p>
         <Link href="/app/maintenance">Back to Maintenance</Link>
       </p>

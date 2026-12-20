@@ -6,7 +6,6 @@ import { ConfirmAction } from '@/experiences/admin/confirm-action';
 import { ErrorMessage } from '@/experiences/admin/ui';
 import { requireStaffArea, getLocationMap } from '@/experiences/employee/access';
 import { currentTimeMs } from '@/experiences/employee/clock';
-import { StaffNav } from '@/experiences/employee/ui';
 import {
   cancelBookingAction,
   cancelSeriesAction,
@@ -73,7 +72,6 @@ export default async function BookingPage({
   return (
     <main>
       <h1>{booking.title}</h1>
-      <StaffNav access={access} />
       <p>
         <Link href={back}>Back to the day</Link>
       </p>

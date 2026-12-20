@@ -4,7 +4,6 @@ import { ActionForm } from '@/experiences/admin/action-form';
 import { ErrorMessage, Pager } from '@/experiences/admin/ui';
 import { requireStaffArea } from '@/experiences/employee/access';
 import { requestDropAction, requestSwapAction } from '@/experiences/employee/actions/schedule';
-import { StaffNav } from '@/experiences/employee/ui';
 import { ClockCard } from '@/experiences/time-clock/clock-card';
 import { getMyScheduleLocations } from '@/experiences/schedule/locations';
 import {
@@ -84,7 +83,6 @@ export default async function SchedulePage({
   return (
     <main>
       <h1>Schedule</h1>
-      <StaffNav access={access} />
       {access.timeClock ? (
         <ClockCard
           orgId={orgId}

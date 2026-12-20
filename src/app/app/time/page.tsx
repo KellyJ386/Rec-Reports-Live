@@ -3,7 +3,6 @@ import { ErrorMessage } from '@/experiences/admin/ui';
 import { getLocationsWithPermission } from '@/experiences/admin/access';
 import { requireStaffArea } from '@/experiences/employee/access';
 import { currentTimeMs } from '@/experiences/employee/clock';
-import { StaffNav } from '@/experiences/employee/ui';
 import { ClockCard } from '@/experiences/time-clock/clock-card';
 import {
   MY_TIME_DAYS,
@@ -38,7 +37,6 @@ export default async function MyTimePage({
   return (
     <main>
       <h1>My time</h1>
-      <StaffNav access={access} />
       <ClockCard orgId={orgId} personId={personId} back="/app/time" status={firstParam(sp.clock)} />
       <h2>The last {MY_TIME_DAYS} days</h2>
       {!punches ? <ErrorMessage message="Could not work out today's date. Try again." /> : null}

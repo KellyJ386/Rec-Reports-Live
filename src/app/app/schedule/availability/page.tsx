@@ -6,7 +6,6 @@ import {
   addAvailabilityAction,
   removeAvailabilityAction,
 } from '@/experiences/employee/actions/schedule';
-import { StaffNav } from '@/experiences/employee/ui';
 import { ScheduleNav } from '@/experiences/schedule/ui';
 import { ISO_WEEKDAYS, formatClock } from '@/lib/time';
 import { AVAILABILITY_KINDS, availabilityKindLabel, listMyAvailability } from '@/domains/staffing';
@@ -22,7 +21,6 @@ export default async function AvailabilityPage() {
   return (
     <main>
       <h1>Availability</h1>
-      <StaffNav access={access} />
       <ScheduleNav />
       <p>
         Tell your managers when you can and cannot work. It is a note for them: it does not block a

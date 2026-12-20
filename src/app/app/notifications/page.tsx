@@ -10,7 +10,6 @@ import {
   saveDeviceAction,
 } from '@/experiences/employee/actions/notifications';
 import { PushToggle } from '@/experiences/employee/push-toggle';
-import { StaffNav } from '@/experiences/employee/ui';
 import { formatInZone } from '@/lib/time';
 import { parsePage } from '@/lib/paging';
 import {
@@ -29,7 +28,7 @@ export default async function NotificationsPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const { orgId, personId, access } = await requireStaffArea();
+  const { orgId, personId } = await requireStaffArea();
   const page = parsePage((await searchParams).page);
   // Read on the server and handed to the one client component. Unset means push is not set up.
   const vapidKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY?.trim() ?? '';
@@ -38,7 +37,6 @@ export default async function NotificationsPage({
     return (
       <main>
         <h1>Notifications</h1>
-        <StaffNav access={access} />
         <p>
           You do not have a staff profile in this organization, so you have no notifications here.
         </p>
@@ -59,7 +57,6 @@ export default async function NotificationsPage({
   return (
     <main>
       <h1>Notifications</h1>
-      <StaffNav access={access} />
       <p>Only you can see your notifications. Times are in {tz}.</p>
 
       {!res.ok ? <ErrorMessage message={res.message} /> : null}

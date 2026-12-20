@@ -4,7 +4,6 @@ import { ErrorMessage, Pager } from '@/experiences/admin/ui';
 import { requireStaffArea } from '@/experiences/employee/access';
 import { currentTimeMs } from '@/experiences/employee/clock';
 import { chooseStaffPlace } from '@/experiences/employee/places';
-import { StaffNav } from '@/experiences/employee/ui';
 import { recordCountAction } from '@/experiences/employee/actions/headcounts';
 import { newSubmissionId } from '@/experiences/checklists/ids';
 import { FillForm } from '@/experiences/checklists/fill-form';
@@ -29,7 +28,6 @@ export default async function HeadcountsPage({
   return (
     <main>
       <h1>Headcounts</h1>
-      <StaffNav access={access} />
       {!choice.ok ? <ErrorMessage message={choice.message} /> : null}
       {choice.ok && choice.none ? <p>You cannot see headcounts at any location.</p> : null}
       {choice.ok && !choice.none ? (

@@ -2,7 +2,6 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ErrorMessage, Pager } from '@/experiences/admin/ui';
 import { getLocationMap, requireStaffArea } from '@/experiences/employee/access';
-import { StaffNav } from '@/experiences/employee/ui';
 import { formatInZone } from '@/lib/time';
 import { PAGE_SIZE, parsePage } from '@/lib/paging';
 import {
@@ -40,7 +39,6 @@ export default async function NoticesPage({
   return (
     <main>
       <h1>Notices</h1>
-      <StaffNav access={access} />
       {!notices.ok ? <ErrorMessage message={notices.message} /> : null}
       {notices.ok && ordered.length === 0 ? <p>There are no notices for you right now.</p> : null}
       <p>Notices that need your answer come first. Times are in {tz}.</p>

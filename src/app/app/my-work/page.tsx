@@ -8,7 +8,7 @@ import {
   requireStaffArea,
 } from '@/experiences/employee/access';
 import { currentTimeMs } from '@/experiences/employee/clock';
-import { StaffNav, TaskItem } from '@/experiences/employee/ui';
+import { TaskItem } from '@/experiences/employee/ui';
 import { firstParam, parsePage } from '@/lib/paging';
 import { getPersonNames, listJobTitles } from '@/domains/identity';
 import {
@@ -35,7 +35,6 @@ export default async function MyWorkPage({
     return (
       <main>
         <h1>My work</h1>
-        <StaffNav access={access} />
         <p>
           You do not have a staff profile in this organization, so there is no work for you here.
         </p>
@@ -95,7 +94,6 @@ export default async function MyWorkPage({
   return (
     <main>
       <h1>My work</h1>
-      <StaffNav access={access} />
       <p>
         {view === 'open' ? (
           <>
