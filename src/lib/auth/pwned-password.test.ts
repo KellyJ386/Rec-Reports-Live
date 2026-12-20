@@ -8,7 +8,8 @@ const PREFIX = HASH.slice(0, 5);
 const SUFFIX = HASH.slice(5);
 
 function answer(body: string, status = 200) {
-  return vi.fn(async () => new Response(body, { status })) as unknown as typeof fetch & ReturnType<typeof vi.fn>;
+  return vi.fn(async () => new Response(body, { status })) as unknown as typeof fetch &
+    ReturnType<typeof vi.fn>;
 }
 
 afterEach(() => vi.restoreAllMocks());

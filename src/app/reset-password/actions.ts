@@ -14,7 +14,8 @@ export async function resetPassword(_prev: FormState, formData: FormData): Promi
   });
   if (!parsed.success) return { message: firstIssue(parsed.error) };
   // Supabase's own leaked-password check is Pro plan only; this one fails open if the service is down.
-  if ((await checkPwnedPassword(parsed.data.password)) === 'pwned') return { message: PWNED_PASSWORD_MESSAGE };
+  if ((await checkPwnedPassword(parsed.data.password)) === 'pwned')
+    return { message: PWNED_PASSWORD_MESSAGE };
 
   const supabase = await createClient();
   const { error } = await supabase.auth.updateUser({ password: parsed.data.password });

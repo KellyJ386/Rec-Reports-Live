@@ -9,7 +9,8 @@ import { createHash } from 'node:crypto';
  * Fails open: if the service is slow or down, the password is allowed (the 12-character
  * minimum and two-step sign-in for the admin tier still apply). Never log the password or its hash.
  */
-export const PWNED_PASSWORD_MESSAGE = 'This password has appeared in a data breach. Choose a different one.';
+export const PWNED_PASSWORD_MESSAGE =
+  'This password has appeared in a data breach. Choose a different one.';
 
 const RANGE_URL = 'https://api.pwnedpasswords.com/range/';
 const TIMEOUT_MS = 3000;
