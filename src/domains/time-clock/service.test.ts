@@ -65,11 +65,25 @@ describe('time clock writes', () => {
     expect(calls).toEqual([
       {
         name: 'clock_in',
-        args: { p_location_id: ID, p_shift_id: null, p_client_submission_id: ID2 },
+        args: {
+          p_location_id: ID,
+          p_shift_id: null,
+          p_client_submission_id: ID2,
+          p_latitude: null,
+          p_longitude: null,
+          p_accuracy_m: null,
+        },
       },
       {
         name: 'clock_out',
-        args: { p_punch_id: ID, p_break_minutes: 30, p_client_submission_id: ID2 },
+        args: {
+          p_punch_id: ID,
+          p_break_minutes: 30,
+          p_client_submission_id: ID2,
+          p_latitude: null,
+          p_longitude: null,
+          p_accuracy_m: null,
+        },
       },
     ]);
   });

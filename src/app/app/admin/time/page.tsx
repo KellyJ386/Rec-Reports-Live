@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { Chip } from '@/experiences/ui/chip';
 import { ActionForm } from '@/experiences/admin/action-form';
 import { requireAdminArea } from '@/experiences/admin/access';
 import { addPunchAction, fixPunchAction } from '@/experiences/admin/actions/time-clock';
@@ -18,6 +19,7 @@ import {
   dayQuerySchema,
   flagLabels,
   formatMinutes,
+  geoBadges,
   getTimeClockDay,
   listOpenPunches,
   localDateOf,
@@ -57,6 +59,22 @@ export default async function AdminTimePage({
   return (
     <main>
       <h1>Time clock</h1>
+      <nav aria-label="Time clock screens">
+        <ul>
+          <li>
+            <Link href={buildHref(`${PATH}/timesheets`, { location: location.id })}>Timesheets</Link>
+          </li>
+          <li>
+            <Link href={buildHref(`${PATH}/payroll`, { location: location.id })}>Payroll</Link>
+          </li>
+          <li>
+            <Link href={buildHref(`${PATH}/kiosks`, { location: location.id })}>Kiosks and PINs</Link>
+          </li>
+          <li>
+            <Link href={buildHref(`${PATH}/settings`, { location: location.id })}>Settings</Link>
+          </li>
+        </ul>
+      </nav>
       <LocationLinks
         places={places}
         currentId={location.id}
@@ -200,6 +218,11 @@ function DayItem({ r, zone, me }: { r: DayRow; zone: string; me: string | null }
       <strong>{r.person_name}</strong>. {shift}. {punch}.
       {flags.length > 0 ? <strong> {flags.join(', ')}.</strong> : null}
       {r.edited ? ' Fixed.' : ''}
+      {geoBadges(r).map((b) => (
+        <Chip key={b} tone={b === 'Outside' ? 'warn' : 'neutral'}>
+          {b}
+        </Chip>
+      ))}
       {r.punch_id && r.clock_in_at && r.person_id !== me ? (
         <details>
           <summary>Fix this punch</summary>

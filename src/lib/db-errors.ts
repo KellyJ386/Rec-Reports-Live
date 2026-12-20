@@ -555,6 +555,33 @@ const TRIGGER_MESSAGES: ReadonlyArray<readonly [string, string]> = [
     'That person cannot use the time clock at this location.',
   ],
   ['choose at most 31 days', 'Choose at most 31 days.'],
+  // Slice 5e (20261220000100): timesheets, payroll, PINs, the shared kiosk and the location check.
+  // Texts for the 42501 refusals come first in their group (they must beat the plain "not
+  // allowed" mapping). None of these repeats a reason, a PIN or a token.
+  ['you cannot approve your own hours', 'You cannot approve your own hours. Ask another manager.'],
+  [
+    'you can only approve the hours of people below you',
+    'You can only approve the hours of people below your level. Ask someone above them.',
+  ],
+  ['this kiosk is not set up', 'This device is not set up as a kiosk. Ask a manager.'],
+  ['clock in at the kiosk here', 'At this location you clock in at the kiosk. Clock-out works here.'],
+  [
+    'turn on location to clock in here',
+    'Turn on location for this website, then try again. This place checks where you are.',
+  ],
+  ['choose a pay period', 'Choose a pay period.'],
+  ['choose the first day of a pay period', 'Choose the first day of a pay period.'],
+  ['choose a week start', 'Choose the day the work week starts.'],
+  ['overtime is 1 to 168 hours a week, or none', 'Overtime is 1 to 168 hours a week, or leave it blank for none.'],
+  ["set the location's map point first", "Set the location's map point first."],
+  ['the circle is 25 to 5000 metres', 'The circle is 25 to 5000 metres wide.'],
+  ['that is not the start of a pay period', 'That is not the start of a pay period. Pick one from the list.'],
+  ['this timesheet is already approved', 'This timesheet is already approved.'],
+  ['this timesheet is approved; reopen it first', 'This timesheet is approved. Reopen it first, then fix the punch.'],
+  ['this pay period has not ended', 'This pay period has not ended yet.'],
+  ['clock out the open punch first', 'Someone is still clocked in. Clock them out first.'],
+  ['a pin is 4 to 8 digits', 'A PIN is 4 to 8 digits.'],
+  ['choose a harder pin', 'Choose a harder PIN. Not the same digit over and over, and not a run like 1234.'],
   // Slice 4d (20261214000100): photos and the report PDF.
   ['a submission id is required', 'Reload the page and try again.'],
   ['this report has 10 photos already', 'This report has 10 photos already.'],
@@ -614,6 +641,12 @@ function clashText(message: string | null | undefined): string {
   return plain ? text : BOOKING_CLASH_ERROR;
 }
 
+/** "you need to be at <location> to clock in": the check is on and the phone is outside the circle. */
+const NEED_TO_BE_AT = /^you need to be at (.{1,200}) to clock in$/;
+
+/** "you are clocked in at <location>; clock out there": a kiosk clock-out for a punch elsewhere. */
+const CLOCKED_IN_ELSEWHERE = /^you are clocked in at (.{1,200}); clock out there$/;
+
 /** "you are already clocked in at <location>": the location of the caller's own open punch. */
 const CLOCKED_IN_AT = /^you are already clocked in at (.{1,200})$/;
 
@@ -642,6 +675,11 @@ export function mapDbError(
   // clock_in names the location of the caller's own open punch (20261213000200 L6).
   const clockedIn = CLOCKED_IN_AT.exec((error.message ?? '').trim());
   if (clockedIn) return `You are already clocked in at ${clockedIn[1]}. Clock out there first.`;
+
+  const needAt = NEED_TO_BE_AT.exec((error.message ?? '').trim());
+  if (needAt) return `You need to be at ${needAt[1]} to clock in.`;
+  const elsewhere = CLOCKED_IN_ELSEWHERE.exec((error.message ?? '').trim());
+  if (elsewhere) return `You are clocked in at ${elsewhere[1]}. Clock out there.`;
 
   for (const [fragment, text] of TRIGGER_MESSAGES) {
     if (message.includes(fragment)) return text;
