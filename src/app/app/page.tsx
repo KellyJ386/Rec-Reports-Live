@@ -3,6 +3,10 @@ import { getActiveOrganization, getSessionContext } from '@/lib/auth/session';
 import { redirectIfMfaPending } from '@/lib/auth/mfa-server';
 import { getAdminAccess } from '@/experiences/admin/access';
 import { getLocationMap, getMyTitleScopes, getStaffAccess } from '@/experiences/employee/access';
+import { NO_STAFF_ACCESS, greetingFor } from '@/experiences/employee/home-logic';
+import { HomeView, type NextShift } from '@/experiences/employee/home-view';
+import { AppShell } from '@/experiences/ui/shell';
+import { Icon } from '@/experiences/ui/icons';
 import {
   countUnreadMessages,
   countUnreadNotifications,
@@ -14,6 +18,7 @@ import { countMyOpenTasks } from '@/domains/workflows';
 import { formatShiftRange, getMyNextShift } from '@/domains/staffing';
 import { canFillIn, listOpenRuns, runTiming } from '@/domains/checklists';
 import { ClockCard } from '@/experiences/time-clock/clock-card';
+import { currentTimeMs } from '@/experiences/employee/clock';
 import { firstParam } from '@/lib/paging';
 import { switchOrganization } from './actions';
 import { SignOutForm } from './sign-out-form';
@@ -69,156 +74,130 @@ export default async function AppHomePage({
         )
       : null;
   const hasAdmin = admin !== null && Object.values(admin).some(Boolean);
+  const greetingZone =
+    nextShiftZone?.timezone ??
+    (orgId ? [...(await getLocationMap(orgId)).values()][0]?.timezone : undefined);
 
-  return (
-    <main>
-      <h1>Rec Reports</h1>
-      {/* For everyone signed in, so the phone's cleanup runs for every account (staff or not). */}
-      <OfflineSetup owner={ctx.userId} keep />
-      {staff ? <QueuePanel owner={ctx.userId} /> : null}
-      <p>
-        Signed in as {ctx.email ?? 'unknown email'}
-        {ctx.isPlatformAdmin ? ' (platform admin)' : ''}.
-      </p>
+  const shift: NextShift =
+    nextShift && nextShift.ok
+      ? nextShift.data && nextShiftZone
+        ? {
+            kind: 'shift',
+            when: formatShiftRange(
+              nextShift.data.starts_at,
+              nextShift.data.ends_at,
+              nextShiftZone.timezone,
+            ).replace(/ \([^)]*\)$/, ''),
+            zone: nextShiftZone.timezone,
+          }
+        : { kind: 'none' }
+      : { kind: 'unknown' };
 
-      <h2>Organization</h2>
+  const account = (
+    <>
       {ctx.memberships.length === 0 ? (
         <p>You are not a member of any organization yet. Ask an admin to add you.</p>
       ) : (
-        <>
-          <p>Working in: {active ? active.organizationName : 'none chosen'}</p>
+        <div>
+          <p className="text-sm text-muted">Working in</p>
+          <p className="font-bold">{active ? active.organizationName : 'none chosen'}</p>
           {ctx.memberships.length > 1 ? (
-            <form action={switchOrganization}>
-              <label>
-                Switch to{' '}
-                <select name="organizationId" defaultValue={active?.organizationId ?? ''}>
-                  {active ? null : (
-                    <option value="" disabled>
-                      Choose one
-                    </option>
-                  )}
-                  {ctx.memberships.map((m) => (
-                    <option key={m.organizationId} value={m.organizationId}>
-                      {m.organizationName}
-                    </option>
-                  ))}
-                </select>
-              </label>{' '}
-              <button type="submit">Switch</button>
+            <form action={switchOrganization} className="mt-3 flex gap-2">
+              <label className="sr-only" htmlFor="switch-org">
+                Switch to
+              </label>
+              <select
+                id="switch-org"
+                name="organizationId"
+                defaultValue={active?.organizationId ?? ''}
+                className="field flex-1"
+              >
+                {active ? null : (
+                  <option value="" disabled>
+                    Choose one
+                  </option>
+                )}
+                {ctx.memberships.map((m) => (
+                  <option key={m.organizationId} value={m.organizationId}>
+                    {m.organizationName}
+                  </option>
+                ))}
+              </select>
+              <button type="submit" className="btn btn-secondary">
+                Switch
+              </button>
             </form>
           ) : null}
-        </>
+        </div>
       )}
-
-      <h2>Your roles</h2>
-      {ctx.roleAssignments.length === 0 ? (
-        <p>No roles assigned.</p>
-      ) : (
-        <ul>
-          {ctx.roleAssignments.map((a) => (
-            <li key={`${a.organizationId}:${a.roleKey}:${a.locationId ?? 'org'}`}>
-              {orgName(a.organizationId)}: {a.roleName} at {a.locationName ?? 'all locations'}
-            </li>
-          ))}
-        </ul>
-      )}
-
-      {staff?.timeClock && orgId ? (
-        <ClockCard orgId={orgId} personId={personId} back="/app" status={clockStatus} />
-      ) : null}
-
-      {staff ? (
-        <>
-          <h2>My day</h2>
-          <ul>
-            {staff.tasks ? (
-              <li>
-                <Link href="/app/my-work">My work</Link>
-                {openTasks && openTasks.ok
-                  ? `: ${openTasks.data} open ${openTasks.data === 1 ? 'task' : 'tasks'}`
-                  : ''}
+      <div>
+        <p className="text-sm text-muted">Your roles</p>
+        {ctx.roleAssignments.length === 0 ? (
+          <p>No roles assigned.</p>
+        ) : (
+          <ul className="mt-1 flex flex-wrap gap-1.5">
+            {ctx.roleAssignments.map((a) => (
+              <li
+                key={`${a.organizationId}:${a.roleKey}:${a.locationId ?? 'org'}`}
+                className="rounded-full bg-surface-2 px-3 py-1 text-sm"
+              >
+                <strong>{a.roleName}</strong> · {a.locationName ?? 'all locations'}
+                {ctx.memberships.length > 1 ? ` · ${orgName(a.organizationId)}` : ''}
               </li>
-            ) : null}
-            {staff.checklists ? (
-              <li>
-                <Link href="/app/checklists">Checklists</Link>
-                {typeof openChecklists === 'number' ? `: ${openChecklists} open now` : ''}
-              </li>
-            ) : null}
-            {staff.report ? (
-              <li>
-                <Link href="/app/report">Report</Link>: an incident or an accident
-              </li>
-            ) : null}
-            {staff.maintenanceEdit ? (
-              <li>
-                <Link href="/app/maintenance">Maintenance</Link>: your problem reports and work
-                orders
-              </li>
-            ) : null}
-            {staff.log ? (
-              <li>
-                <Link href="/app/log">Log</Link>: today&apos;s log and handoffs
-              </li>
-            ) : null}
-            {staff.headcounts ? (
-              <li>
-                <Link href="/app/headcounts">Headcounts</Link>: count people in a space
-              </li>
-            ) : null}
-            {staff.facility ? (
-              <li>
-                <Link href="/app/facility">Facility</Link>: bookings by space and day
-              </li>
-            ) : null}
-            {staff.comms ? (
-              <li>
-                <Link href="/app/notices">Notices</Link>
-                {typeof toConfirm === 'number' ? `: ${toConfirm} to confirm` : ''}
-              </li>
-            ) : null}
-            {staff.comms ? (
-              <li>
-                <Link href="/app/messages">Messages</Link>
-                {unreadMessages && unreadMessages.ok ? `: ${unreadMessages.data} unread` : ''}
-              </li>
-            ) : null}
-            {staff.schedule ? (
-              <li>
-                <Link href="/app/schedule">Schedule</Link>
-                {nextShift && nextShift.ok
-                  ? nextShift.data && nextShiftZone
-                    ? `: my next shift is ${formatShiftRange(nextShift.data.starts_at, nextShift.data.ends_at, nextShiftZone.timezone)}`
-                    : ': no upcoming shift'
-                  : ''}
-              </li>
-            ) : null}
-            {staff.timeClock ? (
-              <li>
-                <Link href="/app/time">My time</Link>: your punches of the last 14 days
-              </li>
-            ) : null}
-            <li>
-              <Link href="/app/notifications">Notifications</Link>
-              {unreadNotifications && unreadNotifications.ok
-                ? `: ${unreadNotifications.data} unread`
-                : ''}
-            </li>
+            ))}
           </ul>
-        </>
-      ) : null}
-
-      {hasAdmin ? (
-        <p>
-          <Link href="/app/admin">Admin</Link>
-        </p>
-      ) : null}
-
-      <p>
-        <Link href="/app/security">Two-step sign-in</Link>
-      </p>
-
+        )}
+      </div>
+      <Link
+        href="/app/security"
+        className="flex min-h-11 items-center gap-2 font-semibold no-underline"
+      >
+        <Icon name="shield" />
+        Two-step sign-in
+      </Link>
       <SignOutForm owner={ctx.userId} />
-    </main>
+    </>
+  );
+
+  const body = (
+    <>
+      {/* For everyone signed in, so the phone's cleanup runs for every account (staff or not). */}
+      <OfflineSetup owner={ctx.userId} keep />
+      <HomeView
+        access={staff}
+        counts={{
+          openTasks: openTasks && openTasks.ok ? openTasks.data : null,
+          openChecklists: typeof openChecklists === 'number' ? openChecklists : null,
+          toConfirm: typeof toConfirm === 'number' ? toConfirm : null,
+          unreadMessages: unreadMessages && unreadMessages.ok ? unreadMessages.data : null,
+        }}
+        nextShift={shift}
+        greeting={greetingFor(currentTimeMs(), greetingZone)}
+        email={ctx.email}
+        isPlatformAdmin={ctx.isPlatformAdmin}
+        hasAdmin={hasAdmin}
+        queue={staff ? <QueuePanel owner={ctx.userId} /> : null}
+        clock={
+          staff?.timeClock && orgId ? (
+            <ClockCard orgId={orgId} personId={personId} back="/app" status={clockStatus} />
+          ) : null
+        }
+        account={account}
+      />
+    </>
+  );
+
+  return (
+    <AppShell
+      access={staff ?? NO_STAFF_ACCESS}
+      isAdmin={hasAdmin}
+      active="home"
+      orgName={active?.organizationName ?? null}
+      unreadNotifications={
+        unreadNotifications && unreadNotifications.ok ? unreadNotifications.data : null
+      }
+    >
+      {body}
+    </AppShell>
   );
 }

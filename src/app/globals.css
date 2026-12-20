@@ -1,1 +1,250 @@
 @import 'tailwindcss';
+
+/*
+ * Rec Reports look: one set of colour tokens for every screen, light and dark.
+ * Pages use the Tailwind names below (bg-surface, text-muted, border-line, bg-brand ...), never
+ * raw hex, so dark mode follows the phone's setting with no extra classes.
+ */
+:root {
+  color-scheme: light dark;
+
+  --canvas: #f3f5f8;
+  --surface: #ffffff;
+  --surface-2: #eef2f6;
+  --line: #dde3ea;
+  --ink: #0f1b2a;
+  --muted: #5a6a7c;
+
+  /* Lake blue: the brand colour (links, primary buttons, the active tab). */
+  --brand: #0b6b8a;
+  --brand-strong: #08546d;
+  --brand-soft: #e2f1f6;
+  --on-brand: #ffffff;
+
+  --ok: #15803d;
+  --ok-soft: #e3f4e8;
+  --warn: #a95306;
+  --warn-soft: #fdf0e1;
+  --danger: #c0341d;
+  --danger-soft: #fbe7e3;
+  --on-strong: #ffffff;
+
+  /* Booking kinds in the facility schedule: a soft fill and a strong edge each. */
+  --kind-practice: #2563eb;
+  --kind-practice-soft: #e4ecfd;
+  --kind-game: #7c3aed;
+  --kind-game-soft: #efe7fd;
+  --kind-rental: #0e7d74;
+  --kind-rental-soft: #ddf3f0;
+  --kind-program: #3f7d1c;
+  --kind-program-soft: #e7f3dc;
+  --kind-event: #b45309;
+  --kind-event-soft: #fcefdc;
+  --kind-maintenance: #57606b;
+  --kind-maintenance-soft: #eceef1;
+  --kind-other: #6b7280;
+  --kind-other-soft: #eff0f2;
+
+  --shadow-card: 0 1px 2px rgb(15 27 42 / 0.06), 0 1px 1px rgb(15 27 42 / 0.04);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --canvas: #0b1219;
+    --surface: #121c27;
+    --surface-2: #1a2734;
+    --line: #263749;
+    --ink: #e6edf4;
+    --muted: #95a6b8;
+
+    --brand: #43b4d8;
+    --brand-strong: #6cc7e4;
+    --brand-soft: #0f3343;
+    --on-brand: #04202b;
+
+    --ok: #4ade80;
+    --ok-soft: #10301d;
+    --warn: #fbbf62;
+    --warn-soft: #3a2810;
+    --danger: #f87a66;
+    --danger-soft: #3d1813;
+    --on-strong: #0b1219;
+
+    --kind-practice: #7aa5ff;
+    --kind-practice-soft: #172a4d;
+    --kind-game: #b794ff;
+    --kind-game-soft: #2b1c4d;
+    --kind-rental: #4fd1c2;
+    --kind-rental-soft: #0f3532;
+    --kind-program: #93d36a;
+    --kind-program-soft: #1f3313;
+    --kind-event: #f6b65a;
+    --kind-event-soft: #3b2a10;
+    --kind-maintenance: #a3adb8;
+    --kind-maintenance-soft: #232c36;
+    --kind-other: #a3a9b3;
+    --kind-other-soft: #252b33;
+
+    --shadow-card: 0 1px 2px rgb(0 0 0 / 0.4);
+  }
+}
+
+@theme inline {
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-line: var(--line);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-brand: var(--brand);
+  --color-brand-strong: var(--brand-strong);
+  --color-brand-soft: var(--brand-soft);
+  --color-on-brand: var(--on-brand);
+  --color-ok: var(--ok);
+  --color-ok-soft: var(--ok-soft);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-on-strong: var(--on-strong);
+  --shadow-card: var(--shadow-card);
+  --font-sans:
+    ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    background: var(--canvas);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+  a {
+    color: var(--brand);
+  }
+  :focus-visible {
+    outline: 2px solid var(--brand);
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  /* Buttons. Every tap target is at least 44 px high (48 px for .btn-lg). */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    min-height: 2.75rem;
+    padding: 0 1rem;
+    border-radius: 0.75rem;
+    font-weight: 600;
+    font-size: 0.9375rem;
+    line-height: 1;
+    text-decoration: none;
+    border: 1px solid transparent;
+    cursor: pointer;
+    transition:
+      background-color 120ms,
+      border-color 120ms;
+  }
+  .btn:disabled {
+    opacity: 0.6;
+    cursor: default;
+  }
+  .btn-primary {
+    background: var(--brand);
+    color: var(--on-brand);
+  }
+  .btn-primary:hover {
+    background: var(--brand-strong);
+  }
+  .btn-secondary {
+    background: var(--surface);
+    color: var(--ink);
+    border-color: var(--line);
+  }
+  .btn-secondary:hover {
+    background: var(--surface-2);
+  }
+  .btn-ok {
+    background: var(--ok);
+    color: var(--on-strong);
+  }
+  .btn-danger {
+    background: var(--danger);
+    color: var(--on-strong);
+  }
+  .btn-lg {
+    min-height: 3.5rem;
+    font-size: 1.125rem;
+    border-radius: 1rem;
+    padding: 0 1.5rem;
+  }
+
+  /* Form fields. 16 px text so iPhone Safari does not zoom in on focus. */
+  .field {
+    display: block;
+    width: 100%;
+    min-height: 2.75rem;
+    padding: 0.5rem 0.75rem;
+    border-radius: 0.75rem;
+    border: 1px solid var(--line);
+    background: var(--surface);
+    color: var(--ink);
+    font-size: 1rem;
+  }
+  .field:focus {
+    outline: 2px solid var(--brand);
+    outline-offset: 0;
+    border-color: var(--brand);
+  }
+  .label {
+    display: block;
+    font-size: 0.875rem;
+    font-weight: 600;
+    margin-bottom: 0.375rem;
+  }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 1rem;
+    box-shadow: var(--shadow-card);
+  }
+
+  /* Booking kind colours: set --k and --k-soft, then use them in a block or a chip. */
+  .kind-practice {
+    --k: var(--kind-practice);
+    --k-soft: var(--kind-practice-soft);
+  }
+  .kind-game {
+    --k: var(--kind-game);
+    --k-soft: var(--kind-game-soft);
+  }
+  .kind-rental {
+    --k: var(--kind-rental);
+    --k-soft: var(--kind-rental-soft);
+  }
+  .kind-program {
+    --k: var(--kind-program);
+    --k-soft: var(--kind-program-soft);
+  }
+  .kind-event {
+    --k: var(--kind-event);
+    --k-soft: var(--kind-event-soft);
+  }
+  .kind-maintenance {
+    --k: var(--kind-maintenance);
+    --k-soft: var(--kind-maintenance-soft);
+  }
+  .kind-other {
+    --k: var(--kind-other);
+    --k-soft: var(--kind-other-soft);
+  }
+}

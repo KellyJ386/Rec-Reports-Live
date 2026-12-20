@@ -1,18 +1,20 @@
 // Plain shared pieces of the facility schedule screens. Server components with no state. A
 // booking's contact is never shown here (lists and the day view carry titles and times only).
 import Link from 'next/link';
-import type { CSSProperties } from 'react';
 import {
   BOOKING_KIND_OPTIONS,
   formatTimeSpan,
+  isBookingKind,
   kindLabel,
   orderSpaces,
   type DayLayout,
   type SpaceInfo,
 } from '@/domains/scheduling';
 import { buildHref } from '@/lib/paging';
+import { Icon } from '@/experiences/ui/icons';
+import { dayWindow } from './day-window';
 
-/** "Location: A | B": a link for every place but the one shown. */
+/** The locations as pills: the one shown is filled, the others are links. */
 export function LocationLinks({
   places,
   currentId,
@@ -26,22 +28,38 @@ export function LocationLinks({
 }) {
   if (places.length <= 1) {
     const only = places[0];
-    return only ? <p>Location: {only.name}</p> : null;
+    return only ? (
+      <p className="mb-4 flex items-center gap-1.5 text-sm text-muted">
+        <Icon name="pin" className="size-4" />
+        {only.name}
+      </p>
+    ) : null;
   }
   return (
-    <p>
-      Location:{' '}
-      {places.map((l, i) => (
-        <span key={l.id}>
-          {i > 0 ? ' | ' : ''}
-          {l.id === currentId ? (
-            <strong>{l.name}</strong>
-          ) : (
-            <Link href={buildHref(path, { ...params, location: l.id })}>{l.name}</Link>
-          )}
-        </span>
-      ))}
-    </p>
+    <nav aria-label="Location" className="-mx-4 mb-4 overflow-x-auto px-4">
+      <ul className="flex gap-2">
+        {places.map((l) => (
+          <li key={l.id} className="shrink-0">
+            {l.id === currentId ? (
+              <span
+                aria-current="page"
+                className="flex min-h-9 items-center gap-1.5 rounded-full bg-ink px-3.5 text-sm font-semibold text-surface"
+              >
+                <Icon name="pin" className="size-4" />
+                {l.name}
+              </span>
+            ) : (
+              <Link
+                href={buildHref(path, { ...params, location: l.id })}
+                className="flex min-h-9 items-center rounded-full border border-line bg-surface px-3.5 text-sm font-semibold text-ink no-underline hover:bg-surface-2"
+              >
+                {l.name}
+              </Link>
+            )}
+          </li>
+        ))}
+      </ul>
+    </nav>
   );
 }
 
@@ -190,105 +208,149 @@ export function BookingFields({
   );
 }
 
-const GRID_HEIGHT = '48rem';
-const GUTTER = '3rem';
-const COLUMN = '8rem';
+/** Height of one hour in the day view. */
+const HOUR_REM = 3;
 
-const blockStyle = (top: number, height: number, held: boolean): CSSProperties => ({
-  position: 'absolute',
-  left: '2px',
-  right: '2px',
-  top: `${top}%`,
-  height: `${height}%`,
-  overflow: 'hidden',
-  border: held ? '1px dashed currentColor' : '1px solid currentColor',
-  background: held ? 'rgba(128,128,128,0.08)' : 'rgba(128,128,128,0.22)',
-  borderRadius: '4px',
-  padding: '2px 4px',
-  fontSize: '0.8rem',
-  lineHeight: 1.2,
-});
+/** The class that colours a booking of this kind (globals.css), or "other". */
+export function kindClass(kind: string): string {
+  return isBookingKind(kind) ? `kind-${kind}` : 'kind-other';
+}
 
 /**
  * One day: the hours down the side, a column for each space (a sub-space right after its parent)
- * and a block for each booking. Scrolls sideways on a phone. A sub-space's column shows its
- * parent's bookings dashed, because booking the whole space holds its parts. The list under the
- * grid (on the page) says the same in words.
+ * and a block for each booking, coloured by kind. Scrolls sideways on a phone, with the hours
+ * kept in view. Only the hours from the first to the last booking are drawn (at least 6 AM to
+ * 10 PM). A sub-space's column shows its parent's bookings striped, because booking the whole
+ * space holds its parts. The list under the grid (on the page) says the same in words.
  */
-export function DayGrid({ layout, timeZone }: { layout: DayLayout; timeZone: string }) {
-  if (layout.columns.length === 0) return <p>This location has no spaces yet.</p>;
+export function DayGrid({
+  layout,
+  timeZone,
+  nowPct,
+}: {
+  layout: DayLayout;
+  timeZone: string;
+  /** Where "now" falls in the day, in percent, when the day shown is today. */
+  nowPct?: number | null;
+}) {
+  if (layout.columns.length === 0) {
+    return <p className="card p-4 text-muted">This location has no spaces yet.</p>;
+  }
+  const win = dayWindow(layout);
+  const span = win.endPct - win.startPct;
+  const heightRem = (span / 100) * 24 * HOUR_REM;
+  // A position in the day (percent of 24 h) as a percent of the drawn window.
+  const y = (pct: number) => ((pct - win.startPct) / span) * 100;
+  const hours = layout.hours.filter(
+    (h) => h.topPct >= win.startPct - 0.01 && h.topPct < win.endPct,
+  );
+  const showNow = typeof nowPct === 'number' && nowPct >= win.startPct && nowPct <= win.endPct;
+
   return (
-    <div style={{ overflowX: 'auto' }} role="group" aria-label="Day view">
-      <div style={{ display: 'flex', minWidth: 'min-content' }}>
-        <div style={{ flex: `0 0 ${GUTTER}` }}>
-          <div style={{ height: '3rem' }} />
-          <div style={{ position: 'relative', height: GRID_HEIGHT }} aria-hidden="true">
-            {layout.hours.map((h) => (
-              <span
-                key={h.topPct}
-                style={{
-                  position: 'absolute',
-                  top: `${h.topPct}%`,
-                  fontSize: '0.7rem',
-                  transform: 'translateY(-50%)',
-                }}
-              >
-                {h.label}
-              </span>
-            ))}
-          </div>
-        </div>
-        {layout.columns.map((c) => (
-          <div key={c.spaceId} style={{ flex: `0 0 ${COLUMN}`, borderLeft: '1px solid gray' }}>
-            <div style={{ height: '3rem', padding: '2px 4px', fontSize: '0.85rem' }}>
-              <strong>
-                {c.depth === 1 ? '- ' : ''}
-                {c.name}
-              </strong>
-              {c.parentName ? (
-                <>
-                  <br />
-                  <small>part of {c.parentName}</small>
-                </>
-              ) : null}
-            </div>
-            <div style={{ position: 'relative', height: GRID_HEIGHT }}>
-              {layout.hours.map((h) => (
-                <div
+    <div className="card overflow-hidden">
+      <div className="overflow-x-auto" role="group" aria-label="Day view">
+        <div className="flex min-w-min">
+          <div className="sticky left-0 z-20 w-14 shrink-0 border-r border-line bg-surface">
+            <div className="h-14 border-b border-line" />
+            <div className="relative" style={{ height: `${heightRem}rem` }} aria-hidden="true">
+              {hours.map((h) => (
+                <span
                   key={h.topPct}
-                  aria-hidden="true"
-                  style={{
-                    position: 'absolute',
-                    top: `${h.topPct}%`,
-                    left: 0,
-                    right: 0,
-                    borderTop: '1px solid rgba(128,128,128,0.25)',
-                  }}
-                />
-              ))}
-              {c.blocks.map((b) => (
-                <Link
-                  key={`${b.bookingId}:${c.spaceId}`}
-                  href={`/app/facility/bookings/${b.bookingId}`}
-                  style={{
-                    ...blockStyle(b.holdTopPct, b.holdHeightPct, b.held),
-                    display: 'block',
-                    textDecoration: 'none',
-                    color: 'inherit',
-                  }}
-                  title={`${b.title}, ${formatTimeSpan(b.startAt, b.endAt, timeZone)}`}
+                  className="absolute right-2 -translate-y-1/2 text-[0.6875rem] font-medium text-muted first:translate-y-0.5"
+                  style={{ top: `${y(h.topPct)}%` }}
                 >
-                  <strong>{b.title}</strong>
-                  <br />
-                  {formatTimeSpan(b.startAt, b.endAt, timeZone)}
-                  {b.held ? <em> (whole space)</em> : null}
-                </Link>
+                  {h.label}
+                </span>
               ))}
             </div>
           </div>
-        ))}
+          {layout.columns.map((c) => (
+            <div
+              key={c.spaceId}
+              className="w-32 shrink-0 border-r border-line last:border-r-0 sm:w-40"
+            >
+              <div className="flex h-14 flex-col justify-center border-b border-line bg-surface-2 px-2.5">
+                <span className="truncate text-sm font-bold">{c.name}</span>
+                {c.parentName ? (
+                  <span className="truncate text-[0.6875rem] text-muted">
+                    Part of {c.parentName}
+                  </span>
+                ) : null}
+              </div>
+              <div className="relative" style={{ height: `${heightRem}rem` }}>
+                {hours.map((h) => (
+                  <div
+                    key={h.topPct}
+                    aria-hidden="true"
+                    className="absolute inset-x-0 border-t border-line/70"
+                    style={{ top: `${y(h.topPct)}%` }}
+                  />
+                ))}
+                {c.blocks.map((b) => (
+                  <Link
+                    key={`${b.bookingId}:${c.spaceId}`}
+                    href={`/app/facility/bookings/${b.bookingId}`}
+                    className={`${kindClass(b.kind)} absolute inset-x-1 overflow-hidden rounded-lg border-l-4 px-2 py-1 text-xs leading-tight no-underline shadow-sm`}
+                    style={{
+                      top: `${y(b.holdTopPct)}%`,
+                      height: `${(b.holdHeightPct / span) * 100}%`,
+                      borderLeftColor: 'var(--k)',
+                      color: 'var(--ink)',
+                      background: b.held
+                        ? 'repeating-linear-gradient(135deg, var(--k-soft) 0 6px, var(--surface) 6px 12px)'
+                        : 'var(--k-soft)',
+                    }}
+                    title={`${b.title}, ${formatTimeSpan(b.startAt, b.endAt, timeZone)}`}
+                  >
+                    <strong className="block truncate">{b.title}</strong>
+                    <span className="block truncate text-muted">
+                      {formatTimeSpan(b.startAt, b.endAt, timeZone)}
+                    </span>
+                    {b.held ? <em className="block truncate text-muted">Whole space</em> : null}
+                  </Link>
+                ))}
+                {showNow ? (
+                  <div
+                    aria-hidden="true"
+                    className="absolute inset-x-0 z-10 border-t-2 border-danger"
+                    style={{ top: `${y(nowPct as number)}%` }}
+                  />
+                ) : null}
+              </div>
+            </div>
+          ))}
+        </div>
       </div>
     </div>
+  );
+}
+
+/** The colour key under the day view. */
+export function KindLegend() {
+  return (
+    <ul className="mt-3 flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-muted" aria-label="Colours">
+      {BOOKING_KIND_OPTIONS.map((k) => (
+        <li key={k.value} className={`${kindClass(k.value)} flex items-center gap-1.5`}>
+          <span
+            aria-hidden="true"
+            className="size-3 rounded-sm border-l-4"
+            style={{ background: 'var(--k-soft)', borderLeftColor: 'var(--k)' }}
+          />
+          {k.label}
+        </li>
+      ))}
+      <li className="kind-other flex items-center gap-1.5">
+        <span
+          aria-hidden="true"
+          className="size-3 rounded-sm"
+          style={{
+            background:
+              'repeating-linear-gradient(135deg, var(--k-soft) 0 3px, var(--surface) 3px 6px)',
+          }}
+        />
+        Whole space booked
+      </li>
+    </ul>
   );
 }
 
