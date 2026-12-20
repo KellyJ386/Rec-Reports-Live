@@ -5,7 +5,7 @@
 begin;
 -- Needed by `supabase test db` (a no-op if pgTAP is already there, as in scripts/db/test-local.sh).
 create extension if not exists pgtap with schema extensions;
-select plan(438);
+select plan(465);
 
 -- Independent of supabase/seed.sql: clear the mock Phase 2 business rows a seeded database may hold, so counts below see only this file's rows.
 -- Triggers are skipped (replica role) so neither the audit log nor the append-only guards see the cleanup; children go first.
@@ -469,6 +469,17 @@ select pg_temp.id('wph_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.
 from (values ('a', 'org_a', 'loc_a1', 'p_staff_a1'), ('b', 'org_b', 'loc_b1', 'p_staff_b1')) v (k, org, loc, person);
 -- END PHASE 4D ROWS
 
+-- BEGIN SLICE 7E ROWS: byte-identical in every file that uses it (020, 050, 090, 100).
+-- Slice 7e rows: in each organization (A1, B1) one report email setting (staff turned on for the weekly email) and one run of
+-- a far-future week, written with the owner's rights (the API roles cannot write these tables).
+insert into public.period_report_recipients (organization_id, location_id, person_id, period, enabled)
+select pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id(v.person), 'week', true
+from (values ('org_a', 'loc_a1', 'p_staff_a1'), ('org_b', 'loc_b1', 'p_staff_b1')) v (org, loc, person);
+insert into public.period_report_runs (id, organization_id, location_id, period, start_date, end_date)
+select pg_temp.id('prr_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), 'week', date '2030-01-07', date '2030-01-13'
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+-- END SLICE 7E ROWS
+
 
 create function pg_temp.val(p_expr text) returns text language plpgsql as $$
 declare v text;
@@ -700,6 +711,11 @@ insert into public.outbox_events (id, organization_id, location_id, type, entity
 insert into public.push_subscriptions (organization_id, person_id, endpoint, p256dh, auth_secret) values (pg_temp.id('org_a'), pg_temp.id('p_staff_a1'), 'https://fcm.googleapis.com/fcm/send/extra', 'BPextraextraextraextra1', 'extraauth1');
 insert into public.notification_deliveries (id, organization_id, notification_id, person_id, channel, status)
 values (pg_temp.id('del_a_push'), pg_temp.id('org_a'), pg_temp.id('notif_a'), pg_temp.id('p_staff_a1'), 'push', 'pending');
+-- 20261222000500: the period_report.due event of org A's run (the org admin, a reports admin at A1, is a recipient)
+insert into public.outbox_events (id, organization_id, location_id, type, entity_table, entity_id, correlation_id, payload)
+values (pg_temp.id('ev_prr'), pg_temp.id('org_a'), pg_temp.id('loc_a1'), 'period_report.due', 'period_report_runs', pg_temp.id('prr_a'),
+        pg_temp.id('ev_prr'), jsonb_build_object('run_id', pg_temp.id('prr_a'), 'location_id', pg_temp.id('loc_a1'), 'period', 'week',
+                                                 'start_date', '2030-01-07', 'end_date', '2030-01-13'));
 create temp table svc_calls (n int, fn text, expr text, is_set boolean);
 grant all on svc_calls to public;
 insert into svc_calls values
@@ -765,7 +781,13 @@ insert into svc_calls values
   -- 20261213000100 (time clock): the sweep and the worker reads
   (51, 'flag_time_clock_exceptions',    $$public.flag_time_clock_exceptions(1)$$, false),
   (52, 'worker_time_clock_for_event',   $$(select count(*) from public.worker_time_clock_for_event(pg_temp.id('ev_tp')))$$, true),
-  (53, 'worker_time_clock_recipients',  $$(select count(*) from public.worker_time_clock_recipients(pg_temp.id('ev_tp')))$$, true);
+  (53, 'worker_time_clock_recipients',  $$(select count(*) from public.worker_time_clock_recipients(pg_temp.id('ev_tp')))$$, true),
+  -- 20261222000500 (report emails): the sweep, the worker reads and the send
+  (54, 'emit_period_report_events',     $$public.emit_period_report_events(1)$$, false),
+  (55, 'worker_period_report_for_event', $$(select count(*) from public.worker_period_report_for_event(pg_temp.id('ev_prr')))$$, true),
+  (56, 'worker_period_report_recipients', $$(select count(*) from public.worker_period_report_recipients(pg_temp.id('ev_prr')))$$, true),
+  (57, 'worker_period_report_summary',  $$jsonb_typeof(public.worker_period_report_summary(pg_temp.id('ev_prr')))$$, false),
+  (58, 'worker_send_period_report',     $$public.worker_send_period_report(pg_temp.id('ev_prr'), array[]::uuid[], 'Weekly report', null, '/app/reports')$$, false);
 -- every one of them is in the call list (the catalog list minus the two grant-only ones)
 select is((select coalesce(string_agg(p.proname, ', ' order by p.proname), '') from pg_proc p
            where p.pronamespace = 'public'::regnamespace and has_function_privilege('service_role', p.oid, 'execute')

@@ -5,7 +5,7 @@
 begin;
 -- Needed by `supabase test db` (a no-op if pgTAP is already there, as in scripts/db/test-local.sh).
 create extension if not exists pgtap with schema extensions;
-select plan(344 + 18 * (select count(*)::int from pg_class c
+select plan(368 + 18 * (select count(*)::int from pg_class c
   where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p') and (c.relname = 'organizations'
     or exists (select 1 from pg_attribute a where a.attrelid = c.oid and a.attname = 'organization_id' and not a.attisdropped))));
 
@@ -439,6 +439,17 @@ select pg_temp.id('wph_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.
        pg_temp.id(v.person), pg_temp.id('wph_csid_' || v.k), 'ready', 1000, now()
 from (values ('a', 'org_a', 'loc_a1', 'p_staff_a1'), ('b', 'org_b', 'loc_b1', 'p_staff_b1')) v (k, org, loc, person);
 -- END PHASE 4D ROWS
+
+-- BEGIN SLICE 7E ROWS: byte-identical in every file that uses it (020, 050, 090, 100).
+-- Slice 7e rows: in each organization (A1, B1) one report email setting (staff turned on for the weekly email) and one run of
+-- a far-future week, written with the owner's rights (the API roles cannot write these tables).
+insert into public.period_report_recipients (organization_id, location_id, person_id, period, enabled)
+select pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id(v.person), 'week', true
+from (values ('org_a', 'loc_a1', 'p_staff_a1'), ('org_b', 'loc_b1', 'p_staff_b1')) v (org, loc, person);
+insert into public.period_report_runs (id, organization_id, location_id, period, start_date, end_date)
+select pg_temp.id('prr_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), 'week', date '2030-01-07', date '2030-01-13'
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+-- END SLICE 7E ROWS
 
 
 -- BEGIN GENERIC HELPERS: byte-identical in every file that uses them (020, 090).
@@ -907,7 +918,21 @@ insert into cases values
   (136, 'begin_work_order_photo',      $$(select photo_id from public.begin_work_order_photo(pg_temp.id('wo_a'), gen_random_uuid()))$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
   (137, 'finish_work_order_photo',     $$public.finish_work_order_photo((select p.id from public.work_order_photos p where p.status = 'pending' and p.uploaded_by_person_id = pg_temp.id('p_orgadmin_a') limit 1))$$, '^ERR 42501$', '^ERR 22023$'),
   (138, 'open_work_order_photo',       $$public.open_work_order_photo(pg_temp.id('wph_a'))$$, '^ERR 42501$', '^ERR 22023$'),
-  (139, 'remove_work_order_photo',     $$public.remove_work_order_photo(pg_temp.id('wph_a'))$$, '^ERR 42501$', '^[0-9a-f-]{36}/[0-9a-f-]{36}/[0-9a-f-]{36}\.jpg$');
+  (139, 'remove_work_order_photo',     $$public.remove_work_order_photo(pg_temp.id('wph_a'))$$, '^ERR 42501$', '^[0-9a-f-]{36}/[0-9a-f-]{36}/[0-9a-f-]{36}\.jpg$'),
+  -- Slices 7d and 7e (20261222000400, 20261222000500): reports, the export (audited) and the report email settings (the org
+  -- admin is a reports admin everywhere; manager A1 has reports view at A1).
+  (140, 'report_checklists',           $$public.report_checklists(pg_temp.id('loc_a1'), current_date - 30, current_date)::text$$, '^ERR 42501$', '^\{"days": \['),
+  (141, 'report_incidents',            $$public.report_incidents(pg_temp.id('loc_a1'), current_date - 30, current_date)::text$$, '^ERR 42501$', '^\{"days": \['),
+  (142, 'report_accidents',            $$public.report_accidents(pg_temp.id('loc_a1'), current_date - 30, current_date)::text$$, '^ERR 42501$', '^\{"days": \['),
+  (143, 'report_daily_log',            $$public.report_daily_log(pg_temp.id('loc_a1'), current_date - 30, current_date)::text$$, '^ERR 42501$', '^\{"days": \['),
+  (144, 'report_headcounts',           $$public.report_headcounts(pg_temp.id('loc_a1'), current_date - 30, current_date)::text$$, '^ERR 42501$', '^\{"days": \['),
+  (145, 'report_tasks',                $$public.report_tasks(pg_temp.id('loc_a1'), current_date - 30, current_date)::text$$, '^ERR 42501$', '^\{"days": \['),
+  (146, 'report_bookings',             $$public.report_bookings(pg_temp.id('loc_a1'), current_date - 30, current_date)::text$$, '^ERR 42501$', '^\{"days": \['),
+  (147, 'report_work_orders',          $$public.report_work_orders(pg_temp.id('loc_a1'), current_date - 30, current_date)::text$$, '^ERR 42501$', '^\{"days": \['),
+  (148, 'report_time_clock',           $$public.report_time_clock(pg_temp.id('loc_a1'), current_date - 30, current_date)::text$$, '^ERR 42501$', '^\{"days": \['),
+  (149, 'report_export',               $$public.report_export(pg_temp.id('loc_a1'), 'checklists', current_date - 30, current_date, 'csv') ->> 'truncated'$$, '^ERR 42501$', '^false$'),
+  (150, 'period_report_people',        $$(select count(*) from public.period_report_people(pg_temp.id('loc_a1')))$$, '^ERR 42501$', '^[1-9][0-9]*$'),
+  (151, 'set_period_report_recipient', $$public.set_period_report_recipient(pg_temp.id('loc_a1'), pg_temp.id('p_manager_a1'), 'month', true)$$, '^ERR 42501$', '^$');
 insert into public.time_punches (id, organization_id, location_id, person_id, clock_in_at, source, client_submission_id)
 values (pg_temp.id('tp_oa_open'), pg_temp.id('org_a'), pg_temp.id('loc_a1'), pg_temp.id('p_orgadmin_a'), now() - interval '1 hour', 'app', gen_random_uuid());
 
