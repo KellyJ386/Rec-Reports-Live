@@ -568,7 +568,14 @@ begin
   end if;
   select p.starts_on, p.ends_on into v_s, v_e from private.time_clock_period(p_organization_id, p_period_start) p;
   if v_s is distinct from p_period_start then
-    raise exception 'that is not the start of a pay period' using errcode = 'invalid_parameter_value';
+    -- Not a start under the current settings: a confirmed or approved timesheet kept from earlier
+    -- settings still names its own period (so it can be read and reopened after a settings change).
+    select max(t.period_end) into v_e from public.timesheets t
+    where t.organization_id = p_organization_id and t.period_start = p_period_start
+      and t.status in ('confirmed', 'approved');
+    if v_e is null then
+      raise exception 'that is not the start of a pay period' using errcode = 'invalid_parameter_value';
+    end if;
   end if;
   return v_e;
 end;

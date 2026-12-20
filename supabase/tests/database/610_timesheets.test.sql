@@ -5,7 +5,7 @@
 begin;
 -- Needed by `supabase test db` (a no-op if pgTAP is already there, as in scripts/db/test-local.sh).
 create extension if not exists pgtap with schema extensions;
-select plan(92);
+select plan(95);
 
 
 
@@ -651,6 +651,19 @@ select pg_temp.act_as('postgres');
 select pg_temp.reset_limits();
 select is(pg_temp.oval(format($$(select status from public.timesheets where id = %L)$$, pg_temp.gid('ts_a'))), 'approved',
   'and changed nothing');
+
+-- Review fix: after a pay period change, a kept approved timesheet still names its own period
+-- (it can be read and reopened); a date that starts no period and no kept timesheet is refused.
+insert into public.time_clock_settings (organization_id, pay_period_kind, pay_period_anchor, week_starts_on, weekly_overtime_minutes)
+values (pg_temp.id('org_a'), 'weekly', date '2026-11-10', 0, 2400)
+on conflict (organization_id) do update set pay_period_kind = excluded.pay_period_kind, pay_period_anchor = excluded.pay_period_anchor;
+select pg_temp.act_as('u_manager_a1');
+select is(pg_temp.v($$(select period_end::text from public.timesheet_status(pg_temp.id('loc_a1'), pg_temp.id('p_staff_a1'), date '2026-11-08'))$$),
+  '2026-11-21', 'an approved timesheet from earlier settings still reads with its own period');
+select is(pg_temp.v($$public.reopen_timesheet(pg_temp.id('loc_a1'), pg_temp.id('p_staff_a1'), date '2026-11-08', 'Settings changed')$$),
+  pg_temp.gid('ts_a')::text, 'and can be reopened after the settings change');
+select is(pg_temp.v($$(select period_end::text from public.timesheet_status(pg_temp.id('loc_a1'), pg_temp.id('p_staff_a1'), date '2026-11-09'))$$),
+  'ERR 22023 that is not the start of a pay period', 'a date that starts no period and no kept timesheet is still refused');
 
 select pg_temp.act_as('postgres');
 select * from finish();

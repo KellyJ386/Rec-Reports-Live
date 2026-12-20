@@ -104,6 +104,7 @@ export default async function KiosksPage({
           Open this page on the tablet that stays at the front desk. It becomes a kiosk for{' '}
           {location.name}, and you are signed out on it. Staff clock in there with a name and a PIN.
         </p>
+        <p>If you use this tablet yourself, sign out first so your alerts and saved items leave it.</p>
         <ActionForm action={setUpKioskAction} submitLabel="Make this device a kiosk">
           <input type="hidden" name="location_id" value={location.id} />
           <p>

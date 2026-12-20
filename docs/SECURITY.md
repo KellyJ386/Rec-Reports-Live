@@ -938,6 +938,17 @@ Built (database): timesheets with confirm, approve and reopen, the payroll print
 
 Tests: `600_time_clock_settings_geo` (91: settings and pay periods, location settings, the check at clock in and out in require / record / off, phones off, no coordinate stored), `610_timesheets` (92: summary, status, detail, my timesheets, confirm, approve, bulk approve, reopen, the gate on fixes and added punches, unconfirmed, outbox payloads, RLS, append-only history, redaction, the write limit), `620_payroll_report` (28: overtime across a pay period boundary and two locations, the printout live and approved, who may print), `630_kiosk_and_pins` (125: PIN rules and storage, clearing, kiosks and their token, who may call the kiosk functions, one tap one punch, the lockouts and their surviving counts, revoke and unlock, write limits, no privilege for `service_role` or `anon`); 000 (the /rpc allowlist, the anon-only kiosk functions, `time_clock_pins` policy-less and not audited), 020, 050, 090, 100 (the slice 5e rows block; the 23 new RPCs in the aal matrix) and 180 (the four new write limits) adjusted.
 
+
+#### Review findings (before merge, fixed in `20261221000300`)
+
+| Finding | Result |
+| --- | --- |
+| M1 a pay period change left approved timesheets unreadable and impossible to reopen (their start was no longer a period start) | `private.timesheet_period_end` falls back to a kept confirmed or approved timesheet with that start, so `timesheet_status`, `timesheet_detail` and `reopen_timesheet` still work for it (pgTAP 610) |
+| L1 a failed sign-out during kiosk setup could leave the admin's session on the tablet | the action checks the result and deletes the `sb-*` cookies on error; the page says to sign out first (push subscription and offline queue go only with the normal sign-out) |
+| L2 a fix at one location can move overtime in an approved timesheet at another | accepted: the snapshot stays frozen and `changed_since_approval` turns true on the timesheet list |
+| L3 kiosk use writes audit rows (`last_used_at` at most once a minute, failure counters) | accepted: bounded by the token, one a minute plus 20 wrong PINs an hour per kiosk |
+| L4 `Permissions-Policy: geolocation=(self)` is site-wide; the phone reports its own accuracy (up to 100 m is allowed for) and a faked position passes | accepted (ADR-0009): the location check is a deterrent; the kiosk is the on-site control |
+
 ### Offline on the phone (slice 5d, no migration)
 
 What a phone keeps, all of it tagged with the signed-in account (the auth user id, `owner`) and partitioned by it (`src/lib/offline/owners.ts`); a person's own sign-out deletes their part:

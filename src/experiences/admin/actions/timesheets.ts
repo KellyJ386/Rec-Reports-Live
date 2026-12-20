@@ -220,7 +220,11 @@ export async function setUpKioskAction(
   const jar = await cookies();
   jar.set(KIOSK_COOKIE, result.data.token, kioskCookieOptions());
   const supabase = await createClient();
-  await supabase.auth.signOut();
+  const { error: signOutError } = await supabase.auth.signOut();
+  if (signOutError) {
+    // Never leave an admin's session on a shared tablet: drop the auth cookies by hand.
+    for (const c of jar.getAll()) if (c.name.startsWith('sb-')) jar.delete(c.name);
+  }
   jar.delete(ACTIVE_ORG_COOKIE);
   await clearActivity();
   redirect('/kiosk');
