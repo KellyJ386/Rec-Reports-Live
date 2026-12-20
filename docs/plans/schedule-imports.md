@@ -70,7 +70,7 @@ Tenant RPCs (SECURITY DEFINER, `search_path ''`, `facility_schedule` admin at th
 `save_import_place_rule(p_rule_id, p_source_id, p_match_type, p_pattern, p_space_id, p_priority) -> uuid`, `delete_import_place_rule(p_rule_id)`,
 `save_import_kind_rule(p_rule_id, p_source_id, p_match_type, p_pattern, p_kind, p_priority) -> uuid`, `delete_import_kind_rule(p_rule_id)`,
 `confirm_import_removal(p_source_id, p_max_removals)` (a one-time waiver for 15 minutes, audited),
-`start_import_run(p_source_id, p_trigger)` — authenticated with `manual` or `file` (admin, at most one manual or file run per source per 2 minutes, else PT429), or service role with `cron`. Returns jsonb `{status: 'started', run_id, config}` where `config` has the source's provider, time zone, window, default space and kind, DaySmart company, and its place and kind rules (no secret); or `{status: 'locked' | 'inactive' | 'not_found' | 'rate_limited', retry_after_seconds?}`. Takes the source lock for 10 minutes.
+`start_import_run(p_source_id, p_trigger)` — authenticated with `manual` or `file` (admin with a person at the organization, at most one manual or file run per source per 2 minutes, else `{status: 'rate_limited'}`; the person's write limit can still answer PT429), or service role with `cron`. Returns jsonb `{status: 'started', run_id, config}` where `config` has the source's provider, time zone, window, default space and kind, DaySmart company, and its place and kind rules (no secret); or `{status: 'locked' | 'inactive' | 'no_secret' | 'not_found' | 'rate_limited', retry_after_seconds?}` (`not_found` for the server key only; a person gets 42501 for an unknown source, like for another organization's). Takes the source lock for 10 minutes.
 
 Service-role only (the sync, never granted to `authenticated`):
 `import_run_secret(p_run_id) -> jsonb` (`{feed_url}` or `{api_key, api_secret}`; only while the run is `running`),
@@ -80,10 +80,10 @@ Service-role only (the sync, never granted to `authenticated`):
 `file` runs are started by a person, so their apply is called by the app with the service role right after the person's `start_import_run`.
 
 `apply_import_run` in one transaction, holding a per-location advisory lock:
-- Each event: `uid` (1-500), `occurrence_start`, `start_at`, `end_at` (after start, at most 24 hours), `title` (1-200, trimmed; empty becomes "Imported booking"), `place` (0-200), `space_id` (must be the default space or a place-rule space of this source), `kind`. At most 5,000 events. An event that fails these checks is skipped and counted, never raised.
-- New key: insert an imported confirmed booking. Same key, same space, times, title, kind and place: **no write at all** (a second sync changes nothing). Changed: update it. A key cancelled by an earlier import that comes back: confirm it again.
+- Each event: `uid` (1-500), `occurrence_start`, `start_at`, `end_at` (after start, at most 24 hours), `title` (trimmed and cut to 200; empty becomes "Imported booking"), `place` (0-200), `space_id` (must be the default space or a place-rule space of this source), `kind`. At most 5,000 events. An event that fails these checks is skipped and counted, never raised.
+- New key: insert an imported confirmed booking. Same key, same space, times, title and place: **no write at all** (the kind is fixed when the booking is first imported: `bookings.kind` is immutable) (a second sync changes nothing). Changed: update it. A key cancelled by an earlier import that comes back: confirm it again.
 - Holds: an imported booking takes its holds like any booking (ADR-0006). When they would clash, it is kept with `import_clash = true` and no active holds, never refused. Clashes are counted.
-- Removals: only when `p_complete`; only rows of this source whose start is inside the window and in the future, not seen in this run, and whose uid is not in `p_unreadable_uids`. They are cancelled, never deleted. Refused (status `refused`, nothing written): a complete read with no events that would cancel any booking; or a sync that would cancel more than half and more than 20 of the source's upcoming bookings, unless a waiver from `confirm_import_removal` covers that count (it is then used up).
+- Removals: only when `p_complete`; only rows of this source whose start is inside the window and in the future, not seen in this run, and whose uid is not in `p_unreadable_uids`. They are cancelled, never deleted. Refused (status `refused`, nothing written): a complete read with no events that would cancel any booking; or a sync that would cancel more than half and more than 20 of the source's upcoming bookings, unless a waiver from `confirm_import_removal` covers that count (it is then used up). The waiver covers either refusal, the empty read included.
 - Events: `booking.confirmed`, `booking.rescheduled`, `booking.cancelled` as for native bookings, plus `imported: true` in the payload, only for bookings that end in the future (past rows inside the window are kept quietly). So booking tasks, workflow rules and coverage checks work on imported bookings unchanged.
 - Updates the run and the source (`last_synced_at`, `last_status`, counts, clears `consecutive_failures` and `alerted_at`).
 `fail_import_run` and a refusal: `last_status`, `last_error`, `consecutive_failures + 1`; the first failure of an episode (`alerted_at` null) emits `schedule_import.failed` (source_id, location_id, run_id, status; ids only) and sets `alerted_at`.
@@ -95,6 +95,18 @@ Worker: `worker_import_alert_for_event(p_event_id)` (location name and source na
 Admin home: `import_sources_failing` at the end of `admin_attention` (non-archived sources whose last status is `failed` or `refused`, or stale), for `facility_schedule` admins; hidden when null; links to `/app/admin/facility/imports`.
 
 Job: the ninth job of `private.install_job_schedule()`, `/api/cron/schedule-imports`, hourly at minute 37 (`import_sources_due`, at most 20 sources a run, within the route's time budget). Daily backup entry in `vercel.json` at 17:00.
+
+### As built (20261224000100)
+
+Where the migration differs from, or adds to, the design above:
+
+- An imported booking keeps the kind it was first imported with (`bookings.kind` was already immutable); a kind rule change applies to new bookings only.
+- `start_import_run` also answers `{status: 'no_secret'}` (a feed or DaySmart source with no link or key yet); `not_found` only for the server key. A manual or file start within 2 minutes answers `rate_limited` rather than raising PT429. A lock that expired fails the run that held it ("The last sync stopped before it finished.") and counts as a failure of the source.
+- `schedule_import_runs.refused_removals`: on a refused run, how many bookings it would have removed (the screen's "confirm the removal" uses it). `apply_import_run` returns `{status, run_id, events_seen, inserted, updated, removed, skipped, clashes, refused_removals, error}`; an already finished run returns its stored answer and writes nothing.
+- A source paused or archived while its sync runs: the apply writes nothing, the run is `failed` ("The source was paused or archived during the sync.") and it is not a failure of the source.
+- A clashing imported booking is retried on every sync; when its clash has cleared it takes its holds (counted as `updated`).
+- `private.schedule_import_secrets` also has `provider` and `updated_at`; `set_import_source_secret` refuses a link on a DaySmart source and a key on a feed.
+- The `vercel.json` daily backup at 17:00 belongs with the app's `/api/cron/schedule-imports` route (not part of the migration).
 
 ### App
 

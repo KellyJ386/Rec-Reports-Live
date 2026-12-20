@@ -5,7 +5,7 @@
 begin;
 -- Needed by `supabase test db` (a no-op if pgTAP is already there, as in scripts/db/test-local.sh).
 create extension if not exists pgtap with schema extensions;
-select plan(438);
+select plan(470);
 
 -- Independent of supabase/seed.sql: clear the mock Phase 2 business rows a seeded database may hold, so counts below see only this file's rows.
 -- Triggers are skipped (replica role) so neither the audit log nor the append-only guards see the cleanup; children go first.
@@ -468,6 +468,30 @@ select pg_temp.id('wph_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.
        pg_temp.id(v.person), pg_temp.id('wph_csid_' || v.k), 'ready', 1000, now()
 from (values ('a', 'org_a', 'loc_a1', 'p_staff_a1'), ('b', 'org_b', 'loc_b1', 'p_staff_b1')) v (k, org, loc, person);
 -- END PHASE 4D ROWS
+-- BEGIN SCHEDULE IMPORT ROWS: byte-identical in every file that uses it (020, 050, 090, 100).
+-- Lane 10 rows: in each organization (A1, B1) its own space "Rink" (so native bookings of the other spaces stay
+-- free), one calendar feed source into it with one place rule, one kind rule and one finished run, written with
+-- the owner's rights (the API roles cannot write these tables). No secret.
+insert into public.spaces (id, organization_id, location_id, space_kind_id, name)
+select pg_temp.id(v.sp), pg_temp.id(v.org), pg_temp.id(v.loc), k.id, v.nm
+from (values ('space_imp_a', 'org_a', 'loc_a1', 'A1 Rink'), ('space_imp_b', 'org_b', 'loc_b1', 'B1 Rink')) v (sp, org, loc, nm)
+join public.space_kinds k on k.organization_id = pg_temp.id(v.org) and k.key = 'pool';
+insert into public.schedule_import_sources (id, organization_id, location_id, name, provider, default_space_id,
+                                            created_by_person_id)
+select pg_temp.id('isrc_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), 'League feed', 'ical_feed',
+       pg_temp.id('space_imp_' || v.k), pg_temp.id(v.person)
+from (values ('a', 'org_a', 'loc_a1', 'p_orgadmin_a'), ('b', 'org_b', 'loc_b1', 'p_orgadmin_b')) v (k, org, loc, person);
+insert into public.schedule_import_place_rules (id, organization_id, location_id, source_id, match_type, pattern, space_id)
+select pg_temp.id('iplr_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('isrc_' || v.k), 'contains', 'Rink',
+       pg_temp.id('space_imp_' || v.k)
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+insert into public.schedule_import_kind_rules (id, organization_id, location_id, source_id, match_type, pattern, kind)
+select pg_temp.id('iknr_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('isrc_' || v.k), 'prefix', 'Game', 'game'
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+insert into public.schedule_import_runs (id, organization_id, location_id, source_id, trigger, status, finished_at)
+select pg_temp.id('irun_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('isrc_' || v.k), 'cron', 'ok', now()
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+-- END SCHEDULE IMPORT ROWS
 
 
 create function pg_temp.val(p_expr text) returns text language plpgsql as $$
@@ -696,7 +720,11 @@ insert into public.outbox_events (id, organization_id, location_id, type, entity
   (pg_temp.id('ev_mreq'), pg_temp.id('org_a'), pg_temp.id('loc_a1'), 'maintenance.requested', 'maintenance_requests', pg_temp.id('mreq_urg_a'), pg_temp.id('ev_mreq'), jsonb_build_object('request_id', pg_temp.id('mreq_urg_a'), 'location_id', pg_temp.id('loc_a1'), 'urgency', 'urgent')),
   (pg_temp.id('ev_wo'), pg_temp.id('org_a'), pg_temp.id('loc_a1'), 'work_order.assigned', 'work_orders', pg_temp.id('wo_a'), pg_temp.id('ev_wo'), jsonb_build_object('work_order_id', pg_temp.id('wo_a'), 'location_id', pg_temp.id('loc_a1'), 'assigned_person_id', pg_temp.id('p_staff_a1'))),
   -- 20261213000100: staff A2 has been clocked in at A2 for 20 hours (they and the time_clock admins at A2 are told)
-  (pg_temp.id('ev_tp'), pg_temp.id('org_a'), pg_temp.id('loc_a2'), 'time_punch.missed_clock_out', 'time_punches', pg_temp.id('tp_open_a'), pg_temp.id('ev_tp'), jsonb_build_object('punch_id', pg_temp.id('tp_open_a'), 'location_id', pg_temp.id('loc_a2'), 'person_id', pg_temp.id('p_staff_a2')));
+  (pg_temp.id('ev_tp'), pg_temp.id('org_a'), pg_temp.id('loc_a2'), 'time_punch.missed_clock_out', 'time_punches', pg_temp.id('tp_open_a'), pg_temp.id('ev_tp'), jsonb_build_object('punch_id', pg_temp.id('tp_open_a'), 'location_id', pg_temp.id('loc_a2'), 'person_id', pg_temp.id('p_staff_a2'))),
+  -- 20261224000100: the A1 league feed failed (the facility_schedule admins at A1 are told)
+  (pg_temp.id('ev_imp'), pg_temp.id('org_a'), pg_temp.id('loc_a1'), 'schedule_import.failed', 'schedule_import_sources', pg_temp.id('isrc_a'), pg_temp.id('ev_imp'), jsonb_build_object('source_id', pg_temp.id('isrc_a'), 'location_id', pg_temp.id('loc_a1'), 'run_id', pg_temp.id('irun_a'), 'status', 'failed'));
+update public.schedule_import_sources set last_status = 'failed', last_error = 'The feed could not be read.', consecutive_failures = 1, alerted_at = now()
+where id = pg_temp.id('isrc_a');
 insert into public.push_subscriptions (organization_id, person_id, endpoint, p256dh, auth_secret) values (pg_temp.id('org_a'), pg_temp.id('p_staff_a1'), 'https://fcm.googleapis.com/fcm/send/extra', 'BPextraextraextraextra1', 'extraauth1');
 insert into public.notification_deliveries (id, organization_id, notification_id, person_id, channel, status)
 values (pg_temp.id('del_a_push'), pg_temp.id('org_a'), pg_temp.id('notif_a'), pg_temp.id('p_staff_a1'), 'push', 'pending');
@@ -765,7 +793,15 @@ insert into svc_calls values
   -- 20261213000100 (time clock): the sweep and the worker reads
   (51, 'flag_time_clock_exceptions',    $$public.flag_time_clock_exceptions(1)$$, false),
   (52, 'worker_time_clock_for_event',   $$(select count(*) from public.worker_time_clock_for_event(pg_temp.id('ev_tp')))$$, true),
-  (53, 'worker_time_clock_recipients',  $$(select count(*) from public.worker_time_clock_recipients(pg_temp.id('ev_tp')))$$, true);
+  (53, 'worker_time_clock_recipients',  $$(select count(*) from public.worker_time_clock_recipients(pg_temp.id('ev_tp')))$$, true),
+  -- Lane 10 (20261224000100): the sync and the failure notification lookups. irun_a is finished, so the server key
+  -- gets "not running" (55000) from import_run_secret and the stored answer from apply_import_run.
+  (54, 'import_run_secret',             $$public.import_run_secret(pg_temp.id('irun_a'))$$, false),
+  (55, 'apply_import_run',              $$public.apply_import_run(pg_temp.id('irun_a'), '[]'::jsonb, now(), now() + interval '1 day', false)$$, false),
+  (56, 'fail_import_run',               $$public.fail_import_run(pg_temp.id('irun_a'), 'matrix')$$, false),
+  (57, 'import_sources_due',            $$(select count(*) from public.import_sources_due(1))$$, false),
+  (58, 'worker_import_alert_for_event', $$(select count(*) from public.worker_import_alert_for_event(pg_temp.id('ev_imp')))$$, true),
+  (59, 'worker_import_alert_recipients', $$(select count(*) from public.worker_import_alert_recipients(pg_temp.id('ev_imp')))$$, true);
 -- every one of them is in the call list (the catalog list minus the two grant-only ones)
 select is((select coalesce(string_agg(p.proname, ', ' order by p.proname), '') from pg_proc p
            where p.pronamespace = 'public'::regnamespace and has_function_privilege('service_role', p.oid, 'execute')

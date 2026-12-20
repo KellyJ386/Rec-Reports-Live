@@ -710,12 +710,18 @@ export type Database = {
           contact_note: string | null
           program_session_id: string | null
           hours_override: boolean
-          created_by_person_id: string
+          created_by_person_id: string | null
           cancelled_at: string | null
           cancelled_by_person_id: string | null
           confirmed_event_id: string | null
           client_submission_id: string | null
           created_at: string
+          source: string
+          import_source_id: string | null
+          import_uid: string | null
+          import_occurrence_start: string | null
+          import_place: string | null
+          import_clash: boolean
           updated_at: string
         }
         Insert: {
@@ -735,12 +741,18 @@ export type Database = {
           contact_note?: string | null
           program_session_id?: string | null
           hours_override?: boolean
-          created_by_person_id: string
+          created_by_person_id?: string | null
           cancelled_at?: string | null
           cancelled_by_person_id?: string | null
           confirmed_event_id?: string | null
           client_submission_id?: string | null
           created_at?: string
+          source?: string
+          import_source_id?: string | null
+          import_uid?: string | null
+          import_occurrence_start?: string | null
+          import_place?: string | null
+          import_clash?: boolean
           updated_at?: string
         }
         Update: {
@@ -760,12 +772,18 @@ export type Database = {
           contact_note?: string | null
           program_session_id?: string | null
           hours_override?: boolean
-          created_by_person_id?: string
+          created_by_person_id?: string | null
           cancelled_at?: string | null
           cancelled_by_person_id?: string | null
           confirmed_event_id?: string | null
           client_submission_id?: string | null
           created_at?: string
+          source?: string
+          import_source_id?: string | null
+          import_uid?: string | null
+          import_occurrence_start?: string | null
+          import_place?: string | null
+          import_clash?: boolean
           updated_at?: string
         }
         Relationships: [
@@ -782,6 +800,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "people"
             referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "bookings_import_source_id_organization_id_location_id_fkey"
+            columns: ["import_source_id", "organization_id", "location_id"]
+            isOneToOne: false
+            referencedRelation: "schedule_import_sources"
+            referencedColumns: ["id", "organization_id", "location_id"]
           },
           {
             foreignKeyName: "bookings_location_id_organization_id_fkey"
@@ -3540,6 +3565,385 @@ export type Database = {
           },
         ]
       }
+      schedule_import_kind_rules: {
+        Row: {
+          id: string
+          organization_id: string
+          location_id: string
+          source_id: string
+          match_type: string
+          pattern: string
+          kind: string
+          priority: number
+          created_by_person_id: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          location_id: string
+          source_id: string
+          match_type: string
+          pattern: string
+          kind: string
+          priority?: number
+          created_by_person_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          location_id?: string
+          source_id?: string
+          match_type?: string
+          pattern?: string
+          kind?: string
+          priority?: number
+          created_by_person_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "schedule_import_kind_rules_created_by_person_id_organization_id_fkey"
+            columns: ["created_by_person_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "schedule_import_kind_rules_location_id_organization_id_fkey"
+            columns: ["location_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "locations"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "schedule_import_kind_rules_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "schedule_import_kind_rules_source_id_organization_id_location_id_fkey"
+            columns: ["source_id", "organization_id", "location_id"]
+            isOneToOne: false
+            referencedRelation: "schedule_import_sources"
+            referencedColumns: ["id", "organization_id", "location_id"]
+          },
+        ]
+      }
+      schedule_import_place_rules: {
+        Row: {
+          id: string
+          organization_id: string
+          location_id: string
+          source_id: string
+          match_type: string
+          pattern: string
+          space_id: string
+          priority: number
+          created_by_person_id: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          location_id: string
+          source_id: string
+          match_type: string
+          pattern: string
+          space_id: string
+          priority?: number
+          created_by_person_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          location_id?: string
+          source_id?: string
+          match_type?: string
+          pattern?: string
+          space_id?: string
+          priority?: number
+          created_by_person_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "schedule_import_place_rules_created_by_person_id_organization_id_fkey"
+            columns: ["created_by_person_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "schedule_import_place_rules_location_id_organization_id_fkey"
+            columns: ["location_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "locations"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "schedule_import_place_rules_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "schedule_import_place_rules_source_id_organization_id_location_id_fkey"
+            columns: ["source_id", "organization_id", "location_id"]
+            isOneToOne: false
+            referencedRelation: "schedule_import_sources"
+            referencedColumns: ["id", "organization_id", "location_id"]
+          },
+          {
+            foreignKeyName: "schedule_import_place_rules_space_id_organization_id_location_id_fkey"
+            columns: ["space_id", "organization_id", "location_id"]
+            isOneToOne: false
+            referencedRelation: "spaces"
+            referencedColumns: ["id", "organization_id", "location_id"]
+          },
+        ]
+      }
+      schedule_import_runs: {
+        Row: {
+          id: string
+          organization_id: string
+          location_id: string
+          source_id: string
+          trigger: string
+          started_by_person_id: string | null
+          status: string
+          started_at: string
+          finished_at: string | null
+          events_seen: number
+          inserted: number
+          updated: number
+          removed: number
+          skipped: number
+          clashes: number
+          refused_removals: number | null
+          unmatched_places: Json
+          warnings: string[]
+          error: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          location_id: string
+          source_id: string
+          trigger: string
+          started_by_person_id?: string | null
+          status?: string
+          started_at?: string
+          finished_at?: string | null
+          events_seen?: number
+          inserted?: number
+          updated?: number
+          removed?: number
+          skipped?: number
+          clashes?: number
+          refused_removals?: number | null
+          unmatched_places?: Json
+          warnings?: string[]
+          error?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          location_id?: string
+          source_id?: string
+          trigger?: string
+          started_by_person_id?: string | null
+          status?: string
+          started_at?: string
+          finished_at?: string | null
+          events_seen?: number
+          inserted?: number
+          updated?: number
+          removed?: number
+          skipped?: number
+          clashes?: number
+          refused_removals?: number | null
+          unmatched_places?: Json
+          warnings?: string[]
+          error?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "schedule_import_runs_location_id_organization_id_fkey"
+            columns: ["location_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "locations"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "schedule_import_runs_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "schedule_import_runs_source_id_organization_id_location_id_fkey"
+            columns: ["source_id", "organization_id", "location_id"]
+            isOneToOne: false
+            referencedRelation: "schedule_import_sources"
+            referencedColumns: ["id", "organization_id", "location_id"]
+          },
+          {
+            foreignKeyName: "schedule_import_runs_started_by_person_id_organization_id_fkey"
+            columns: ["started_by_person_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "organization_id"]
+          },
+        ]
+      }
+      schedule_import_sources: {
+        Row: {
+          id: string
+          organization_id: string
+          location_id: string
+          name: string
+          provider: string
+          status: string
+          archived_at: string | null
+          default_space_id: string | null
+          default_kind: string
+          window_past_days: number
+          window_future_days: number
+          daysmart_company: string | null
+          secret_masked: string | null
+          secret_updated_at: string | null
+          last_attempt_at: string | null
+          last_synced_at: string | null
+          last_status: string | null
+          last_error: string | null
+          consecutive_failures: number
+          alerted_at: string | null
+          removal_waiver_max: number | null
+          removal_waiver_person_id: string | null
+          removal_waiver_expires_at: string | null
+          lock_run_id: string | null
+          lock_expires_at: string | null
+          created_by_person_id: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          location_id: string
+          name: string
+          provider: string
+          status?: string
+          archived_at?: string | null
+          default_space_id?: string | null
+          default_kind?: string
+          window_past_days?: number
+          window_future_days?: number
+          daysmart_company?: string | null
+          secret_masked?: string | null
+          secret_updated_at?: string | null
+          last_attempt_at?: string | null
+          last_synced_at?: string | null
+          last_status?: string | null
+          last_error?: string | null
+          consecutive_failures?: number
+          alerted_at?: string | null
+          removal_waiver_max?: number | null
+          removal_waiver_person_id?: string | null
+          removal_waiver_expires_at?: string | null
+          lock_run_id?: string | null
+          lock_expires_at?: string | null
+          created_by_person_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          location_id?: string
+          name?: string
+          provider?: string
+          status?: string
+          archived_at?: string | null
+          default_space_id?: string | null
+          default_kind?: string
+          window_past_days?: number
+          window_future_days?: number
+          daysmart_company?: string | null
+          secret_masked?: string | null
+          secret_updated_at?: string | null
+          last_attempt_at?: string | null
+          last_synced_at?: string | null
+          last_status?: string | null
+          last_error?: string | null
+          consecutive_failures?: number
+          alerted_at?: string | null
+          removal_waiver_max?: number | null
+          removal_waiver_person_id?: string | null
+          removal_waiver_expires_at?: string | null
+          lock_run_id?: string | null
+          lock_expires_at?: string | null
+          created_by_person_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "schedule_import_sources_created_by_person_id_organization_id_fkey"
+            columns: ["created_by_person_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "schedule_import_sources_default_space_id_organization_id_location_id_fkey"
+            columns: ["default_space_id", "organization_id", "location_id"]
+            isOneToOne: false
+            referencedRelation: "spaces"
+            referencedColumns: ["id", "organization_id", "location_id"]
+          },
+          {
+            foreignKeyName: "schedule_import_sources_location_id_organization_id_fkey"
+            columns: ["location_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "locations"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "schedule_import_sources_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "schedule_import_sources_removal_waiver_person_id_organization_id_fkey"
+            columns: ["removal_waiver_person_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "organization_id"]
+          },
+        ]
+      }
       schedules: {
         Row: {
           id: string
@@ -5989,7 +6393,7 @@ export type Database = {
       }
       admin_attention: {
         Args: { p_location_id: string }
-        Returns: { overdue_tasks: number | null; uncovered_shifts_48h: number | null; missed_checklists_today: number | null; open_checklists_now: number | null; incidents_waiting: number | null; accidents_waiting: number | null; pending_time_off: number | null; pending_swaps_and_claims: number | null; handoffs_unread_by_me: number | null; over_capacity_today: number | null; coverage_gaps_48h: number | null; open_urgent_requests: number | null; overdue_work_orders: number | null; no_shows_today: number | null; open_punches_over_16h: number | null }[]
+        Returns: { overdue_tasks: number | null; uncovered_shifts_48h: number | null; missed_checklists_today: number | null; open_checklists_now: number | null; incidents_waiting: number | null; accidents_waiting: number | null; pending_time_off: number | null; pending_swaps_and_claims: number | null; handoffs_unread_by_me: number | null; over_capacity_today: number | null; coverage_gaps_48h: number | null; open_urgent_requests: number | null; overdue_work_orders: number | null; no_shows_today: number | null; open_punches_over_16h: number | null; import_sources_failing: number | null }[]
       }
       apply_starter_checklists: {
         Args: { p_location_id: string; p_keys: string[] }
@@ -6208,6 +6612,70 @@ export type Database = {
         Returns: { kind: string; organization_id: string; location_id: string; location_name: string; location_timezone: string; shift_id: string | null; punch_id: string | null; starts_at: string }[]
       }
       worker_time_clock_recipients: {
+        Args: { p_event_id: string }
+        Returns: { person_id: string; reason: string }[]
+      }
+      save_import_source: {
+        Args: { p_source_id: string | null; p_location_id: string; p_name: string; p_provider: string; p_default_space_id?: string | null; p_default_kind?: string | null; p_window_past_days?: number | null; p_window_future_days?: number | null; p_daysmart_company?: string | null }
+        Returns: string
+      }
+      set_import_source_secret: {
+        Args: { p_source_id: string; p_feed_url?: string | null; p_api_key?: string | null; p_api_secret?: string | null }
+        Returns: undefined
+      }
+      set_import_source_status: {
+        Args: { p_source_id: string; p_status: string }
+        Returns: undefined
+      }
+      save_import_place_rule: {
+        Args: { p_rule_id: string | null; p_source_id: string; p_match_type: string; p_pattern: string; p_space_id: string; p_priority?: number | null }
+        Returns: string
+      }
+      delete_import_place_rule: {
+        Args: { p_rule_id: string }
+        Returns: undefined
+      }
+      save_import_kind_rule: {
+        Args: { p_rule_id: string | null; p_source_id: string; p_match_type: string; p_pattern: string; p_kind: string; p_priority?: number | null }
+        Returns: string
+      }
+      delete_import_kind_rule: {
+        Args: { p_rule_id: string }
+        Returns: undefined
+      }
+      confirm_import_removal: {
+        Args: { p_source_id: string; p_max_removals: number }
+        Returns: undefined
+      }
+      start_import_run: {
+        Args: { p_source_id: string; p_trigger: string }
+        Returns: Json
+      }
+      import_schedule_status: {
+        Args: { p_location_id: string }
+        Returns: { source_id: string; name: string; provider: string; status: string; last_synced_at: string | null; last_status: string | null; stale: boolean }[]
+      }
+      import_run_secret: {
+        Args: { p_run_id: string }
+        Returns: Json
+      }
+      apply_import_run: {
+        Args: { p_run_id: string; p_events: Json; p_window_start: string; p_window_end: string; p_complete: boolean; p_unreadable_uids?: string[]; p_skipped?: number; p_unmatched_places?: Json; p_warnings?: string[] }
+        Returns: Json
+      }
+      fail_import_run: {
+        Args: { p_run_id: string; p_error: string | null }
+        Returns: undefined
+      }
+      import_sources_due: {
+        Args: { p_limit?: number }
+        Returns: string[]
+      }
+      worker_import_alert_for_event: {
+        Args: { p_event_id: string }
+        Returns: { source_id: string; organization_id: string; location_id: string; location_name: string; source_name: string; last_status: string | null }[]
+      }
+      worker_import_alert_recipients: {
         Args: { p_event_id: string }
         Returns: { person_id: string; reason: string }[]
       }

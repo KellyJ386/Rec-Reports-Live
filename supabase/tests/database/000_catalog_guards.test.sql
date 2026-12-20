@@ -365,7 +365,13 @@ select is((select coalesce(string_agg(sig, ', ' order by sig), '') from gf
                                  -- open_incident_photo audits every accident photo; record_incident_export audits
                                  'begin_incident_photo', 'finish_incident_photo', 'open_incident_photo', 'remove_incident_photo',
                                  'record_incident_export', 'begin_work_order_photo', 'finish_work_order_photo',
-                                 'open_work_order_photo', 'remove_work_order_photo')),
+                                 'open_work_order_photo', 'remove_work_order_photo',
+                                 -- Lane 10 (schedule imports, 20261224000100): each checks sign-in and facility_schedule
+                                 -- admin (import_schedule_status: view) at the source's location in its body; no secret
+                                 -- is ever returned; start_import_run refuses 'cron' from a signed-in caller
+                                 'save_import_source', 'set_import_source_secret', 'set_import_source_status', 'save_import_place_rule',
+                                 'delete_import_place_rule', 'save_import_kind_rule', 'delete_import_kind_rule',
+                                 'confirm_import_removal', 'start_import_run', 'import_schedule_status')),
   '', 'only the reviewed SECURITY DEFINER functions in public are callable by authenticated through /rpc (add new ones here on purpose)');
 
 select is((select coalesce(string_agg(x, ', '), '') from unnest(array[
@@ -419,7 +425,11 @@ select is((select coalesce(string_agg(x, ', '), '') from unnest(array[
              -- Slice 4d (20261214000100)
              'begin_incident_photo', 'finish_incident_photo', 'open_incident_photo', 'remove_incident_photo',
              'record_incident_export', 'begin_work_order_photo', 'finish_work_order_photo',
-             'open_work_order_photo', 'remove_work_order_photo']) x
+             'open_work_order_photo', 'remove_work_order_photo',
+             -- Lane 10 (20261224000100)
+             'save_import_source', 'set_import_source_secret', 'set_import_source_status', 'save_import_place_rule',
+             'delete_import_place_rule', 'save_import_kind_rule', 'delete_import_kind_rule',
+             'confirm_import_removal', 'start_import_run', 'import_schedule_status']) x
            where not exists (select 1 from gf where gf.nspname = 'public' and gf.proname = x and gf.prosecdef)),
   '', 'the /rpc allowlist has no stale entries');
 
@@ -477,7 +487,11 @@ insert into svc_only values
   -- Phase 5b review fixes (20261212000200): the recovery of checklist work orders a cap held back
   ('public', 'open_missed_checklist_work_orders'),
   -- Phase 5c (20261213000100): the time clock sweep and the notification lookups (ids, place and times only)
-  ('public', 'flag_time_clock_exceptions'), ('public', 'worker_time_clock_for_event'), ('public', 'worker_time_clock_recipients');
+  ('public', 'flag_time_clock_exceptions'), ('public', 'worker_time_clock_for_event'), ('public', 'worker_time_clock_recipients'),
+  -- Lane 10 (20261224000100): the sync (the feed link or key only while a run holds the lock) and the
+  -- failure notification lookups (ids and names only)
+  ('public', 'import_run_secret'), ('public', 'apply_import_run'), ('public', 'fail_import_run'),
+  ('public', 'import_sources_due'), ('public', 'worker_import_alert_for_event'), ('public', 'worker_import_alert_recipients');
 
 select is((select coalesce(string_agg(g.sig, ', ' order by g.sig), '') from gf g
            join svc_only s on s.schema_name = g.nspname and s.proname = g.proname
