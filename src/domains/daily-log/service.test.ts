@@ -33,6 +33,7 @@ vi.mock('@/lib/supabase/server', () => ({
 
 import {
   archiveCategory,
+  findEntryBySubmission,
   listEntries,
   listMyReadEntryIds,
   markHandoffRead,
@@ -170,5 +171,20 @@ describe('daily log service', () => {
     const res = await listMyReadEntryIds(ID, ID2, ['e1', 'e2']);
     expect(res.ok && [...res.data]).toEqual(['e1']);
     expect(filters).toContainEqual(['eq', ['person_id', ID2]]);
+  });
+});
+
+describe('findEntryBySubmission (offline replays)', () => {
+  it("looks up this person's entry by submission id", async () => {
+    rows = [{ id: ID2 }];
+    expect(await findEntryBySubmission(ID, ID2, ID)).toEqual({ ok: true, data: ID2 });
+    expect(filters).toEqual([
+      ['eq', ['organization_id', ID]],
+      ['eq', ['author_person_id', ID2]],
+      ['eq', ['client_submission_id', ID]],
+    ]);
+  });
+  it('answers null when nothing arrived yet', async () => {
+    expect(await findEntryBySubmission(ID, ID2, ID)).toEqual({ ok: true, data: null });
   });
 });

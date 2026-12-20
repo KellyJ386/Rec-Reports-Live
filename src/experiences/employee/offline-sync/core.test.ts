@@ -3,6 +3,10 @@ import { GENERIC_ERROR, TOO_FAST_ERROR } from '@/lib/db-errors';
 import {
   BAD_PLACE,
   NOT_IN_ORG,
+  NO_HEADCOUNT_ACCESS,
+  NO_LOG_ACCESS,
+  NO_PROBLEM_ACCESS,
+  countedAtNoLaterThanNow,
   NOT_YOURS,
   NO_CHECKLIST_ACCESS,
   NO_INCIDENT_ACCESS,
@@ -33,6 +37,11 @@ const VERSION = '77777777-7777-4777-8777-777777777777';
 const SUB = '88888888-8888-4888-8888-888888888888';
 const SUB2 = '99999999-9999-4999-8999-999999999999';
 const NEW_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+const TYPE = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+const SUB3 = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+const SUB4 = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+const SUB5 = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
+const PLACE_ID = 'ffffffff-ffff-4fff-8fff-ffffffffffff';
 
 function deps(over: Partial<SyncDeps> = {}): SyncDeps & { calls: string[] } {
   const calls: string[] = [];
@@ -58,6 +67,13 @@ function deps(over: Partial<SyncDeps> = {}): SyncDeps & { calls: string[] } {
       calls.push(`submit_incident ${loc} ${String(form.get('client_submission_id'))}`);
       return { ok: true as const, data: NEW_ID };
     }),
+    findPlaceSubmission: vi.fn(async () => ({ ok: true as const, data: null })),
+    submitPlace: vi.fn(async (kind, _o, loc: string, form: FormData, countedAt) => {
+      calls.push(
+        `${kind} ${loc} ${String(form.get('client_submission_id'))}${countedAt ? ` ${countedAt}` : ''}`,
+      );
+      return { ok: true as const, data: PLACE_ID };
+    }),
     ...over,
   };
   return Object.assign(d, { calls });
@@ -77,7 +93,46 @@ const incident = (csid = SUB2): SyncRequest['items'][number] => ({
   org_id: ORG,
   answers: [
     ['location_id', LOC],
+    ['incident_type_id', TYPE],
     ['summary', 'Wet floor'],
+  ],
+});
+
+const logEntry = (csid = SUB3): SyncRequest['items'][number] => ({
+  kind: 'log_entry',
+  client_submission_id: csid,
+  org_id: ORG,
+  answers: [
+    ['location_id', LOC],
+    ['category_id', TYPE],
+    ['body', 'Zamboni door sticks'],
+    ['is_handoff', 'yes'],
+  ],
+});
+
+const headcount = (
+  csid = SUB4,
+  countedAt = '2026-12-20T10:00:00.000Z',
+): SyncRequest['items'][number] => ({
+  kind: 'headcount',
+  client_submission_id: csid,
+  org_id: ORG,
+  counted_at: countedAt,
+  answers: [
+    ['location_id', LOC],
+    ['where', `space:${TYPE}`],
+    ['count', '42'],
+  ],
+});
+
+const problem = (csid = SUB5): SyncRequest['items'][number] => ({
+  kind: 'problem_report',
+  client_submission_id: csid,
+  org_id: ORG,
+  answers: [
+    ['location_id', LOC],
+    ['summary', 'Light out in the lobby'],
+    ['urgency', 'normal'],
   ],
 });
 
@@ -214,7 +269,13 @@ describe('runOfflineSync: incidents', () => {
   });
 
   it('refuses a missing location and a lost permission', async () => {
-    const noPlace = { ...incident(), answers: [['summary', 'x']] as [string, string][] };
+    const noPlace = {
+      ...incident(),
+      answers: [
+        ['incident_type_id', TYPE],
+        ['summary', 'x'],
+      ] as [string, string][],
+    };
     expect(await runOfflineSync({ owner: USER, items: [noPlace] }, deps())).toEqual([
       { client_submission_id: SUB2, status: 'refused', message: BAD_PLACE },
     ]);
@@ -387,5 +448,170 @@ describe('body size', () => {
       text: JSON.stringify({ owner: USER, items: [] }),
     });
     expect(await readBodyLimited(null)).toEqual({ ok: true, text: '' });
+  });
+});
+
+describe('Phase 14: syncRequestSchema', () => {
+  it('accepts log entry, headcount and problem report items', () => {
+    expect(
+      syncRequestSchema.safeParse({ owner: USER, items: [logEntry(), headcount(), problem()] })
+        .success,
+    ).toBe(true);
+  });
+
+  it('refuses a headcount without a valid time, unknown keys, a run id and bad ids', () => {
+    const noTime: Record<string, unknown> = { ...headcount() };
+    delete noTime.counted_at;
+    const bad = [
+      { owner: USER, items: [noTime] },
+      { owner: USER, items: [headcount(SUB4, 'yesterday')] },
+      { owner: USER, items: [{ ...logEntry(), counted_at: '2026-12-20T10:00:00.000Z' }] },
+      { owner: USER, items: [{ ...logEntry(), run_id: RUN }] },
+      { owner: USER, items: [{ ...problem(), extra: true }] },
+      { owner: USER, items: [{ ...problem(), org_id: 'org' }] },
+      { owner: USER, items: [{ ...logEntry(), kind: 'log_correction' }] },
+      { owner: USER, items: [{ ...problem(), answers: [['summary', 'x'.repeat(4001)]] }] },
+    ];
+    for (const body of bad) expect(syncRequestSchema.safeParse(body).success).toBe(false);
+  });
+});
+
+describe('Phase 14: runOfflineSync', () => {
+  it('sends each kind at the location in its form, with its own submission id', async () => {
+    const d = deps();
+    const results = await runOfflineSync(
+      { owner: USER, items: [logEntry(), headcount(), problem()] },
+      d,
+    );
+    expect(results).toEqual([
+      { client_submission_id: SUB3, status: 'ok', id: PLACE_ID },
+      { client_submission_id: SUB4, status: 'ok', id: PLACE_ID },
+      { client_submission_id: SUB5, status: 'ok', id: PLACE_ID },
+    ]);
+    expect(d.calls).toEqual([
+      `log_entry ${LOC} ${SUB3}`,
+      `headcount ${LOC} ${SUB4} 2026-12-20T10:00:00.000Z`,
+      `problem_report ${LOC} ${SUB5}`,
+    ]);
+    expect(d.checkPermission).toHaveBeenCalledWith(ORG, LOC, 'daily_log', 'edit');
+    expect(d.checkPermission).toHaveBeenCalledWith(ORG, LOC, 'headcounts', 'edit');
+    expect(d.checkPermission).toHaveBeenCalledWith(ORG, LOC, 'maintenance', 'edit');
+    expect(d.findPlaceSubmission).toHaveBeenCalledWith('log_entry', ORG, PERSON, SUB3);
+  });
+
+  it('answers replayed, without sending again, for what already arrived', async () => {
+    const d = deps({ findPlaceSubmission: async () => ({ ok: true, data: PLACE_ID }) });
+    expect(
+      await runOfflineSync({ owner: USER, items: [logEntry(), headcount(), problem()] }, d),
+    ).toEqual([
+      { client_submission_id: SUB3, status: 'replayed', id: PLACE_ID },
+      { client_submission_id: SUB4, status: 'replayed', id: PLACE_ID },
+      { client_submission_id: SUB5, status: 'replayed', id: PLACE_ID },
+    ]);
+    expect(d.calls).toEqual([]);
+    expect(d.checkPermission).not.toHaveBeenCalled();
+  });
+
+  it('refuses a lost permission with a plain sentence per kind', async () => {
+    const d = deps({ checkPermission: async () => 'no' as const });
+    expect(
+      await runOfflineSync({ owner: USER, items: [logEntry(), headcount(), problem()] }, d),
+    ).toEqual([
+      { client_submission_id: SUB3, status: 'refused', message: NO_LOG_ACCESS },
+      { client_submission_id: SUB4, status: 'refused', message: NO_HEADCOUNT_ACCESS },
+      { client_submission_id: SUB5, status: 'refused', message: NO_PROBLEM_ACCESS },
+    ]);
+    expect(d.calls).toEqual([]);
+  });
+
+  it('refuses an item without a valid location', async () => {
+    const noPlace = { ...problem(), answers: [['summary', 'x']] as [string, string][] };
+    const badPlace = {
+      ...logEntry(),
+      answers: [['location_id', 'not-an-id']] as [string, string][],
+    };
+    expect(await runOfflineSync({ owner: USER, items: [noPlace, badPlace] }, deps())).toEqual([
+      { client_submission_id: SUB5, status: 'refused', message: BAD_PLACE },
+      { client_submission_id: SUB3, status: 'refused', message: BAD_PLACE },
+    ]);
+  });
+
+  it("passes on the form reader's or the database's refusal, and its words only", async () => {
+    const d = deps({
+      submitPlace: async () => ({ ok: false, message: 'An entry needs 1 to 2000 characters' }),
+    });
+    expect(await runOfflineSync({ owner: USER, items: [logEntry()] }, d)).toEqual([
+      {
+        client_submission_id: SUB3,
+        status: 'refused',
+        message: 'An entry needs 1 to 2000 characters',
+      },
+    ]);
+  });
+
+  it('keeps an item to retry on a failed lookup, a write limit or an unexpected error', async () => {
+    const lookup = deps({ checkPermission: async () => 'error' as const });
+    expect((await runOfflineSync({ owner: USER, items: [headcount()] }, lookup))[0]).toEqual({
+      client_submission_id: SUB4,
+      status: 'retry',
+      message: GENERIC_ERROR,
+    });
+    const find = deps({
+      findPlaceSubmission: async () => ({ ok: false, message: GENERIC_ERROR }),
+    });
+    expect((await runOfflineSync({ owner: USER, items: [problem()] }, find))[0]?.status).toBe(
+      'retry',
+    );
+    const limited = deps({ submitPlace: async () => ({ ok: false, message: TOO_FAST_ERROR }) });
+    expect((await runOfflineSync({ owner: USER, items: [logEntry()] }, limited))[0]?.status).toBe(
+      'retry',
+    );
+    const broken = deps({
+      submitPlace: async () => {
+        throw new Error('boom');
+      },
+    });
+    expect(await runOfflineSync({ owner: USER, items: [problem()] }, broken)).toEqual([
+      { client_submission_id: SUB5, status: 'retry', message: GENERIC_ERROR },
+    ]);
+  });
+
+  it("refuses the new kinds saved by someone else's account, or in another organization", async () => {
+    const d = deps({ userId: PERSON });
+    expect(
+      (await runOfflineSync({ owner: USER, items: [logEntry(), headcount(), problem()] }, d)).map(
+        (r) => r.message,
+      ),
+    ).toEqual([NOT_YOURS, NOT_YOURS, NOT_YOURS]);
+    expect(d.calls).toEqual([]);
+    expect(
+      await runOfflineSync({ owner: USER, items: [{ ...problem(), org_id: OTHER_ORG }] }, deps()),
+    ).toEqual([{ client_submission_id: SUB5, status: 'refused', message: NOT_IN_ORG }]);
+  });
+
+  it('never takes a headcount time later than now', async () => {
+    const d = deps();
+    const ahead = new Date(Date.now() + 10 * 60 * 1000).toISOString();
+    await runOfflineSync({ owner: USER, items: [headcount(SUB4, ahead)] }, d);
+    const sent = (d.submitPlace as ReturnType<typeof vi.fn>).mock.calls[0]?.[4] as string;
+    expect(Date.parse(sent)).toBeLessThanOrEqual(Date.now());
+    expect(
+      countedAtNoLaterThanNow('2026-12-20T10:00:00Z', Date.parse('2026-12-20T12:00:00Z')),
+    ).toBe('2026-12-20T10:00:00.000Z');
+    expect(
+      countedAtNoLaterThanNow('2026-12-20T13:00:00Z', Date.parse('2026-12-20T12:00:00Z')),
+    ).toBe('2026-12-20T12:00:00.000Z');
+    expect(
+      countedAtNoLaterThanNow('2026-12-20T12:30:00+01:00', Date.parse('2026-12-20T12:00:00Z')),
+    ).toBe('2026-12-20T11:30:00.000Z');
+  });
+
+  it('leaves a non-incident item sent as an incident (an older worker) to retry', async () => {
+    const d = deps();
+    const asIncident = { ...problem(), kind: 'incident' as const };
+    expect(await runOfflineSync({ owner: USER, items: [asIncident] }, d)).toEqual([
+      { client_submission_id: SUB5, status: 'retry', message: GENERIC_ERROR },
+    ]);
+    expect(d.calls).toEqual([]);
   });
 });
