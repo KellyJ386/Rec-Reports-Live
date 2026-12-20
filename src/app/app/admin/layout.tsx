@@ -30,7 +30,11 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         ...link(a.canSchedule, '/app/admin/schedule', 'Schedule'),
         ...link(a.canScheduleRequests, '/app/admin/schedule/requests', 'Schedule requests'),
         ...link(a.canScheduleAdmin, '/app/admin/positions', 'Positions'),
-        ...link(a.canScheduleAdmin, '/app/admin/qualifications', 'Qualifications'),
+        ...link(
+          a.canScheduleAdmin || a.canCertifications,
+          '/app/admin/qualifications',
+          'Qualifications',
+        ),
         ...link(a.canSchedule, '/app/admin/shift-templates', 'Shift templates'),
         ...link(a.canTimeClock, '/app/admin/time', 'Time clock'),
       ],
@@ -54,6 +58,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         ...link(a.canIncidentChoices, '/app/admin/incident-choices', 'Report choices'),
         ...link(a.canLogCategories, '/app/admin/log-categories', 'Log categories'),
         ...link(a.canHeadcountPoints, '/app/admin/headcount-points', 'Counting points'),
+        ...link(a.canDocuments, '/app/admin/documents', 'Documents'),
       ],
     },
     {

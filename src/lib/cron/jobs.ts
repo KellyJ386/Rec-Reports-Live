@@ -23,7 +23,12 @@ import {
   createWebPushSender,
   deliverNotifications,
 } from '@/domains/communications';
-import { createStaffingHandlers, createStaffingPort } from '@/domains/staffing';
+import {
+  createQualificationExpiryHandlers,
+  createQualificationExpiryPort,
+  createStaffingHandlers,
+  createStaffingPort,
+} from '@/domains/staffing';
 import { createIncidentHandlers, createIncidentPort } from '@/domains/incidents';
 import { createHandoffHandlers, createHandoffPort } from '@/domains/daily-log';
 import { createOverCapacityHandlers, createOverCapacityPort } from '@/domains/headcounts';
@@ -31,6 +36,7 @@ import { createChecklistPort, runChecklistSweep } from '@/domains/checklists';
 import { createBookingHandlers, createBookingPort } from '@/domains/scheduling';
 import { createMaintenanceHandlers, createMaintenancePort } from '@/domains/maintenance';
 import { createTimeClockHandlers, createTimeClockPort } from '@/domains/time-clock';
+import { createDocumentExpiryHandlers, createDocumentExpiryPort } from '@/domains/documents';
 import {
   CHECKLIST_HORIZON_HOURS,
   COVERAGE_WITHIN_HOURS,
@@ -41,6 +47,7 @@ import {
   OVERDUE_SWEEP_LIMIT,
   MISSED_CHECKLIST_LIMIT,
   PREVENTIVE_SWEEP_LIMIT,
+  RECORDS_SWEEP_LIMIT,
   SOFT_BUDGET_MS,
   TIME_CLOCK_SWEEP_LIMIT,
   UNCOVERED_WITHIN_HOURS,
@@ -72,6 +79,11 @@ export async function runDrainOutbox(): Promise<CronSummary> {
       ...createBookingHandlers({ bookings: createBookingPort(client), notifier }),
       ...createMaintenanceHandlers({ maintenance: createMaintenancePort(client), notifier }),
       ...createTimeClockHandlers({ timeClock: createTimeClockPort(client), notifier }),
+      ...createQualificationExpiryHandlers({
+        expiry: createQualificationExpiryPort(client),
+        notifier,
+      }),
+      ...createDocumentExpiryHandlers({ expiry: createDocumentExpiryPort(client), notifier }),
     ],
   });
   const summary = await drainOutbox(createOutboxPort(client), registry, {
@@ -165,4 +177,20 @@ export async function runTimeClock(): Promise<CronSummary> {
   const emitted =
     await createTimeClockPort(createAdminClient()).flagExceptions(TIME_CLOCK_SWEEP_LIMIT);
   return { emitted };
+}
+
+/**
+ * The daily expiry sweeps of slices 7b and 7c: qualification.expiring and document.expiring at 30,
+ * 7 and 1 days and on the day, once per (row, date, step) (the drain turns those into
+ * notifications). Both run even when the first fails; the first failure is then thrown.
+ */
+export async function runRecords(): Promise<CronSummary> {
+  const client = createAdminClient();
+  const [qualifications, documents] = await Promise.allSettled([
+    createQualificationExpiryPort(client).emitReminders(RECORDS_SWEEP_LIMIT),
+    createDocumentExpiryPort(client).emitReminders(RECORDS_SWEEP_LIMIT),
+  ]);
+  if (qualifications.status === 'rejected') throw qualifications.reason;
+  if (documents.status === 'rejected') throw documents.reason;
+  return { qualifications: qualifications.value, documents: documents.value };
 }

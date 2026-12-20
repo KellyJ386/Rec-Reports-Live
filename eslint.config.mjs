@@ -18,6 +18,7 @@ const domains = [
   'scheduling',
   'maintenance',
   'time-clock',
+  'documents',
 ];
 
 const deepDomainImport = (message) => ({

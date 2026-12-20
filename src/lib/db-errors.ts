@@ -39,6 +39,36 @@ export const NO_CHANGE_ERROR =
 
 // Trigger messages raised by our migrations, matched by a lowercase fragment.
 const TRIGGER_MESSAGES: ReadonlyArray<readonly [string, string]> = [
+  // Slices 7b and 7c (20261222000200, 20261222000300): certification expiry and documents. First,
+  // because "invalid days" would otherwise match the older "invalid day". No text repeats a title,
+  // a file name or a description.
+  ['invalid days', 'Choose 0 to 366 days.'],
+  ['enter a title (1 to 200 characters)', 'Enter a title (1 to 200 characters).'],
+  ['the description is at most 2000 characters', 'The description is at most 2000 characters.'],
+  ['choose who can see it', 'Choose who can see it.'],
+  [
+    'this organization has 5000 documents already',
+    'There are 5,000 documents already. Archive some first.',
+  ],
+  ['this document is archived', 'This document is archived. Restore it first.'],
+  [
+    'that file type is not allowed',
+    'That file type is not allowed. Use PDF, Word, Excel, PowerPoint, text, CSV, PNG or JPEG.',
+  ],
+  ['a file is at most 25 mb', 'A file is at most 25 MB.'],
+  [
+    'enter a file name (1 to 200 characters)',
+    'Rename the file (1 to 200 characters) and try again.',
+  ],
+  ['this upload took too long; add the file again', 'That took too long. Add the file again.'],
+  ['versions already', 'This document has 200 versions already.'],
+  [
+    'wait for the other uploads of this document to finish',
+    'Another file for this document is still uploading. Wait a minute and try again.',
+  ],
+  ['the file did not arrive', 'The file did not arrive. Try again.'],
+  ['the file is not what was sent; add it again', 'The file did not arrive whole. Add it again.'],
+  ['this file has changed since it was added', 'This file has changed since it was added.'],
   // Phase 4b (20261209000100): incidents and accidents. No text here ever holds a value from a
   // report, and none of these sentences repeats one. They come first because a few share a
   // shorter older fragment ("this location is archived", "that change is not allowed").

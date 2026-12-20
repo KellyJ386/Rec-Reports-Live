@@ -33,7 +33,9 @@ export {
   listSwapCandidates,
   positionShiftsMissingQualification,
   listClaimsAwaitingDecision,
+  listExpiringQualifications,
   listMyAvailability,
+  listMyExpiringQualifications,
   listMyClaims,
   listMySwaps,
   listMyTimeOff,
@@ -67,6 +69,8 @@ export type {
   AvailabilityRow,
   ClaimRow,
   ClaimableShift,
+  ExpiringQualificationRow,
+  MyExpiringQualificationRow,
   PersonQualificationRow,
   PositionRow,
   QualificationRow,
@@ -95,3 +99,21 @@ export type {
   StaffingPort,
   StaffingRecipient,
 } from './worker/types';
+
+// Certification expiry reminders (slice 7b). Composed in src/lib/cron.
+export {
+  ADMIN_QUALIFICATION_FALLBACK,
+  OWN_QUALIFICATION_FALLBACK,
+  QUALIFICATION_EXPIRY_EVENT_TYPE,
+  QUALIFICATION_EXPIRY_HANDLER_NAME,
+  QUALIFICATION_EXPIRY_KIND,
+  createQualificationExpiryHandlers,
+  createQualificationExpiryPort,
+  qualificationExpiryLink,
+  qualificationExpiryTitle,
+} from './worker/qualification-expiry';
+export type {
+  QualificationExpiryPlace,
+  QualificationExpiryPort,
+  QualificationExpiryRecipient,
+} from './worker/qualification-expiry';

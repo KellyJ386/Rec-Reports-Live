@@ -405,3 +405,39 @@ Migration `20261214000100_photos_and_incident_pdf`. Photos of incidents, acciden
 - RPCs: `begin_incident_photo`, `finish_incident_photo`, `open_incident_photo`, `remove_incident_photo`, `record_incident_export`, `begin_work_order_photo`, `finish_work_order_photo`, `open_work_order_photo`, `remove_work_order_photo`. Write limits `photo_add`, `photo_remove`, `report_export`.
 - No event. Incident tables still never reference a maintenance table, and the other way round.
 
+
+## Slices 7b and 7c schema (built)
+
+Migrations `20261222000200_certification_expiry` (7b) and `20261222000300_documents` (7c); plan `docs/plans/phase-7-records.md`. Same conventions as Phase 5: composite FKs, immutable ids and scope columns, server timestamps, RLS with SELECT policies only (every write is a SECURITY DEFINER RPC), `zz_audit` on every public table, no table privileges for service_role (the worker uses `worker_*` functions). Access rules and RPC contracts: `docs/SECURITY.md` ("Certification expiry and documents").
+
+| Table | Scope | Notes that differ from the obvious |
+| --- | --- | --- |
+| `private.qualification_expiry_reminders` | organization (private schema) | The 7b ledger: one row per reminder sent, `unique (person_qualification_id, expires_on, step)`, `event_id`. FK to `person_qualifications` with `on delete cascade`. RLS on, no policy, no grant. A renewed date (a new `expires_on`) has no rows, so it starts fresh. |
+| `document_categories` | organization | `key` (`^[a-z][a-z0-9_]{0,62}$`, unique per organization), `label` 1-100, `sort_order`, `archived_at`. Eleven seeded for every organization (emergency action plan, employee handbook, staff manual, policy, safety, SOP, permit, inspection certificate, insurance, warranty, other) by `private.seed_document_categories`, run from its own AFTER INSERT trigger on `organizations` (`organizations_document_categories`; the bootstrap trigger is unchanged) and backfilled. No screen edits them yet. |
+| `documents` | organization or location | `location_id` null = the whole organization. `category_id`, `title` 1-200, `description` <= 2000, `audience` everyone / admins, `expires_on` (the last valid day, or null), `current_version_no` 0-200 (0 = no file yet), `created_by_person_id`, `client_submission_id` (unique per creator), `archived_at` / `archived_by_person_id`. Immutable: `id`, `organization_id`, `location_id`, `created_by_person_id`, `client_submission_id`. At most 5,000 per organization. |
+| `document_versions` | the document's | Append-only once ready (`private.tg_document_versions_append_only`; `tg_append_only` on delete and truncate, cascade-aware). `version_no` 1-200 (null while pending; `unique (document_id, version_no)`), `storage_path` (unique; `<organization>/<document>/<version>.<ext>` by CHECK), `file_name` (no slash, backslash or control character), `mime_type`, `byte_size` 1-26,214,400 (declared at reserve, checked at finish), `object_etag`, `status` pending / ready, `uploaded_by_person_id`, `client_submission_id` (unique per uploader), `ready_at`. At most 5 pending per document. |
+| `private.document_expiry_reminders` | the document's (private schema) | The 7c ledger, `unique (document_id, expires_on, step)`, like the 7b one. |
+
+**File types** (`private.document_file_types()`, mirrored in `src/domains/documents/logic.ts` and the bucket's `allowed_mime_types`): pdf, doc, docx, xls, xlsx, ppt, pptx, txt, csv, png, jpg (jpeg). 25 MB (26,214,400 bytes) a file. Bucket `documents` (private).
+
+**Reminder steps.** `private.expiry_step_for(days)`: 0 on the last valid day, 1 the day before, 7 for 2-7 days, 30 for 8-30 days, none otherwise. Days are counted in the organization's time zone for qualifications (`private.organization_today`) and in the location's (or the organization's for an organization-wide document) for documents (`private.document_today`). So a sweep that missed a day sends the step it is now in (one at 6 days left sends the 7-day step), and each (row, expires_on, step) is sent once.
+
+**Sweeps** (service_role only, not scheduled by these migrations; meant for `/api/cron/records`, daily):
+
+- `emit_qualification_expiry_reminders(p_limit default 500)` (1-5000): person qualifications with a step today, of an active member, a qualification and a person not archived, without a ledger row; at most 200 events per organization per hour (bucket `qualification.expiring`). The cap is checked before the ledger row is written, so a held-back reminder is sent by a later run. Returns the number of events.
+- `emit_document_expiry_reminders(p_limit default 500)`: documents not archived, at an active location with `documents` on (or organization-wide), with a step today and no ledger row; at most 100 per location (or per organization for organization-wide ones) per hour (bucket `document.expiring`), same cap rule.
+
+**Counts for the admin home** (not added here; the wiring migration adds them to `admin_attention`): see `docs/SECURITY.md`.
+
+Seeded defaults (restated): `certifications` view / admin / admin and `documents` view / edit / admin (staff / manager / admin). Write limits added: `document_edit` 60 / 10 min (create, update, archive), `document_upload` 30 / 10 min (begin a version).
+
+### Outbox event types emitted by slices 7b and 7c (schema_version 1)
+
+Neither is a workflow trigger. No payload carries a name, a title, a description or a file name.
+
+| Type | Entity | Emitted by | Payload |
+| --- | --- | --- | --- |
+| `qualification.expiring` | `person_qualifications` (location null) | `emit_qualification_expiry_reminders`, once per (row, expires_on, step) | `person_qualification_id, person_id, qualification_id, expires_on, step` |
+| `document.expiring` | `documents` (the document's location) | `emit_document_expiry_reminders`, once per (document, expires_on, step) | `document_id, location_id, expires_on, step` |
+
+Handlers (drained by `/api/cron/drain-outbox`): `qualification.expiring` -> `worker_qualification_expiry_recipients` (the person, reason `own`, when they hold `certifications` view; certifications admins over the person, reason `certifications_admin`; nobody once the row is gone, renewed, archived or the person left), titled "Your <qualification> expires in 7 days" / "Someone's <qualification> expires in 7 days" (`src/domains/staffing/worker/qualification-expiry.ts`). `document.expiring` -> `worker_document_expiry_recipients` (documents admins of the document's scope; nobody once it is archived or its date changed), titled "<title> expires in 7 days (<location>)" (`src/domains/documents/worker/expiry.ts`).
