@@ -563,6 +563,51 @@ const TRIGGER_MESSAGES: ReadonlyArray<readonly [string, string]> = [
   ['a photo must be a jpeg of at most 2 mb', 'The photo is too big. Try a smaller one.'],
   ['this upload took too long; add the photo again', 'That took too long. Add the photo again.'],
   ['this photo has changed since it was added', 'This photo has changed since it was added.'],
+  // Lane 10 (20261224000100): outside schedule imports. The names of sources and spaces appear
+  // only in the two "as written" refusals below (mapDbError); no text repeats a link or a key.
+  ['active net is not available yet', 'ACTIVE Net is not available yet.'],
+  ['choose where the schedule comes from', 'Choose a feed link, a file or DaySmart.'],
+  ['look back 0 to 31 days', 'Days back must be a number from 0 to 31.'],
+  ['look ahead 1 to 400 days', 'Days ahead must be a number from 1 to 400.'],
+  [
+    'a daysmart company is only for daysmart sources',
+    'A company code is only for DaySmart.',
+  ],
+  [
+    'a daysmart company has at most 100 characters',
+    'The company code has at most 100 characters.',
+  ],
+  ['this source is archived', 'This source is archived. It cannot be changed.'],
+  ['the kind of source cannot change', 'The kind of source cannot change. Add a new source.'],
+  [
+    'a source with that name already exists here',
+    'A source with that name already exists at this location.',
+  ],
+  ['a file source has no link or key', 'A file source has no link or key. Upload a file instead.'],
+  ['a calendar feed takes a link only', 'A calendar feed takes a link only.'],
+  ['daysmart takes a key and a secret, not a link', 'DaySmart takes a key and a secret, not a link.'],
+  ['enter the daysmart key and secret', 'Enter the DaySmart key and secret.'],
+  ['add the calendar link', 'Enter the feed link.'],
+  ['the link is at most 2,000 characters', 'That link is too long.'],
+  ['the link cannot contain spaces', 'The feed link cannot have spaces or hidden characters.'],
+  ['the link must start with https://', 'The feed link must start with https:// (or webcal://).'],
+  ['the link has no address', 'That link has no address.'],
+  [
+    'the link cannot hold a user name or password',
+    'The feed link cannot have a user name or password in it.',
+  ],
+  ['choose is, starts with or contains', 'Choose is, starts with or contains.'],
+  ['a pattern needs 1 to 200 characters', 'A pattern needs 1 to 200 characters.'],
+  ['the priority is 0 to 1000', 'The priority is a number from 0 to 1000.'],
+  [
+    'choose how many bookings may be removed (1 to 5,000)',
+    'Choose how many bookings may be removed (1 to 5,000).',
+  ],
+  ['this source reads a link, not a file', 'This source reads a link, not a file.'],
+  ['upload a file for this source', 'Upload a file for this source.'],
+  ['choose active, paused or archived', 'Choose active, paused or archived.'],
+  ['this import run is not running', 'That sync is no longer running.'],
+  ['the source was paused or archived during the sync', 'The source was paused or archived during the sync.'],
 ];
 
 const RULE_DETAIL_TEXT: Readonly<Record<string, string>> = {
@@ -578,6 +623,8 @@ const RULE_DETAIL_TEXT: Readonly<Record<string, string>> = {
   too_many_lookups: 'There are already 100 choices in that list. Archive one.',
   too_many_categories: 'There are already 50 categories. Archive one first.',
   too_many_points: 'This location already has 100 counting points. Archive one first.',
+  too_many_import_sources: 'This location already has 10 schedule sources. Archive one first.',
+  too_many_import_rules: 'This source already has 200 rules of that kind. Delete one first.',
   too_many_booking_tasks: 'There are already 5 tasks for this kind of booking.',
   too_many_coverage_rules: 'This location already has 100 coverage rules. Archive one first.',
   too_many_assets: 'This location already has 5,000 assets. Archive some first.',
@@ -596,7 +643,17 @@ const SHOW_AS_WRITTEN_DETAILS: ReadonlySet<string> = new Set([
   'closed',
   'outside_hours',
   'space_has_bookings',
+  // Schedule imports: "Court A has 3 bookings made here. Cancel or move them first."
+  'native_bookings_on_space',
 ]);
+
+/**
+ * 42501 DETAIL codes of schedule imports: "This booking comes from an outside schedule. Change it
+ * there." and "<space> gets its schedule from <source>. Book it there." name a space and a source,
+ * never a title or a link; shown as the database wrote them.
+ */
+const SHOW_AS_WRITTEN_DENIALS: ReadonlySet<string> = new Set(['imported_booking', 'imported_space']);
+const IMPORTED_BOOKING_ERROR = 'This booking comes from an outside schedule. Change it there.';
 
 /**
  * A 23P01 from the booking functions reads "Court A is already booked Fri Dec 11, 6:00 PM to
@@ -660,6 +717,15 @@ export function mapDbError(
   if (code === '22023') {
     const rule = RULE_DETAIL_TEXT[(error.details ?? '').trim()];
     if (rule) return rule;
+  }
+  if (code === '42501') {
+    const detail = (error.details ?? '').trim();
+    const text = (error.message ?? '').trim();
+    if (SHOW_AS_WRITTEN_DENIALS.has(detail)) {
+      return detail === 'imported_booking' || text === '' || text.length > 300
+        ? IMPORTED_BOOKING_ERROR
+        : text;
+    }
   }
   if (code === 'PT429' || code === '429' || error.status === 429) return TOO_FAST_ERROR;
   if (code === '54000') return 'That is over the limit. Remove something and try again.';

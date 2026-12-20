@@ -113,6 +113,8 @@ export const daysmartSecretSchema = z.strictObject({
 /** "Test connection": a typed link on a location, nothing saved. */
 export const testFeedSchema = z.strictObject({
   location_id: ID,
+  /** A saved source of that location: its place and kind rules are used to map the events. */
+  source_id: optionalId,
   feed_url: feedSecretSchema.shape.feed_url,
   default_space_id: optionalId,
   default_kind: kind.optional(),
@@ -136,7 +138,7 @@ export const confirmRemovalSchema = z.strictObject({
     .number('The number of bookings is not valid')
     .int('The number of bookings is not valid')
     .min(1, 'The number of bookings is not valid')
-    .max(100000, 'The number of bookings is not valid'),
+    .max(5000, 'The number of bookings is not valid'),
 });
 
 // ---- rules ----

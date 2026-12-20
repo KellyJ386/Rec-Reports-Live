@@ -21,7 +21,14 @@ const importers = files(SRC)
   .map((f) => relative(SRC, f).split('\\').join('/'))
   .sort();
 
-const ALLOWLIST = ['domains/identity/provisioning.ts', 'lib/cron/jobs.ts', 'lib/rate-limit.ts'];
+const ALLOWLIST = [
+  'domains/identity/provisioning.ts',
+  // "Sync now" / a file upload: the person's own session starts the run, the service role
+  // finishes it. Only schedule-imports/service.ts may import it (tested below).
+  'domains/schedule-imports/sync-admin.ts',
+  'lib/cron/jobs.ts',
+  'lib/rate-limit.ts',
+];
 
 function importersOf(pattern: RegExp): string[] {
   return files(SRC)
@@ -58,6 +65,12 @@ describe('service-role client usage', () => {
         (f.startsWith('app/') && !f.startsWith('app/api/cron/')),
     );
     expect(forbidden).toEqual([]);
+  });
+  it('the person-started sync (sync-admin) is imported only by the imports service, which checks the admin first', () => {
+    const users = importersOf(/from\s+['"]\.\/sync-admin['"]/);
+    expect(users).toEqual(['domains/schedule-imports/service.ts']);
+    const calls = importersOf(/\bsyncAsPerson\(/).filter((f) => !f.endsWith('sync-admin.ts'));
+    expect(calls).toEqual(['domains/schedule-imports/service.ts']);
   });
   it('the worker modules never create a client themselves', () => {
     const makers = importersOf(/createAdminClient|SUPABASE_SERVICE_ROLE_KEY/).filter((f) =>

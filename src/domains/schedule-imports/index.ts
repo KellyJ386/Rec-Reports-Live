@@ -22,3 +22,54 @@ export type {
   SyncFile,
   SyncOutcome,
 } from './sync-core';
+
+// Services (reads through RLS, every change an RPC) and "Sync now" / "Test connection".
+export {
+  RUNS_SHOWN,
+  confirmRemoval,
+  deleteKindRule,
+  deletePlaceRule,
+  getSource,
+  importScheduleStatus,
+  listKindRules,
+  listPlaceRules,
+  listRuns,
+  listSources,
+  placeSuggestions,
+  saveKindRule,
+  savePlaceRule,
+  saveSource,
+  setDaysmartKeys,
+  setFeedLink,
+  setSourceStatus,
+  syncNow,
+  testFeed,
+  uploadFile,
+} from './service';
+export type {
+  ImportStatusRow,
+  KindRuleRow,
+  PlaceRuleRow,
+  RunRow,
+  SourceRow,
+  SyncSummary,
+  TestLocation,
+  UploadInput,
+} from './service';
+
+// The cron's sweep (server-only; composed in src/lib/cron).
+export { DUE_SOURCES_LIMIT, runDueImports } from './sync';
+
+// Background worker (the failure alert). Composed in src/lib/cron.
+export {
+  IMPORT_ALERT_HANDLER_NAME,
+  IMPORT_ALERT_KIND,
+  IMPORT_ALERT_TITLE,
+  IMPORT_EVENT_TYPES,
+  createImportAlertHandler,
+  createImportHandlers,
+  importAlertLink,
+  importAlertTitle,
+} from './worker/handlers';
+export { createImportAlertPort } from './worker/supabase-ports';
+export type { ImportAlertNotifier, ImportAlertPlace, ImportAlertPort, ImportAlertRecipient } from './worker/types';

@@ -233,7 +233,7 @@ describe('messages', () => {
   it('words a run that did not start', () => {
     expect(describeNotStarted('rate_limited', 90)).toMatch(/90 seconds/);
     expect(describeNotStarted('rate_limited')).toMatch(/couple of minutes/);
-    for (const s of ['locked', 'inactive', 'not_found'] as const)
+    for (const s of ['locked', 'inactive', 'not_found', 'no_secret'] as const)
       expect(describeNotStarted(s)).toMatch(/\S/);
   });
   it('caps warnings at 20 of 200 characters', () => {

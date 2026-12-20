@@ -70,7 +70,7 @@ export type SyncOutcome =
     }
   | { status: 'error'; runId: string; message: string }
   | { status: 'rate_limited'; retryAfterSeconds?: number; message: string }
-  | { status: 'locked' | 'inactive' | 'not_found'; message: string };
+  | { status: 'locked' | 'inactive' | 'not_found' | 'no_secret'; message: string };
 
 /** [now - past days, now + future days). */
 export function windowFor(

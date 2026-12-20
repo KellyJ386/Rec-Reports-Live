@@ -31,10 +31,15 @@ export type BookingRow = Pick<
   | 'setup_minutes'
   | 'cleanup_minutes'
   | 'status'
+  | 'source'
+  | 'import_clash'
 >;
-/** The detail page also reads whether hours were overridden and when it was cancelled. */
+/**
+ * The detail page also reads whether hours were overridden, when it was cancelled and, for an
+ * imported booking, the source it came from (the name comes from import_schedule_status).
+ */
 export type BookingDetail = BookingRow &
-  Pick<Tables<'bookings'>, 'hours_override' | 'cancelled_at'>;
+  Pick<Tables<'bookings'>, 'hours_override' | 'cancelled_at' | 'import_source_id'>;
 /** A booking's contact: only for facility_schedule editors, through booking_contact. */
 export type BookingContact = { contact_name: string | null; contact_note: string | null };
 export type SeriesRow = Pick<
@@ -92,9 +97,9 @@ export type CoverageGap = {
 };
 
 const BOOKING_COLUMNS =
-  'id, location_id, space_id, series_id, title, kind, start_at, end_at, setup_minutes, cleanup_minutes, status';
+  'id, location_id, space_id, series_id, title, kind, start_at, end_at, setup_minutes, cleanup_minutes, status, source, import_clash';
 // Never contact_name or contact_note (and never *): authenticated cannot select those columns.
-const DETAIL_COLUMNS = `${BOOKING_COLUMNS}, hours_override, cancelled_at`;
+const DETAIL_COLUMNS = `${BOOKING_COLUMNS}, hours_override, cancelled_at, import_source_id`;
 const SERIES_COLUMNS =
   'id, location_id, space_id, title, kind, days_of_week, start_time, duration_minutes, starts_on, ends_on, booking_count, cancelled_from';
 const TEMPLATE_COLUMNS =

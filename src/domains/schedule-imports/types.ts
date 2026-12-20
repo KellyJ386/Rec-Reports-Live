@@ -249,7 +249,7 @@ export type RunConfig = {
 
 export type StartResult =
   | { status: 'started'; runId: string; config: RunConfig }
-  | { status: 'locked' | 'inactive' | 'not_found'; retryAfterSeconds?: number }
+  | { status: 'locked' | 'inactive' | 'not_found' | 'no_secret'; retryAfterSeconds?: number }
   | { status: 'rate_limited'; retryAfterSeconds?: number };
 
 /** `import_run_secret(p_run_id)`: a feed URL, or a DaySmart key pair. Never logged or returned. */

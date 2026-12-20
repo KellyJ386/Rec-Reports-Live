@@ -40,6 +40,11 @@ const SPECS: readonly Spec[] = [
     path: '/app/admin/facility',
   },
   {
+    key: 'import_sources_failing',
+    label: 'Schedule imports that need attention',
+    path: '/app/admin/facility/imports',
+  },
+  {
     key: 'open_urgent_requests',
     label: 'Urgent problem reports waiting',
     path: '/app/admin/maintenance',

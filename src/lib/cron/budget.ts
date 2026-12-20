@@ -37,3 +37,9 @@ export const MISSED_CHECKLIST_LIMIT = 200;
  * database allows 1 to 5000; the job runs every 15 minutes).
  */
 export const TIME_CLOCK_SWEEP_LIMIT = 500;
+/**
+ * Schedule imports synced per run of the hourly job (the database allows 1 to 100). Each sync can
+ * take up to a minute (a 10-second fetch, then one database transaction), so the job also stops
+ * starting sources at the soft budget; whatever is left stays due for the next hour.
+ */
+export const IMPORT_SYNC_LIMIT = 20;

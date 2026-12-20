@@ -222,7 +222,7 @@ export function describeCounts(c: ApplyCounts): string {
 
 /** What a person sees when `start_import_run` did not start a run. */
 export function describeNotStarted(
-  status: 'locked' | 'inactive' | 'not_found' | 'rate_limited',
+  status: 'locked' | 'inactive' | 'not_found' | 'no_secret' | 'rate_limited',
   retryAfterSeconds?: number,
 ): string {
   switch (status) {
@@ -232,6 +232,8 @@ export function describeNotStarted(
       return 'This source is paused or archived. Turn it on to sync.';
     case 'not_found':
       return 'That source could not be found.';
+    case 'no_secret':
+      return WORDING.no_secret;
     case 'rate_limited':
       return retryAfterSeconds
         ? `Synced a moment ago. You can sync again in ${plural(retryAfterSeconds, 'second')}.`
