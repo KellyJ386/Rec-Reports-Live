@@ -25,3 +25,33 @@ export function Chip({
     </span>
   );
 }
+
+/** "Critical" or "Important" for a notice or notification; nothing for a normal one. */
+export function UrgencyChip({ urgency }: { urgency: string }) {
+  if (urgency === 'critical') return <Chip tone="danger">Critical</Chip>;
+  if (urgency === 'high') return <Chip tone="warn">Important</Chip>;
+  return null;
+}
+
+/** A dot for something not read yet, with the word for screen readers. */
+export function UnreadDot() {
+  return (
+    <span className="inline-flex items-center">
+      <span aria-hidden="true" className="size-2.5 rounded-full bg-brand" />
+      <span className="sr-only">New: </span>
+    </span>
+  );
+}
+
+/** A round tile with a person's first initial. */
+export function Initial({ name }: { name: string }) {
+  const letter = name.trim().charAt(0).toUpperCase() || '?';
+  return (
+    <span
+      aria-hidden="true"
+      className="grid size-10 shrink-0 place-items-center rounded-full bg-brand-soft font-bold text-brand"
+    >
+      {letter}
+    </span>
+  );
+}

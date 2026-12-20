@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { Chip, UrgencyChip } from '@/experiences/ui/chip';
 import { notFound } from 'next/navigation';
 import { ErrorMessage, Pager } from '@/experiences/admin/ui';
 import { getLocationMap, requireStaffArea } from '@/experiences/employee/access';
@@ -10,7 +11,6 @@ import {
   needsAcknowledgment,
   orderNoticesForReader,
   pageOf,
-  urgencyFlag,
 } from '@/domains/communications';
 import { getOrganizationSettings } from '@/domains/organizations';
 
@@ -45,20 +45,21 @@ export default async function NoticesPage({
       <ul>
         {shown.rows.map((n) => (
           <li key={n.id}>
-            <p>
-              <Link href={`/app/notices/${n.id}`}>
-                {urgencyFlag(n.urgency)}
+            <p className="flex flex-wrap items-center gap-2 font-bold">
+              <Link href={`/app/notices/${n.id}`} className="text-ink no-underline hover:underline">
                 {n.title}
               </Link>
+              <UrgencyChip urgency={n.urgency} />
+              {needsAcknowledgment(n, acked) ? (
+                <Chip tone="warn">Confirm you read it</Chip>
+              ) : n.requires_acknowledgment ? (
+                <Chip tone="ok">Read and confirmed</Chip>
+              ) : null}
             </p>
-            <p>
-              {n.publish_at ? `Posted ${formatInZone(n.publish_at, tz)}. ` : ''}
-              {n.location_id ? `${locations.get(n.location_id)?.name ?? 'A location'}. ` : ''}
-              {needsAcknowledgment(n, acked)
-                ? 'You still need to confirm you have read this.'
-                : n.requires_acknowledgment
-                  ? 'You have confirmed you read this.'
-                  : ''}
+            <p className="mt-1 text-sm text-muted">
+              {n.publish_at ? `Posted ${formatInZone(n.publish_at, tz)}` : ''}
+              {n.publish_at && n.location_id ? ' · ' : ''}
+              {n.location_id ? (locations.get(n.location_id)?.name ?? 'A location') : ''}
             </p>
           </li>
         ))}

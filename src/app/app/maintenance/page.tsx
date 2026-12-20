@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { Chip } from '@/experiences/ui/chip';
 import { notFound } from 'next/navigation';
 import { ErrorMessage } from '@/experiences/admin/ui';
 import { getLocationMap, requireStaffArea } from '@/experiences/employee/access';
@@ -46,7 +47,9 @@ export default async function MaintenancePage({
       <h1>Maintenance</h1>
       {firstParam(sp.reported) === '1' ? <p role="status">Sent. Thank you.</p> : null}
       <p>
-        <Link href="/app/report/problem">Report a problem</Link>
+        <Link href="/app/report/problem" className="btn btn-primary">
+          Report a problem
+        </Link>
       </p>
 
       <h2>My work orders</h2>
@@ -54,15 +57,31 @@ export default async function MaintenancePage({
       <ul>
         {working.map((o) => (
           <li key={o.id}>
-            <Link href={`/app/maintenance/orders/${o.id}`}>{o.title}</Link>
-            <br />
-            {placeOf(o.location_id)}. {workOrderStatusLabel(o.status)}. {priorityLabel(o.priority)}{' '}
-            priority.{' '}
-            {o.due_on
-              ? `Due ${formatDateOnly(o.due_on)}${
-                  isOverdue(o, localDate(now, zoneOf(o.location_id))) ? ' (overdue)' : ''
-                }.`
-              : 'No due date.'}
+            <p className="font-bold">
+              <Link
+                href={`/app/maintenance/orders/${o.id}`}
+                className="text-ink no-underline hover:underline"
+              >
+                {o.title}
+              </Link>
+            </p>
+            <p className="mt-1.5 flex flex-wrap items-center gap-1.5 text-sm">
+              <Chip tone="brand">{workOrderStatusLabel(o.status)}</Chip>
+              <Chip
+                tone={
+                  o.priority === 'urgent' ? 'danger' : o.priority === 'high' ? 'warn' : 'neutral'
+                }
+              >
+                {priorityLabel(o.priority)} priority
+              </Chip>
+              {o.due_on && isOverdue(o, localDate(now, zoneOf(o.location_id))) ? (
+                <Chip tone="danger">Overdue</Chip>
+              ) : null}
+            </p>
+            <p className="mt-1 text-sm text-muted">
+              {placeOf(o.location_id)} ·{' '}
+              {o.due_on ? `Due ${formatDateOnly(o.due_on)}` : 'No due date'}
+            </p>
           </li>
         ))}
       </ul>
@@ -84,15 +103,20 @@ export default async function MaintenancePage({
       <ul>
         {mine.map((r) => (
           <li key={r.id}>
-            {requestStatusLabel(r.status)}. {urgencyLabel(r.urgency)}. {placeOf(r.location_id)},{' '}
-            {formatInZone(r.created_at, zoneOf(r.location_id))}.
-            <br />
-            {r.summary}
+            <p className="flex flex-wrap items-center gap-1.5 text-sm">
+              <Chip tone={r.status === 'declined' ? 'neutral' : 'brand'}>
+                {requestStatusLabel(r.status)}
+              </Chip>
+              <Chip tone={r.urgency === 'urgent' ? 'danger' : 'neutral'}>
+                {urgencyLabel(r.urgency)}
+              </Chip>
+            </p>
+            <p className="mt-1.5">{r.summary}</p>
+            <p className="mt-0.5 text-sm text-muted">
+              {placeOf(r.location_id)}, {formatInZone(r.created_at, zoneOf(r.location_id))}
+            </p>
             {r.status === 'declined' && r.decline_reason ? (
-              <>
-                <br />
-                Why it was declined: {r.decline_reason}
-              </>
+              <p className="mt-1 text-sm">Why it was declined: {r.decline_reason}</p>
             ) : null}
           </li>
         ))}

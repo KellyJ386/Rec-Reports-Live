@@ -1,4 +1,6 @@
 import Link from 'next/link';
+import { Chip } from '@/experiences/ui/chip';
+import { LocationLinks } from '@/experiences/facility/ui';
 import { notFound } from 'next/navigation';
 import { ErrorMessage, Pager } from '@/experiences/admin/ui';
 import { ActionForm } from '@/experiences/admin/action-form';
@@ -119,31 +121,13 @@ async function LogBody({
 
   return (
     <>
-      {places.length > 1 ? (
-        <p>
-          Location:{' '}
-          {places.map((l, i) => (
-            <span key={l.id}>
-              {i > 0 ? ' | ' : ''}
-              {l.id === location.id ? (
-                <strong>{l.name}</strong>
-              ) : (
-                <Link href={buildHref('/app/log', { location: l.id })}>{l.name}</Link>
-              )}
-            </span>
-          ))}
-        </p>
-      ) : (
-        <p>Location: {location.name}</p>
-      )}
-      <p>
-        Today at {location.name} ({today})
-      </p>
+      <LocationLinks places={places} currentId={location.id} path="/app/log" />
+      <p className="-mt-2 mb-4 text-sm text-muted">Today, {today}</p>
       {added ? <p role="status">Added to the log.</p> : null}
 
       {canEdit ? (
-        <section id="add">
-          <h2>{correcting ? 'Correct an entry' : 'Add to log'}</h2>
+        <section id="add" className="card my-4 p-4">
+          <h2 className="text-lg font-bold">{correcting ? 'Correct an entry' : 'Add to log'}</h2>
           {correcting ? (
             <p>
               This adds a new entry that corrects an earlier one. The earlier entry stays.{' '}
@@ -195,7 +179,9 @@ async function LogBody({
                 next shift
               </label>
             </p>
-            <p>Do not write injury or medical details here. Use an accident report.</p>
+            <p className="text-sm text-muted">
+              Do not write injury or medical details here. Use an accident report.
+            </p>
           </FillForm>
         </section>
       ) : null}
@@ -205,18 +191,24 @@ async function LogBody({
       <ul>
         {rows.map((e) => (
           <li key={e.id}>
-            <p>
-              {unread.has(e.id) ? <strong>Handoff, not read yet. </strong> : null}
-              {e.is_handoff && !unread.has(e.id) ? <strong>Handoff. </strong> : null}
-              {isLogAdmin && e.is_handoff && e.events_capped ? (
-                <strong>Alert held back. </strong>
+            <p className="flex flex-wrap items-center gap-1.5">
+              <strong>{categoryName.get(e.category_id) ?? 'Entry'}</strong>
+              {e.space_id && spaceName.get(e.space_id) ? (
+                <span className="text-muted">· {spaceName.get(e.space_id)}</span>
               ) : null}
-              {categoryName.get(e.category_id) ?? 'Entry'}
-              {e.space_id && spaceName.get(e.space_id) ? `, ${spaceName.get(e.space_id)}` : ''}
-              <br />
+              {unread.has(e.id) ? <Chip tone="brand">Handoff, not read yet</Chip> : null}
+              {e.is_handoff && !unread.has(e.id) ? <Chip>Handoff</Chip> : null}
+              {isLogAdmin && e.is_handoff && e.events_capped ? (
+                <Chip tone="warn">Alert held back</Chip>
+              ) : null}
+              {e.corrects_entry_id ? <Chip>Correction</Chip> : null}
+            </p>
+            <p className="mt-0.5 text-xs text-muted">
               {nameOf(names, e.author_person_id)}, {formatInZone(e.created_at, location.timezone)}
             </p>
-            {e.corrects_entry_id ? <p>This corrects an earlier entry.</p> : null}
+            {e.corrects_entry_id ? (
+              <p className="text-sm text-muted">This corrects an earlier entry.</p>
+            ) : null}
             {correctedBy.has(e.id) ? (
               <p>
                 Corrected by{' '}

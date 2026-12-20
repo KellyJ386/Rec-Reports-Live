@@ -1,9 +1,10 @@
 import Link from 'next/link';
+import { LocationLinks } from '@/experiences/facility/ui';
 import { z } from 'zod';
 import { requireAdminArea } from '@/experiences/admin/access';
 import { allClear, attentionItems } from '@/experiences/admin/attention';
 import { getAdminAttention, listAllLocations } from '@/domains/organizations';
-import { buildHref, firstParam } from '@/lib/paging';
+import { firstParam } from '@/lib/paging';
 
 export const metadata = { title: 'Admin | Rec Reports' };
 export const dynamic = 'force-dynamic';
@@ -25,33 +26,29 @@ export default async function AdminIndexPage({
   return (
     <main>
       <h1>Admin</h1>
-      <p>Working in: {orgName}</p>
+      <p className="text-sm text-muted">Working in {orgName}</p>
       {place && attention ? (
         <section aria-labelledby="attention">
-          <h2 id="attention">Needs attention at {place.name}</h2>
-          {places.length > 1 ? (
-            <p>
-              Location:{' '}
-              {places.map((l, i) => (
-                <span key={l.id}>
-                  {i > 0 ? ' | ' : ''}
-                  {l.id === place.id ? (
-                    <strong>{l.name}</strong>
-                  ) : (
-                    <Link href={buildHref('/app/admin', { location: l.id })}>{l.name}</Link>
-                  )}
-                </span>
-              ))}
-            </p>
-          ) : null}
+          <h2 id="attention">Needs attention</h2>
+          <LocationLinks places={places} currentId={place.id} path="/app/admin" />
           {!attention.ok ? <p role="alert">{attention.message}</p> : null}
           {attention.ok && items.length === 0 ? <p>Nothing to show for you here.</p> : null}
-          {allClear(items) ? <p>All clear.</p> : null}
-          <ul>
+          {allClear(items) ? <p role="status">All clear.</p> : null}
+          <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
             {items.map((i) => (
               <li key={i.key}>
-                <Link href={i.href}>
-                  {i.label}: {i.count}
+                <Link
+                  href={i.href}
+                  className="card flex h-full flex-col gap-1 p-4 text-ink no-underline hover:bg-surface-2"
+                >
+                  <span
+                    className={`text-3xl font-bold tabular-nums tracking-tight ${
+                      i.count > 0 ? 'text-danger' : 'text-muted'
+                    }`}
+                  >
+                    {i.count}
+                  </span>
+                  <span className="text-sm font-semibold">{i.label}</span>
                 </Link>
               </li>
             ))}
