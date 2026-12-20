@@ -44,15 +44,16 @@ async function readDatabase(key: PublicCacheKey): Promise<PublicRead> {
 /**
  * The shared server cache (Next.js data cache; Vercel's Runtime / Data cache, on every plan). One
  * entry per (token key, kind, space): the token itself is not in the key, only tokenCacheKey of
- * it. "Slow down" and errors are thrown so they are never stored.
+ * it. Only an "ok" answer is stored there: "not found", "slow down" and errors are thrown.
  */
 function readShared(key: PublicCacheKey): Promise<StampedRead> {
   const cached = unstable_cache(
     async (): Promise<StampedRead> => {
       const at = Date.now();
       const read = await readDatabase(key);
-      if (read.status === 'slow_down' || read.status === 'error')
-        throw new UncachedRead(read.status);
+      // A wrong or turned-off token is not stored in the shared cache either, so made-up tokens
+      // cannot fill it or spend its write allowance; the per-instance memory still keeps it.
+      if (read.status !== 'ok') throw new UncachedRead(read.status);
       return { at, read };
     },
     ['public-facility-schedule', 'v1', tokenCacheKey(key.token), key.kind, key.spaceId ?? ''],

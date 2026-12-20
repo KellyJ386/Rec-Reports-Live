@@ -44,8 +44,7 @@ function setup(answer: () => PublicRead = () => ok) {
     const load = async () => {
       const at = now;
       const read = await db(k);
-      if (read.status === 'slow_down' || read.status === 'error')
-        throw new UncachedRead(read.status);
+      if (read.status !== 'ok') throw new UncachedRead(read.status);
       const v = { at, read };
       store.set(id, v);
       return v;
@@ -142,6 +141,8 @@ describe('public read cache (review fix M1)', () => {
     await s.cache.read(key());
     await s.cache.read(key());
     expect(s.db).toHaveBeenCalledTimes(1);
+    // Only in this instance's memory: made-up tokens never fill the shared cache.
+    expect(s.store.size).toBe(0);
   });
 
   it('falls back to the database when the shared cache is not usable', async () => {

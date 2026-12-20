@@ -47,9 +47,12 @@ export function cacheId(key: PublicCacheKey): string {
   return `${tokenCacheKey(key.token)}|${key.kind}|${key.spaceId ?? ''}`;
 }
 
-/** Thrown inside a cached load for an answer that must not be kept (slow down, error). */
+/**
+ * Thrown inside a shared-cache load for an answer the shared cache must not keep: slow down and
+ * errors (never kept), and not found (kept only in this instance's memory).
+ */
 export class UncachedRead extends Error {
-  constructor(readonly status: 'slow_down' | 'error') {
+  constructor(readonly status: 'slow_down' | 'error' | 'not_found') {
     super(`public schedule read: ${status}`);
     this.name = 'UncachedRead';
   }
@@ -93,7 +96,14 @@ export function createPublicReadCache(deps: PublicCacheDeps) {
     try {
       value = await deps.readShared(key);
     } catch (e) {
-      if (e instanceof UncachedRead) return { status: e.status };
+      if (e instanceof UncachedRead) {
+        if (e.status === 'not_found') {
+          const read: PublicRead = { status: 'not_found' };
+          keep(id, { at: deps.now(), read });
+          return read;
+        }
+        return { status: e.status };
+      }
       // The shared cache is not usable here (no cache in this context, or it failed): the database.
       return direct(id, key);
     }
