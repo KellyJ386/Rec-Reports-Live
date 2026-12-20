@@ -1,4 +1,5 @@
-import Link from 'next/link';
+import { Chip } from '@/experiences/ui/chip';
+import { LocationLinks } from '@/experiences/facility/ui';
 import { notFound } from 'next/navigation';
 import { ErrorMessage, Pager } from '@/experiences/admin/ui';
 import { requireStaffArea } from '@/experiences/employee/access';
@@ -10,7 +11,7 @@ import { FillForm } from '@/experiences/checklists/fill-form';
 import { loadNames, nameOf } from '@/experiences/schedule/lookups';
 import { dayBoundsUtc, listCounts, listPoints } from '@/domains/headcounts';
 import { listSpaces } from '@/domains/resources';
-import { buildHref, firstParam, parsePage } from '@/lib/paging';
+import { firstParam, parsePage } from '@/lib/paging';
 import { formatInZone } from '@/lib/time';
 
 export const metadata = { title: 'Headcounts | Rec Reports' };
@@ -75,28 +76,12 @@ async function CountsBody({
 
   return (
     <>
-      {places.length > 1 ? (
-        <p>
-          Location:{' '}
-          {places.map((l, i) => (
-            <span key={l.id}>
-              {i > 0 ? ' | ' : ''}
-              {l.id === location.id ? (
-                <strong>{l.name}</strong>
-              ) : (
-                <Link href={buildHref('/app/headcounts', { location: l.id })}>{l.name}</Link>
-              )}
-            </span>
-          ))}
-        </p>
-      ) : (
-        <p>Location: {location.name}</p>
-      )}
+      <LocationLinks places={places} currentId={location.id} path="/app/headcounts" />
       {added ? <p role="status">Count saved.</p> : null}
 
       {canEdit ? (
-        <section>
-          <h2>Enter a count</h2>
+        <section className="card my-4 p-4">
+          <h2 className="text-lg font-bold">Enter a count</h2>
           <FillForm action={recordCountAction} submitLabel="Save count">
             <input type="hidden" name="location_id" value={location.id} />
             <input type="hidden" name="client_submission_id" value={newSubmissionId()} />
@@ -155,19 +140,27 @@ async function CountsBody({
       {rows.length === 0 ? <p>No counts yet today.</p> : null}
       <ul>
         {rows.map((c) => (
-          <li key={c.id}>
-            <p>
-              <strong>{c.count}</strong>
-              {c.over_capacity ? <strong> Over capacity</strong> : null}
-              {c.capacity !== null ? ` (capacity ${c.capacity})` : ''}
-              <br />
-              {c.point_id && pointLabel.get(c.point_id) ? `${pointLabel.get(c.point_id)}, ` : ''}
-              {spaceName.get(c.space_id) ?? 'A space'}
-              <br />
-              {nameOf(names, c.entered_by_person_id)},{' '}
-              {formatInZone(c.counted_at, location.timezone)}
-            </p>
-            {c.note ? <p>{c.note}</p> : null}
+          <li key={c.id} className="card flex items-center gap-4 p-4">
+            <span
+              className={`grid size-14 shrink-0 place-items-center rounded-2xl text-2xl font-bold tabular-nums ${
+                c.over_capacity ? 'bg-danger-soft text-danger' : 'bg-brand-soft text-brand'
+              }`}
+            >
+              {c.count}
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="flex flex-wrap items-center gap-1.5 font-semibold">
+                {c.point_id && pointLabel.get(c.point_id) ? `${pointLabel.get(c.point_id)}, ` : ''}
+                {spaceName.get(c.space_id) ?? 'A space'}
+                {c.over_capacity ? <Chip tone="danger">Over capacity</Chip> : null}
+              </p>
+              <p className="text-sm text-muted">
+                {c.capacity !== null ? `Capacity ${c.capacity} · ` : ''}
+                {nameOf(names, c.entered_by_person_id)},{' '}
+                {formatInZone(c.counted_at, location.timezone)}
+              </p>
+              {c.note ? <p className="mt-1 text-sm">{c.note}</p> : null}
+            </div>
           </li>
         ))}
       </ul>

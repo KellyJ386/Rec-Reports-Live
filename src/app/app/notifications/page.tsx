@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { UnreadDot, UrgencyChip } from '@/experiences/ui/chip';
 import { ActionForm } from '@/experiences/admin/action-form';
 import { ErrorMessage, Pager } from '@/experiences/admin/ui';
 import { requireStaffArea } from '@/experiences/employee/access';
@@ -17,7 +18,6 @@ import {
   getChannelSettings,
   listNotifications,
   safeLinkPath,
-  urgencyFlag,
 } from '@/domains/communications';
 import { getOrganizationSettings } from '@/domains/organizations';
 
@@ -69,13 +69,19 @@ export default async function NotificationsPage({
           const link = safeLinkPath(n.link_path);
           return (
             <li key={n.id}>
-              <p>
-                {n.read_at ? '' : 'NEW: '}
-                {urgencyFlag(n.urgency)}
-                {link ? <Link href={link}>{n.title}</Link> : n.title}
+              <p className="flex flex-wrap items-center gap-2 font-semibold">
+                {n.read_at ? null : <UnreadDot />}
+                {link ? (
+                  <Link href={link} className="text-ink no-underline hover:underline">
+                    {n.title}
+                  </Link>
+                ) : (
+                  n.title
+                )}
+                <UrgencyChip urgency={n.urgency} />
               </p>
-              {n.body ? <p>{n.body}</p> : null}
-              <p>{formatInZone(n.created_at, tz)}</p>
+              {n.body ? <p className="mt-1 text-sm">{n.body}</p> : null}
+              <p className="mt-1 text-xs text-muted">{formatInZone(n.created_at, tz)}</p>
               {n.read_at ? null : (
                 <ActionForm action={markNotificationReadAction} submitLabel="Mark as read">
                   <input type="hidden" name="notification_id" value={n.id} />

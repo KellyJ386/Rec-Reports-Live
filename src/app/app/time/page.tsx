@@ -1,3 +1,4 @@
+import { Chip } from '@/experiences/ui/chip';
 import { notFound } from 'next/navigation';
 import { ErrorMessage } from '@/experiences/admin/ui';
 import { getLocationsWithPermission } from '@/experiences/admin/access';
@@ -63,9 +64,11 @@ function PunchList({ rows }: { rows: MyPunchRow[] }) {
   }
   return (
     <>
-      <p>
-        Worked in these days (closed punches, breaks taken off):{' '}
-        <strong>{formatMinutes(total)}</strong>
+      <p className="card my-3 flex items-center justify-between gap-3 p-4">
+        <span className="text-sm text-muted">
+          Worked in these days (closed punches, breaks taken off)
+        </span>
+        <strong className="text-2xl tracking-tight tabular-nums">{formatMinutes(total)}</strong>
       </p>
       {[...days.entries()].map(([day, list]) => (
         <section key={day}>
@@ -76,15 +79,34 @@ function PunchList({ rows }: { rows: MyPunchRow[] }) {
               const flags = flagLabels(r);
               return (
                 <li key={r.punch_id}>
-                  {clockText(r.clock_in_at, r.location_timezone)} to{' '}
-                  {r.clock_out_at ? clockText(r.clock_out_at, r.location_timezone) : 'now (open)'}
-                  {r.break_minutes > 0 ? `, break ${formatMinutes(r.break_minutes)}` : ''}
-                  {worked !== null ? `, worked ${formatMinutes(worked)}` : ''} at {r.location_name}
-                  {r.shift_starts_at && r.shift_ends_at
-                    ? ` (shift ${clockText(r.shift_starts_at, r.location_timezone)} to ${clockText(r.shift_ends_at, r.location_timezone)})`
-                    : ''}
-                  {flags.length > 0 ? `. ${flags.join(', ')}` : ''}
-                  {r.edited ? '. Fixed by a manager' : ''}
+                  <p className="flex flex-wrap items-baseline justify-between gap-2">
+                    <strong className="tabular-nums">
+                      {clockText(r.clock_in_at, r.location_timezone)} to{' '}
+                      {r.clock_out_at
+                        ? clockText(r.clock_out_at, r.location_timezone)
+                        : 'now (open)'}
+                    </strong>
+                    {worked !== null ? (
+                      <span className="font-semibold tabular-nums">{formatMinutes(worked)}</span>
+                    ) : null}
+                  </p>
+                  <p className="mt-0.5 text-sm text-muted">
+                    {r.location_name}
+                    {r.break_minutes > 0 ? ` · break ${formatMinutes(r.break_minutes)}` : ''}
+                    {r.shift_starts_at && r.shift_ends_at
+                      ? ` · shift ${clockText(r.shift_starts_at, r.location_timezone)} to ${clockText(r.shift_ends_at, r.location_timezone)}`
+                      : ''}
+                  </p>
+                  {flags.length > 0 || r.edited ? (
+                    <p className="mt-1.5 flex flex-wrap gap-1.5">
+                      {flags.map((f) => (
+                        <Chip key={f} tone="warn">
+                          {f}
+                        </Chip>
+                      ))}
+                      {r.edited ? <Chip>Fixed by a manager</Chip> : null}
+                    </p>
+                  ) : null}
                 </li>
               );
             })}
