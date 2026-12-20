@@ -69,6 +69,10 @@ export type AdminAccess = {
   canRetention: boolean;
   /** audit_log = admin somewhere (place and release legal holds there). */
   canLegalHold: boolean;
+  /** documents = admin somewhere (add, replace, archive documents; old versions). */
+  canDocuments: boolean;
+  /** certifications = admin somewhere (the "Expiring" view of qualifications). */
+  canCertifications: boolean;
 };
 
 const hasRole = cache(async (orgId: string, locationId: string | null, role: string) => {
@@ -168,6 +172,8 @@ export const getAdminAccess = cache(async (orgId: string): Promise<AdminAccess> 
     canTimeClock,
     canRetention,
     canLegalHold,
+    canDocuments,
+    canCertifications,
   ] = await Promise.all([
     hasRole(orgId, null, 'admin'),
     Promise.all(locations.map((id) => hasRole(orgId, id, 'admin'))).then((r) => r.some(Boolean)),
@@ -196,6 +202,8 @@ export const getAdminAccess = cache(async (orgId: string): Promise<AdminAccess> 
     permissionAnywhere(orgId, 'time_clock', 'admin'),
     hasPermission(orgId, null, 'audit_log', 'admin'),
     permissionAnywhere(orgId, 'audit_log', 'admin'),
+    permissionAnywhere(orgId, 'documents', 'admin'),
+    permissionAnywhere(orgId, 'certifications', 'admin'),
   ]);
   return {
     isOrgAdmin,
@@ -224,6 +232,8 @@ export const getAdminAccess = cache(async (orgId: string): Promise<AdminAccess> 
     canTimeClock,
     canRetention,
     canLegalHold,
+    canDocuments,
+    canCertifications,
   };
 });
 

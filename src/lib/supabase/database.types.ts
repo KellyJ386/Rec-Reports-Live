@@ -5676,6 +5676,213 @@ export type Database = {
           },
         ]
       }
+      document_categories: {
+        Row: {
+          id: string
+          organization_id: string
+          key: string
+          label: string
+          sort_order: number
+          archived_at: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          key: string
+          label: string
+          sort_order?: number
+          archived_at?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          key?: string
+          label?: string
+          sort_order?: number
+          archived_at?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "document_categories_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      documents: {
+        Row: {
+          id: string
+          organization_id: string
+          location_id: string | null
+          category_id: string
+          title: string
+          description: string | null
+          audience: string
+          expires_on: string | null
+          current_version_no: number
+          created_by_person_id: string
+          client_submission_id: string
+          archived_at: string | null
+          archived_by_person_id: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          location_id?: string | null
+          category_id: string
+          title: string
+          description?: string | null
+          audience?: string
+          expires_on?: string | null
+          current_version_no?: number
+          created_by_person_id: string
+          client_submission_id: string
+          archived_at?: string | null
+          archived_by_person_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          location_id?: string | null
+          category_id?: string
+          title?: string
+          description?: string | null
+          audience?: string
+          expires_on?: string | null
+          current_version_no?: number
+          created_by_person_id?: string
+          client_submission_id?: string
+          archived_at?: string | null
+          archived_by_person_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "documents_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "documents_location_id_organization_id_fkey"
+            columns: ["location_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "locations"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "documents_category_id_organization_id_fkey"
+            columns: ["category_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "document_categories"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "documents_created_by_person_id_organization_id_fkey"
+            columns: ["created_by_person_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "documents_archived_by_person_id_organization_id_fkey"
+            columns: ["archived_by_person_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "organization_id"]
+          },
+        ]
+      }
+      document_versions: {
+        Row: {
+          id: string
+          organization_id: string
+          document_id: string
+          version_no: number | null
+          storage_path: string
+          file_name: string
+          mime_type: string
+          byte_size: number
+          object_etag: string | null
+          status: string
+          uploaded_by_person_id: string
+          client_submission_id: string
+          ready_at: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          document_id: string
+          version_no?: number | null
+          storage_path: string
+          file_name: string
+          mime_type: string
+          byte_size: number
+          object_etag?: string | null
+          status?: string
+          uploaded_by_person_id: string
+          client_submission_id: string
+          ready_at?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          document_id?: string
+          version_no?: number | null
+          storage_path?: string
+          file_name?: string
+          mime_type?: string
+          byte_size?: number
+          object_etag?: string | null
+          status?: string
+          uploaded_by_person_id?: string
+          client_submission_id?: string
+          ready_at?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "document_versions_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "document_versions_document_id_organization_id_fkey"
+            columns: ["document_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "documents"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "document_versions_uploaded_by_person_id_organization_id_fkey"
+            columns: ["uploaded_by_person_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "organization_id"]
+          },
+        ]
+      }
     }
     Views: {
       [_ in never]: never
@@ -6492,6 +6699,62 @@ export type Database = {
       worker_seed_login_candidates: {
         Args: never
         Returns: { id: string; organization_id: string; email: string }[]
+      }
+      expiring_qualifications: {
+        Args: { p_organization_id: string; p_within_days?: number }
+        Returns: { person_qualification_id: string; person_id: string; qualification_id: string; qualification_name: string; expires_on: string; days_left: number }[]
+      }
+      my_expiring_qualifications: {
+        Args: { p_organization_id: string }
+        Returns: { person_qualification_id: string; qualification_id: string; qualification_name: string; expires_on: string; days_left: number }[]
+      }
+      emit_qualification_expiry_reminders: {
+        Args: { p_limit?: number }
+        Returns: number
+      }
+      worker_qualification_for_event: {
+        Args: { p_event_id: string }
+        Returns: { person_qualification_id: string; qualification_name: string; expires_on: string; step: number; days_left: number; timezone: string }[]
+      }
+      worker_qualification_expiry_recipients: {
+        Args: { p_event_id: string }
+        Returns: { person_id: string; reason: string }[]
+      }
+      create_document: {
+        Args: { p_organization_id: string; p_location_id: string | null; p_category_id: string; p_title: string; p_description: string | null; p_audience: string; p_expires_on: string | null; p_client_submission_id: string }
+        Returns: string
+      }
+      update_document: {
+        Args: { p_document_id: string; p_category_id: string; p_title: string; p_description: string | null; p_audience: string; p_expires_on: string | null }
+        Returns: undefined
+      }
+      archive_document: {
+        Args: { p_document_id: string; p_archived?: boolean }
+        Returns: undefined
+      }
+      begin_document_version: {
+        Args: { p_document_id: string; p_file_name: string; p_mime_type: string; p_byte_size: number; p_client_submission_id: string }
+        Returns: { version_id: string; storage_path: string }[]
+      }
+      finish_document_version: {
+        Args: { p_version_id: string }
+        Returns: number
+      }
+      open_document_version: {
+        Args: { p_version_id: string }
+        Returns: { storage_path: string; file_name: string; mime_type: string; byte_size: number }[]
+      }
+      emit_document_expiry_reminders: {
+        Args: { p_limit?: number }
+        Returns: number
+      }
+      worker_document_for_event: {
+        Args: { p_event_id: string }
+        Returns: { document_id: string; location_id: string | null; title: string; category_label: string; location_name: string | null; expires_on: string; step: number; days_left: number; timezone: string }[]
+      }
+      worker_document_expiry_recipients: {
+        Args: { p_event_id: string }
+        Returns: { person_id: string; reason: string }[]
       }
     }
     Enums: {

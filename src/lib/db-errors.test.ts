@@ -855,3 +855,41 @@ describe('retention and legal hold refusals (20261222000100)', () => {
     expect(mapDbError({ code: '42501', message: 'not allowed' })).toBe(DENIED_ERROR);
   });
 });
+
+describe('mapDbError: certification expiry and documents (slices 7b, 7c)', () => {
+  it('maps the document and file refusals to plain words', () => {
+    const cases: [string, string, string][] = [
+      ['22023', 'invalid days', 'Choose 0 to 366 days.'],
+      ['22023', 'invalid day', 'Pick a day of the week.'],
+      ['22023', 'enter a title (1 to 200 characters)', 'Enter a title (1 to 200 characters).'],
+      ['22023', 'choose who can see it', 'Choose who can see it.'],
+      ['22023', 'this document is archived', 'This document is archived. Restore it first.'],
+      ['22023', 'a file is at most 25 MB', 'A file is at most 25 MB.'],
+      [
+        '22023',
+        'this document has 200 versions already',
+        'This document has 200 versions already.',
+      ],
+      ['22023', 'the file did not arrive', 'The file did not arrive. Try again.'],
+      [
+        '22023',
+        'this upload took too long; add the file again',
+        'That took too long. Add the file again.',
+      ],
+      [
+        '22023',
+        'this file has changed since it was added',
+        'This file has changed since it was added.',
+      ],
+      [
+        '22023',
+        'that submission id was already used',
+        'That was already sent. Reload the page to see the result.',
+      ],
+      ['42501', 'not allowed', 'You are not allowed to do that.'],
+    ];
+    for (const [code, message, text] of cases) {
+      expect(mapDbError({ code, message })).toBe(text);
+    }
+  });
+});

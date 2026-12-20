@@ -5,7 +5,7 @@
 begin;
 -- Needed by `supabase test db` (a no-op if pgTAP is already there, as in scripts/db/test-local.sh).
 create extension if not exists pgtap with schema extensions;
-select plan(360 + 18 * (select count(*)::int from pg_class c
+select plan(376 + 18 * (select count(*)::int from pg_class c
   where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p') and (c.relname = 'organizations'
     or exists (select 1 from pg_attribute a where a.attrelid = c.oid and a.attname = 'organization_id' and not a.attisdropped))));
 
@@ -459,6 +459,23 @@ select pg_temp.id(v.org), 'tasks', 'module', date '2001-01-01', timestamptz '200
        octet_length(c.csv), encode(sha256(convert_to(c.csv, 'UTF8')), 'hex'), c.csv
 from (values ('org_a'), ('org_b')) v (org), (select private.retention_csv_header() || E'\r\n' as csv) c;
 -- END PHASE 7A ROWS
+-- BEGIN PHASE 7C ROWS: byte-identical in every file that uses it (020, 050, 090, 100).
+-- Slice 7c rows: in each organization one document of its first location (A1, B1) for everyone, with one finished
+-- version added by the organization admin, written with the owner's rights (the API roles cannot write these tables).
+-- No Storage file. The document categories are seeded for every organization.
+insert into public.documents (id, organization_id, location_id, category_id, title, audience, expires_on, current_version_no,
+                              created_by_person_id, client_submission_id)
+select pg_temp.id('doc_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), c.id, 'Pool safety plan ' || v.k, 'everyone',
+       date '2030-01-31', 1, pg_temp.id(v.admin), pg_temp.id('doc_csid_' || v.k)
+from (values ('a', 'org_a', 'loc_a1', 'p_orgadmin_a'), ('b', 'org_b', 'loc_b1', 'p_orgadmin_b')) v (k, org, loc, admin)
+join public.document_categories c on c.organization_id = pg_temp.id(v.org) and c.key = 'safety';
+insert into public.document_versions (id, organization_id, document_id, version_no, storage_path, file_name, mime_type,
+                                      byte_size, status, uploaded_by_person_id, client_submission_id, ready_at)
+select pg_temp.id('docv_' || v.k), pg_temp.id(v.org), pg_temp.id('doc_' || v.k), 1,
+       pg_temp.id(v.org)::text || '/' || pg_temp.id('doc_' || v.k)::text || '/' || pg_temp.id('docv_' || v.k)::text || '.pdf',
+       'safety-plan.pdf', 'application/pdf', 1000, 'ready', pg_temp.id(v.admin), pg_temp.id('docv_csid_' || v.k), now()
+from (values ('a', 'org_a', 'p_orgadmin_a'), ('b', 'org_b', 'p_orgadmin_b')) v (k, org, admin);
+-- END PHASE 7C ROWS
 
 
 -- BEGIN GENERIC HELPERS: byte-identical in every file that uses them (020, 090).
@@ -937,7 +954,18 @@ insert into cases values
   (144, 'approve_audit_destruction',   $$public.approve_audit_destruction((select d.id from public.audit_destructions d where d.organization_id = pg_temp.id('org_a') and d.status = 'pending'))$$, '^ERR 42501$', '^approved$'),
   (145, 'cancel_audit_destruction',    $$public.cancel_audit_destruction((select d.id from public.audit_destructions d where d.organization_id = pg_temp.id('org_a') and d.status = 'pending'))$$, '^ERR 42501$', '^$'),
   (146, 'place_legal_hold',            $$public.place_legal_hold(pg_temp.id('org_a'), null, null, null, date '2002-01-01', date '2002-01-02', 'Matrix hold')$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
-  (147, 'release_legal_hold',          $$public.release_legal_hold((select h.id from public.legal_holds h where h.reason = 'Matrix hold'), 'Matrix release')$$, '^ERR 42501$', '^$');
+  (147, 'release_legal_hold',          $$public.release_legal_hold((select h.id from public.legal_holds h where h.reason = 'Matrix hold'), 'Matrix release')$$, '^ERR 42501$', '^$'),
+  -- Slice 7b (20261222000200) (renumbered 148+ on merge): the org admin is a certifications admin (the expiring list) with a person in org A
+  (148, 'expiring_qualifications',     $$(select count(*) from public.expiring_qualifications(pg_temp.id('org_a'), 60))$$, '^ERR 42501$', '^[0-9]+$'),
+  (149, 'my_expiring_qualifications',  $$(select count(*) from public.my_expiring_qualifications(pg_temp.id('org_a')))$$, '^0$', '^[0-9]+$'),
+  -- Slice 7c (20261222000300): the org admin is a documents admin (the Phase 7c rows: document doc_a of A1, version docv_a).
+  -- finish and open at aal2: allowed, then 22023 (no file is in Storage).
+  (150, 'create_document',             $$public.create_document(pg_temp.id('org_a'), pg_temp.id('loc_a1'), (select c.id from public.document_categories c where c.organization_id = pg_temp.id('org_a') and c.key = 'policy'), 'Matrix doc', null, 'everyone', null, gen_random_uuid())$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
+  (151, 'update_document',             $$public.update_document(pg_temp.id('doc_a'), (select c.id from public.document_categories c where c.organization_id = pg_temp.id('org_a') and c.key = 'safety'), 'Pool safety plan a', null, 'everyone', date '2030-02-28')$$, '^ERR 42501$', '^$'),
+  (152, 'archive_document',            $$public.archive_document((select d.id from public.documents d where d.title = 'Matrix doc'))$$, '^ERR 42501$', '^$'),
+  (153, 'begin_document_version',      $$(select version_id from public.begin_document_version(pg_temp.id('doc_a'), 'plan.pdf', 'application/pdf', 1000, gen_random_uuid()))$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
+  (154, 'finish_document_version',     $$public.finish_document_version((select v.id from public.document_versions v where v.status = 'pending' and v.uploaded_by_person_id = pg_temp.id('p_orgadmin_a') limit 1))$$, '^ERR 42501$', '^ERR 22023$'),
+  (155, 'open_document_version',       $$(select storage_path from public.open_document_version(pg_temp.id('docv_a')))$$, '^ERR 42501$', '^ERR 22023$');
 insert into public.time_punches (id, organization_id, location_id, person_id, clock_in_at, source, client_submission_id)
 values (pg_temp.id('tp_oa_open'), pg_temp.id('org_a'), pg_temp.id('loc_a1'), pg_temp.id('p_orgadmin_a'), now() - interval '1 hour', 'app', gen_random_uuid());
 

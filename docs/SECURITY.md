@@ -901,6 +901,56 @@ How long records are kept, their archives, the nightly purge, legal holds, and t
   - Other pgTAP files: aal1/aal2 matrix rows 140 to 147 in 090, service-only row 55 in 100, and the Phase 7A rows block in 020, 050, 090 and 100.
   - Unit tests: `src/domains/retention/*.test.ts`, `src/lib/cron/retention-job.test.ts`, and the retention cases in `src/lib/db-errors.test.ts`.
 
+### Certification expiry and documents (slices 7b and 7c, migrations `20261222000200_certification_expiry` and `20261222000300_documents`)
+
+**Certification expiry (7b).**
+
+- `expiring_qualifications(p_organization_id, p_within_days default 60)` (authenticated): `certifications` admin somewhere in the organization, else 42501. Days 0-366, else 22023 "invalid days". It returns the expired rows and those that expire within the window, only of people the caller holds `certifications` admin over (`has_permission_over_person`). Archived qualifications and people are left out. At most 2,000 rows.
+- `my_expiring_qualifications(p_organization_id)`: the caller's own rows from 30 days expired to 60 days ahead. It is empty without a person in the organization or without `certifications` view somewhere. At most 50 rows.
+- `/app` shows the person's own rows within 30 days ("Your certifications"). `/app` is a page the phone may keep offline, so these names and dates (the person's own, Internal) can be on their phone.
+- The "Expiring" view (`/app/admin/qualifications?view=expiring`) is for certifications admins. A certifications admin without `staff_schedule` admin sees only that view.
+- Reminders go to the person and to the certifications admins over them. Neither the event nor the title names the person.
+
+**Documents (7c).**
+
+- **Who reads what.**
+  - A **documents admin of the document's scope** reads it whatever its audience, archived or not, with every version. For an organization-wide document, that is a documents admin anywhere in the organization. Managing an organization-wide document needs `documents` admin at organization scope; managing a location's needs admin at that location.
+  - **Everyone else** with `documents` view where it lives (any location for an organization-wide one) reads it only when it is for "everyone", not archived and has a file, and then only its current version.
+  - Admins-only documents and old versions are never shown to staff: the RLS on `documents` and `document_versions`, the storage SELECT policy and `open_document_version` all check `private.can_read_document_version`.
+  - A location with `documents` off shows its people nothing.
+- **Writes.** Every write goes through an RPC:
+  - `create_document`, `update_document` and `archive_document` (archive or restore) use write limit `document_edit`.
+  - `begin_document_version` uses write limit `document_upload`.
+  - `finish_document_version` and `open_document_version` complete the set.
+  - Every one checks the caller is a documents admin of the scope, the location is active and the document is not archived. Each takes plain refusals that are mapped in `src/lib/db-errors.ts`.
+  - A replayed `client_submission_id` returns the same document or version.
+- **Storage life cycle (copied from slice 4d photos).**
+  - The bucket `documents` is private, holds the 11 types, and takes at most 25 MB a file.
+  - `begin_document_version` reserves a row and its exact path, `<organization>/<document>/<version>.<ext>`. The file name and type are declared then, and the type must be one of the 11.
+  - The INSERT policy takes a file only at a path the caller reserved in the last 30 minutes, while they may still manage the document. At most 5 uploads can be pending per document.
+  - `finish_document_version` (the uploader only) checks the stored size and type against the reservation through `private.photo_object_info`, records the eTag, and makes the version current.
+  - The SELECT policy serves a finished file only while its size and eTag still match (`private.photo_file_matches`). A file replaced behind Storage's back reads as nobody's.
+  - There is no UPDATE or DELETE policy: old versions are kept (append-only), and retention does not purge documents.
+  - Files of reservations never finished stay hidden in the bucket. The open cleanup sweep covers them too.
+- **App.**
+  - Only `src/lib/documents/storage.ts` and `src/lib/photos/storage.ts` touch Storage, always with the person's session (`src/lib/photos/photos-guard.test.ts`). No signed, signed-upload or public URL is made.
+  - Files leave only through `/app/documents/files/<version id>`. That route checks `Sec-Fetch-Site`, the session and `open_document_version` on every request.
+  - The response is `no-store` and `nosniff`, with a sandbox CSP. Pictures are shown inline; every other type, PDFs included, is an `attachment` (a PDF or Office file may hold scripts or macros). The filename is sanitized (`contentDisposition`).
+  - Before anything is reserved, the server takes the type from the file's extension (never the browser's guess) and checks the first bytes against it (`checkDocumentFile`).
+- **Upload route.**
+  - A file of up to 25 MB is over the 3 MB Server Action limit, which stays as it is for every other form. So the "Add file" form, a plain multipart form, posts to `POST /app/admin/documents/<id>/file`.
+  - The route makes the same checks as `/api/offline-sync`:
+    - an `Origin` equal to `SITE_URL`'s origin in production, and `Sec-Fetch-Site: same-origin` when sent;
+    - multipart only (415 otherwise);
+    - `Content-Length` at most 25 MB plus 64 kB;
+    - the session before the body is read;
+    - the body read with a hard stop at that size.
+  - It answers with a redirect back to the document page and a fixed result key (`?upload=added` and similar). The page shows only fixed sentences, never text from the address.
+- **Reminders.** `document.expiring` goes to the documents admins of the document's scope. The notification title holds the document's title: an admin-written label every recipient can already read, not treated as sensitive. Descriptions and file names never go in an event, a notification or a log.
+- **Audit.** All three public tables are audited (`zz_audit`). Opening a file writes no audit row: documents are Internal, not Restricted.
+- **Known limit.** On Vercel a function request or response body is at most 4.5 MB. Until uploads and downloads go another way that keeps the no-signed-URL rule, files over about 4.5 MB fail there with 413. This is an open item.
+- Tests: pgTAP `650_certification_expiry` (63) and `660_documents` (137), the aal1/aal2 matrix rows 148 to 155 in 090, service-only rows 56 to 61 in 100, and the tenant isolation rows (the Phase 7C rows block in 020, 050, 090 and 100). Unit tests cover the handlers, the file checks, the upload route checks and the records cron route.
+
 ### Offline on the phone (slice 5d, no migration)
 
 What a phone keeps, all of it tagged with the signed-in account (the auth user id, `owner`) and partitioned by it (`src/lib/offline/owners.ts`); a person's own sign-out deletes their part:

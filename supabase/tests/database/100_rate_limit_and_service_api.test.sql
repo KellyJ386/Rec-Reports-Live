@@ -5,7 +5,7 @@
 begin;
 -- Needed by `supabase test db` (a no-op if pgTAP is already there, as in scripts/db/test-local.sh).
 create extension if not exists pgtap with schema extensions;
-select plan(448);
+select plan(482);
 
 -- Independent of supabase/seed.sql: clear the mock Phase 2 business rows a seeded database may hold, so counts below see only this file's rows.
 -- Triggers are skipped (replica role) so neither the audit log nor the append-only guards see the cleanup; children go first.
@@ -488,6 +488,23 @@ select pg_temp.id(v.org), 'tasks', 'module', date '2001-01-01', timestamptz '200
        octet_length(c.csv), encode(sha256(convert_to(c.csv, 'UTF8')), 'hex'), c.csv
 from (values ('org_a'), ('org_b')) v (org), (select private.retention_csv_header() || E'\r\n' as csv) c;
 -- END PHASE 7A ROWS
+-- BEGIN PHASE 7C ROWS: byte-identical in every file that uses it (020, 050, 090, 100).
+-- Slice 7c rows: in each organization one document of its first location (A1, B1) for everyone, with one finished
+-- version added by the organization admin, written with the owner's rights (the API roles cannot write these tables).
+-- No Storage file. The document categories are seeded for every organization.
+insert into public.documents (id, organization_id, location_id, category_id, title, audience, expires_on, current_version_no,
+                              created_by_person_id, client_submission_id)
+select pg_temp.id('doc_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), c.id, 'Pool safety plan ' || v.k, 'everyone',
+       date '2030-01-31', 1, pg_temp.id(v.admin), pg_temp.id('doc_csid_' || v.k)
+from (values ('a', 'org_a', 'loc_a1', 'p_orgadmin_a'), ('b', 'org_b', 'loc_b1', 'p_orgadmin_b')) v (k, org, loc, admin)
+join public.document_categories c on c.organization_id = pg_temp.id(v.org) and c.key = 'safety';
+insert into public.document_versions (id, organization_id, document_id, version_no, storage_path, file_name, mime_type,
+                                      byte_size, status, uploaded_by_person_id, client_submission_id, ready_at)
+select pg_temp.id('docv_' || v.k), pg_temp.id(v.org), pg_temp.id('doc_' || v.k), 1,
+       pg_temp.id(v.org)::text || '/' || pg_temp.id('doc_' || v.k)::text || '/' || pg_temp.id('docv_' || v.k)::text || '.pdf',
+       'safety-plan.pdf', 'application/pdf', 1000, 'ready', pg_temp.id(v.admin), pg_temp.id('docv_csid_' || v.k), now()
+from (values ('a', 'org_a', 'p_orgadmin_a'), ('b', 'org_b', 'p_orgadmin_b')) v (k, org, admin);
+-- END PHASE 7C ROWS
 
 
 create function pg_temp.val(p_expr text) returns text language plpgsql as $$
@@ -716,7 +733,16 @@ insert into public.outbox_events (id, organization_id, location_id, type, entity
   (pg_temp.id('ev_mreq'), pg_temp.id('org_a'), pg_temp.id('loc_a1'), 'maintenance.requested', 'maintenance_requests', pg_temp.id('mreq_urg_a'), pg_temp.id('ev_mreq'), jsonb_build_object('request_id', pg_temp.id('mreq_urg_a'), 'location_id', pg_temp.id('loc_a1'), 'urgency', 'urgent')),
   (pg_temp.id('ev_wo'), pg_temp.id('org_a'), pg_temp.id('loc_a1'), 'work_order.assigned', 'work_orders', pg_temp.id('wo_a'), pg_temp.id('ev_wo'), jsonb_build_object('work_order_id', pg_temp.id('wo_a'), 'location_id', pg_temp.id('loc_a1'), 'assigned_person_id', pg_temp.id('p_staff_a1'))),
   -- 20261213000100: staff A2 has been clocked in at A2 for 20 hours (they and the time_clock admins at A2 are told)
-  (pg_temp.id('ev_tp'), pg_temp.id('org_a'), pg_temp.id('loc_a2'), 'time_punch.missed_clock_out', 'time_punches', pg_temp.id('tp_open_a'), pg_temp.id('ev_tp'), jsonb_build_object('punch_id', pg_temp.id('tp_open_a'), 'location_id', pg_temp.id('loc_a2'), 'person_id', pg_temp.id('p_staff_a2')));
+  (pg_temp.id('ev_tp'), pg_temp.id('org_a'), pg_temp.id('loc_a2'), 'time_punch.missed_clock_out', 'time_punches', pg_temp.id('tp_open_a'), pg_temp.id('ev_tp'), jsonb_build_object('punch_id', pg_temp.id('tp_open_a'), 'location_id', pg_temp.id('loc_a2'), 'person_id', pg_temp.id('p_staff_a2'))),
+  -- 20261222000200: staff A1's Phase 3 qualification (last valid day 2031-01-01) is in its 30-day step (they and the
+  -- certifications admins over them are told)
+  (pg_temp.id('ev_qx'), pg_temp.id('org_a'), null, 'qualification.expiring', 'person_qualifications',
+   (select x.id from public.person_qualifications x where x.person_id = pg_temp.id('p_staff_a1') and x.qualification_id = pg_temp.id('q_a')),
+   pg_temp.id('ev_qx'), jsonb_build_object('person_qualification_id', (select x.id from public.person_qualifications x where x.person_id = pg_temp.id('p_staff_a1') and x.qualification_id = pg_temp.id('q_a')),
+                                           'person_id', pg_temp.id('p_staff_a1'), 'qualification_id', pg_temp.id('q_a'), 'expires_on', '2031-01-01', 'step', 30)),
+  -- 20261222000300: the Phase 7c document doc_a of A1 (last valid day 2030-01-31; the documents admins at A1 are told)
+  (pg_temp.id('ev_doc'), pg_temp.id('org_a'), pg_temp.id('loc_a1'), 'document.expiring', 'documents', pg_temp.id('doc_a'), pg_temp.id('ev_doc'),
+   jsonb_build_object('document_id', pg_temp.id('doc_a'), 'location_id', pg_temp.id('loc_a1'), 'expires_on', '2030-01-31', 'step', 30));
 insert into public.push_subscriptions (organization_id, person_id, endpoint, p256dh, auth_secret) values (pg_temp.id('org_a'), pg_temp.id('p_staff_a1'), 'https://fcm.googleapis.com/fcm/send/extra', 'BPextraextraextraextra1', 'extraauth1');
 insert into public.notification_deliveries (id, organization_id, notification_id, person_id, channel, status)
 values (pg_temp.id('del_a_push'), pg_temp.id('org_a'), pg_temp.id('notif_a'), pg_temp.id('p_staff_a1'), 'push', 'pending');
@@ -792,7 +818,15 @@ insert into svc_calls values
   -- 20261221000100 (service-role lockdown): mock logins for scripts/seed-users.mjs (rows checked in 580)
   (54, 'worker_seed_login_candidates',  $$(select count(*) from public.worker_seed_login_candidates())$$, false),
   -- 20261222000100 (retention and legal hold): the retention job
-  (55, 'worker_run_retention',          $$(select count(*) from public.worker_run_retention(1, 1))$$, false);
+  (55, 'worker_run_retention',          $$(select count(*) from public.worker_run_retention(1, 1))$$, false),
+  -- 20261222000200 (certification expiry): the sweep and the worker reads
+  (56, 'emit_qualification_expiry_reminders', $$public.emit_qualification_expiry_reminders(1)$$, false),
+  (57, 'worker_qualification_for_event', $$(select count(*) from public.worker_qualification_for_event(pg_temp.id('ev_qx')))$$, true),
+  (58, 'worker_qualification_expiry_recipients', $$(select count(*) from public.worker_qualification_expiry_recipients(pg_temp.id('ev_qx')))$$, true),
+  -- 20261222000300 (documents): the sweep and the worker reads
+  (59, 'emit_document_expiry_reminders', $$public.emit_document_expiry_reminders(1)$$, false),
+  (60, 'worker_document_for_event',     $$(select count(*) from public.worker_document_for_event(pg_temp.id('ev_doc')))$$, true),
+  (61, 'worker_document_expiry_recipients', $$(select count(*) from public.worker_document_expiry_recipients(pg_temp.id('ev_doc')))$$, true);
 -- every one of them is in the call list (the catalog list minus the two grant-only ones)
 select is((select coalesce(string_agg(p.proname, ', ' order by p.proname), '') from pg_proc p
            where p.pronamespace = 'public'::regnamespace and has_function_privilege('service_role', p.oid, 'execute')

@@ -45,3 +45,9 @@ export const TIME_CLOCK_SWEEP_LIMIT = 500;
  */
 export const RETENTION_MAX_ROWS = 20_000;
 export const RETENTION_MAX_SECONDS = 20;
+
+/**
+ * Reminders each expiry sweep writes per run (certifications, then documents; the database allows
+ * 1 to 5000; the job runs daily, and a reminder a run did not reach is sent by the next one).
+ */
+export const RECORDS_SWEEP_LIMIT = 1000;

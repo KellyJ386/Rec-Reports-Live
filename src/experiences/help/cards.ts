@@ -437,6 +437,20 @@ export const HELP_CARDS: readonly HelpCard[] = [
     note: 'Without the skip box, nothing is booked if any date clashes.',
   },
 
+  {
+    slug: 'read-documents',
+    title: 'Read a document',
+    summary: 'Policies, plans and forms for your place.',
+    audience: 'staff',
+    modules: ['documents'],
+    needs: [staff('documents')],
+    routes: ['/app/documents'],
+    steps: [
+      'Tap "Documents" in the menu.',
+      'Documents are grouped by kind. Find the one you need.',
+      'Tap "Open" to read the file.',
+    ],
+  },
   // ---- For managers -------------------------------------------------------------------------
   {
     slug: 'needs-attention',
@@ -706,6 +720,37 @@ export const HELP_CARDS: readonly HelpCard[] = [
       'Narrow it with "What changed", "Kind of change" and "Location".',
       'Tap "Show".',
     ],
+  },
+  {
+    slug: 'manage-documents',
+    title: 'Add and update documents',
+    summary: 'Put a file up for staff, replace it, or archive it.',
+    audience: 'manager',
+    modules: ['documents'],
+    needs: [admin('canDocuments')],
+    routes: ['/app/admin/documents', '/app/admin/documents/[id]'],
+    steps: [
+      'Open "Documents" and tap "Add a document".',
+      'Fill in the details and tap "Add document".',
+      'Then tap "Add the file" and pick the file.',
+      'To change the file later, open the document and tap "Replace file". Older files stay under "Versions".',
+      'No longer needed? Tap "Archive".',
+    ],
+  },
+  {
+    slug: 'expiring-qualifications',
+    title: 'See who needs to renew',
+    summary: 'Qualifications that run out soon, or already did.',
+    audience: 'manager',
+    modules: ['certifications'],
+    needs: [admin('canCertifications')],
+    routes: ['/app/admin/qualifications'],
+    steps: [
+      'Open "Qualifications" and tap "Expiring".',
+      'The list shows who needs to renew, soonest first.',
+      'If no one does, it says "Nothing is expiring."',
+    ],
+    note: 'People get a reminder 30, 7 and 1 days before, and on the day.',
   },
 ];
 

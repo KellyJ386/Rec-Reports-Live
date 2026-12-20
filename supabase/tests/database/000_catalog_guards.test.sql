@@ -370,7 +370,16 @@ select is((select coalesce(string_agg(sig, ', ' order by sig), '') from gf
                                  -- admin (organization scope; holds: or at the location) in its body; downloads also check
                                  -- the record type's module (accidents: accidents admin) and write an audit view row
                                  'set_retention_setting', 'retention_overview', 'list_retention_archives', 'download_retention_archive',
-                                 'approve_audit_destruction', 'cancel_audit_destruction', 'place_legal_hold', 'release_legal_hold')),
+                                 'approve_audit_destruction', 'cancel_audit_destruction', 'place_legal_hold', 'release_legal_hold',
+                                 -- Slice 7b (certification expiry, 20261222000200): reads only; expiring_qualifications
+                                 -- checks certifications admin in its body and returns ids and dates only; my_expiring_qualifications
+                                 -- returns the caller's own rows only
+                                 'expiring_qualifications', 'my_expiring_qualifications',
+                                 -- Slice 7c (documents, 20261222000300): each checks sign-in and the documents level in its
+                                 -- body; finish_document_version only for the uploader; open_document_version: the current
+                                 -- version for its readers, older ones for documents admins only
+                                 'create_document', 'update_document', 'archive_document', 'begin_document_version',
+                                 'finish_document_version', 'open_document_version')),
   '', 'only the reviewed SECURITY DEFINER functions in public are callable by authenticated through /rpc (add new ones here on purpose)');
 
 select is((select coalesce(string_agg(x, ', '), '') from unnest(array[
@@ -427,7 +436,12 @@ select is((select coalesce(string_agg(x, ', '), '') from unnest(array[
              'open_work_order_photo', 'remove_work_order_photo',
              -- Slice 7a (20261222000100)
              'set_retention_setting', 'retention_overview', 'list_retention_archives', 'download_retention_archive',
-             'approve_audit_destruction', 'cancel_audit_destruction', 'place_legal_hold', 'release_legal_hold']) x
+             'approve_audit_destruction', 'cancel_audit_destruction', 'place_legal_hold', 'release_legal_hold',
+             -- Slice 7b (20261222000200)
+             'expiring_qualifications', 'my_expiring_qualifications',
+             -- Slice 7c (20261222000300)
+             'create_document', 'update_document', 'archive_document', 'begin_document_version',
+             'finish_document_version', 'open_document_version']) x
            where not exists (select 1 from gf where gf.nspname = 'public' and gf.proname = x and gf.prosecdef)),
   '', 'the /rpc allowlist has no stale entries');
 
@@ -489,7 +503,13 @@ insert into svc_only values
   -- Service-role lockdown (20261221000100): mock logins for scripts/seed-users.mjs (@example.com people only)
   ('public', 'worker_seed_login_candidates'),
   -- Slice 7a (20261222000100): the retention job (archive, purge, propose audit log destructions)
-  ('public', 'worker_run_retention');
+  ('public', 'worker_run_retention'),
+  -- Slice 7b (20261222000200): the qualification reminder sweep and its notification lookups (ids, dates, the qualification's name)
+  ('public', 'emit_qualification_expiry_reminders'), ('public', 'worker_qualification_for_event'),
+  ('public', 'worker_qualification_expiry_recipients'),
+  -- Slice 7c (20261222000300): the document reminder sweep and its notification lookups (ids, dates, title, category, place)
+  ('public', 'emit_document_expiry_reminders'), ('public', 'worker_document_for_event'),
+  ('public', 'worker_document_expiry_recipients');
 
 select is((select coalesce(string_agg(g.sig, ', ' order by g.sig), '') from gf g
            join svc_only s on s.schema_name = g.nspname and s.proname = g.proname
