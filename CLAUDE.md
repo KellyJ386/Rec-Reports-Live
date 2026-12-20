@@ -6,7 +6,7 @@ Read these before changing anything:
 
 | File | What it holds |
 | --- | --- |
-| `docs/PRODUCT_SPEC.md` | Pilot scope: what is in, what is deferred |
+| `docs/PRODUCT_SPEC.md` | Scope: what is in, what is deferred |
 | `docs/ARCHITECTURE.md` | Modular monolith, domains, events, jobs |
 | `docs/DATA_MODEL.md` | Tenancy, core tables, naming rules |
 | `docs/SECURITY.md` | Roles, RLS, data classes, required tests |
@@ -14,11 +14,13 @@ Read these before changing anything:
 | `docs/REUSE_INVENTORY.md` | What to copy from RinkReports Pro, and its working rules |
 | `docs/adr/` | Architecture decisions. Don't contradict one without writing a new ADR. |
 
-## Pilot scope (target start May 1, 2027)
+## Scope (no fixed date, ADR-0008)
 
-The pilot covers the operations core only: communications, tasks and workflows, checklists and inspections, incidents and accidents, the facility schedule, and the staff schedule. It runs on two **mock** facilities, with no real customer site.
+The bar is full RinkReports Pro parity plus the SubItUp and Connect2 feature target: the operations core that is built, and billing, outside schedule imports, the public schedule, documents, reports and exports, retention, readings logs, quick setup, training and help, offline for every staff submission except accidents, and the multi-location tools. `docs/ROADMAP.md` has the order and the gates. The next phase is proving the live copy end to end, before any new module.
 
-Registration, memberships, payments, POS, the customer portal, fitness, aquatics, sports, and camps are **deferred**. Don't build them. Leave room for them only where `docs/DATA_MODEL.md` says to.
+Refrigeration, Air Quality, Ice Operations, Ice Depth and Dasher Boards are **not** rebuilt here. They stay in RinkReports Pro and arrive through the RinkReports add-on (an admin toggle, its own ADR before any code).
+
+Registration, memberships, card payments, POS, the customer portal, fitness, aquatics, sports, and camps are **deferred**. Don't build them. Leave room for them only where `docs/DATA_MODEL.md` says to.
 
 ## Stack
 
@@ -75,7 +77,7 @@ Built (Phase 5d): offline for checklists and incident drafts, with no migration 
 
 Built (slice 4d, roadmap lane 3): photos and the report PDF. Migration `20261214000100_photos_and_incident_pdf`: `incident_photos` and `work_order_photos` (reserve with a submission id, upload to the exact path, finish checks size, type and eTag; at most 10 per report or work order; a module admin removes), private buckets `incident-photos` and `work-order-photos` (JPEG, 2 MiB) with bucket-scoped `storage.objects` policies (no update), accident photos Restricted (accidents admins only; every open and remove writes an audit `view` row and a one-minute read pass), and `record_incident_export` (an audit `view` row per PDF). App: `src/lib/photos` (JPEG check and metadata strip, Storage with the person's session only, the photo route handler), `src/experiences/photos` (the upload form shrinks a picture to a 1600-pixel JPEG on the phone; thumbnails), photo services in the incidents and maintenance domains, `/app/incidents/photos/[id]` and `/app/maintenance/photos/[id]`, and the PDF (`pdf-lib`) at `/app/admin/incidents/[id]/pdf` and `/app/admin/accidents/[id]/pdf`. See `docs/SECURITY.md` ("Photos and the report PDF").
 
-GitHub CI runs the app checks and the pgTAP suite on a Supabase stack. The 15 Phase 1 to 3 migrations and the mock seed are loaded on the hosted Supabase project (Dec 7, 2026). The Vercel project is not configured yet, so real sign-in, MFA, invites, email, push and the job schedule are untested ground.
+GitHub CI runs the app checks and the pgTAP suite on a Supabase stack. Checked Dec 20, 2026: all 29 migrations and the mock seed are on the hosted Supabase project, the Vercel project deploys `main` to `rec-reports-live.vercel.app`, the eight jobs of `private.install_job_schedule()` are installed and running, and one login has signed in with two-step sign-in. Invites, email, push, what each job does when it runs, and offline on a phone are still untested ground (roadmap Phase 6).
 
 Design decisions since Phase 3: divided spaces in bookings (ADR-0006, `booking_space_holds`, before Phase 5) and background jobs on the free Vercel plan (ADR-0007: Supabase Cron calls `/api/cron/*`; `vercel.json` keeps only daily backups, because the free plan refuses anything more frequent). Equipment and maintenance is built before the pilot, in Phase 5 (Kelly, Dec 7, 2026).
 

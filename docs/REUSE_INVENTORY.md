@@ -2,6 +2,8 @@
 
 Read-only review of `Max-Facility/Rink-Reports-Pro` at `aeab4c0` (PR #685), Nov 10, 2026. Sources: `brain/*.md`, `AGENTS.md`, `.claude/rules/`, `docs/ops-engine/`, and the source tree. RRP was not modified.
 
+Updated Dec 20, 2026 for ADR-0008 (reviewed again at `f368d40`, PR #757): nothing is left out any more except the rink modules, which are linked.
+
 Verdicts: **Copy pattern** = same design, rewritten to Rec Reports tenancy (`organization_id` + `location_id`). **Adapt** = keep the idea and change the shape. **Leave** = rink-specific or out of pilot scope.
 
 ## Module by module
@@ -18,11 +20,20 @@ Verdicts: **Copy pattern** = same design, rewritten to Rec Reports tenancy (`org
 | Checklists and inspections | Daily Reports (`daily_report_*`: areas, form templates/fields, instances, submissions, notes, day locks); Dasher Boards pass/fail walk; circle check failure creates a work order | Adapt | Daily Reports' configurable forms are the base. Generalize "area" to a space, add "failed item creates corrective task" (already in RRP for circle checks). |
 | Incidents | Incident Reports (non-injury: photos, witnesses, follow-ups, types, severity) | Copy pattern | |
 | Accidents | Accident Reports ("just the facts", body diagram, treatment level, guardian details for minors, management-only photos, audit of photo views and PDF downloads, no drafts, no auto-context) | Copy pattern | Keep the same restrictions. They match `incident_sensitive_details` in `DATA_MODEL.md`. Known bug to avoid: `markAccidentFollowupDone` requires admin. |
-| Facility schedule | Rink Scheduling: bookings, recurrence, drag/resize, find a slot, conflict exclusion, room bookings, coverage sweep (48h "booked without cover"), ICS feeds, display boards | Adapt | Drop resurfaces, billing, and season contracts. Generalize `rink_*` + `facility_rooms` into one `spaces` model. The coverage sweep is exactly the pilot's coverage check. |
+| Facility schedule | Rink Scheduling: bookings, recurrence, drag/resize, find a slot, conflict exclusion, room bookings, coverage sweep (48h "booked without cover"), ICS feeds, display boards | Adapt | Drop resurfaces. Billing and season contracts are now in scope (see Billing below). Generalize `rink_*` + `facility_rooms` into one `spaces` model. The coverage sweep is exactly the pilot's coverage check. |
 | Staff schedule | Employee Scheduling: shifts, open shifts, templates, swaps, drops, time off, availability, publish lock (RLS + trigger), build-from-schedule staffing areas (428) | Copy pattern | Score 93, the strongest module. Rink-free already, apart from "build from ice schedule", which becomes "build from bookings". |
-| Offline | Hand-rolled `public/sw.js` + IndexedDB queue, `/api/offline-sync`, idempotent on `client_submission_id`, 12-hour drafts | Copy pattern | Matches ARCHITECTURE.md. Limit it to checklists and incident drafts. |
+| Offline | Hand-rolled `public/sw.js` + IndexedDB queue, `/api/offline-sync`, idempotent on `client_submission_id`, 12-hour drafts | Copy pattern | Matches ARCHITECTURE.md. Every staff submission except accident reports (ADR-0008). |
 | Cron and jobs | `/api/cron/*` with `withCronRoute` + `CRON_SECRET`, 19 crons, `drain-notifications` every 5 min | Copy pattern | Use 5 min like RRP, not 1 min. |
-| Leave | Refrigeration, Air Quality, Ice Ops, Ice Depth, Dasher Boards (as a module), Billing/invoices, Facility Paperwork, Maintenance work orders, Insights compare | Leave for pilot | Paperwork and work orders come back after the pilot. |
+| Billing | Rink Scheduling billing: `rink_customers`, rate cards, invoices from bookings, payments, season contracts, `.claude/rules/rink-billing.md` | Adapt (ADR-0008) | The database owns every total. Rebuild on `bookings` and spaces; drop "charge for the ice make". No card processing. |
+| Outside schedule imports | `src/lib/external-schedule/`, `src/lib/security/pinned-fetch*`, `.claude/rules/external-schedule.md` | Copy pattern (ADR-0008) | Port the pinned fetch first. Map place names to spaces, parents and children. See `docs/plans/schedule-imports.md`. |
+| Public schedule, feeds, display boards | Public schedule link, ICS feeds, display boards, booking requests, waitlist | Copy pattern (ADR-0008) | Public outputs never carry a contact or an imported title. |
+| Documents | Facility Paperwork (`facility_documents`, versions, expiry reminders) | Copy pattern (ADR-0008) | Avoid the known bug: "Replace file" keeps the old expiry date. |
+| Reports and exports | Insights, Trends, period report emails, exports, daily metrics rollups | Adapt (ADR-0008) | Compare locations replaces "Compare my rinks". |
+| Retention and legal hold | `src/lib/retention`, `.claude/rules/retention.md` | Copy pattern (ADR-0008) | The database owns the purge cutoff. |
+| Readings logs and missed-log watch | Refrigeration "Logbook" forms, Air Quality limits, food temperature log (457), missed-log watch (456, 459) | Adapt (ADR-0008) | One generic readings log instead of one module per kind. |
+| Quick setup, training, help | Quick Setup with the checklist library, `docs/training/`, how-to cards, `training-docs.test.ts` | Copy pattern (ADR-0008) | Written after the design pass. |
+| Multi-location tools | Push to other rinks (436), "All my rinks" (435), Compare my rinks (437) | Adapt (ADR-0008) | Rec Reports is organization-first, so these act on locations. |
+| Rink modules | Refrigeration, Air Quality, Ice Operations, Ice Depth, Dasher Boards | Link, don't copy (ADR-0008) | They stay in RinkReports Pro and reach Rec Reports through the RinkReports add-on. |
 
 ## Working rules from RRP's `brain/never-do.md` that Rec Reports should adopt
 
