@@ -73,7 +73,9 @@ export function SignOutForm({ owner }: { owner: string }) {
   return (
     <form action={signOut} onSubmit={onSubmit}>
       <input ref={endpoint} type="hidden" name="push_endpoint" defaultValue="" />
-      <button type="submit">Sign out</button>
+      <button type="submit" className="btn btn-secondary w-full">
+        Sign out
+      </button>
     </form>
   );
 }

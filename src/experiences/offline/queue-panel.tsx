@@ -35,24 +35,30 @@ export function QueuePanel({ owner }: { owner: string }) {
   return (
     <>
       {!online ? (
-        <p role="status">Offline. Your checklist will send when you&apos;re back online.</p>
+        <p
+          role="status"
+          className="mb-3 rounded-xl bg-warn-soft px-4 py-3 text-sm font-semibold text-warn"
+        >
+          Offline. Your checklist will send when you&apos;re back online.
+        </p>
       ) : null}
       {waiting.length > 0 ? (
-        <p role="status">
+        <p role="status" className="mb-3 rounded-xl bg-surface-2 px-4 py-3 text-sm font-semibold">
           {waiting.length === 1 ? '1 item is' : `${waiting.length} items are`} waiting to send.
         </p>
       ) : null}
       {refused.length > 0 ? (
-        <section>
-          <h2>Could not be sent</h2>
-          <ul>
+        <section className="card mb-4 p-4">
+          <h2 className="mb-2 font-bold text-danger">Could not be sent</h2>
+          <ul className="space-y-3">
             {refused.map((item) => (
               <li key={item.clientSubmissionId}>
-                <p>
-                  {item.label}: {item.message}
+                <p className="mb-2 text-sm">
+                  <strong>{item.label}:</strong> {item.message}
                 </p>
                 <button
                   type="button"
+                  className="btn btn-secondary"
                   onClick={() => void removeFromQueue([item.clientSubmissionId]).catch(() => null)}
                 >
                   Discard

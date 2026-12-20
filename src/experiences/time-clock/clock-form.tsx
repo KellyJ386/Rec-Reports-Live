@@ -8,12 +8,12 @@ import type { AdminFormState } from '@/experiences/admin/actions/helpers';
 type Props = {
   action: (previous: AdminFormState, formData: FormData) => Promise<AdminFormState>;
   submitLabel: string;
+  /** Green for Clock in, the brand colour for Clock out. */
+  tone?: 'in' | 'out';
   children?: React.ReactNode;
 };
 
-const BIG = { fontSize: '1.5rem', padding: '0.75rem 2rem', minWidth: '12rem' } as const;
-
-export function ClockForm({ action, submitLabel, children }: Props) {
+export function ClockForm({ action, submitLabel, tone = 'in', children }: Props) {
   const [state, formAction, pending] = useActionState<AdminFormState, FormData>(action, {});
   return (
     <form
@@ -25,8 +25,21 @@ export function ClockForm({ action, submitLabel, children }: Props) {
       }}
     >
       {children}
-      {state.message ? <p role={state.ok ? 'status' : 'alert'}>{state.message}</p> : null}
-      <button type="submit" disabled={pending} style={BIG}>
+      {state.message ? (
+        <p
+          role={state.ok ? 'status' : 'alert'}
+          className={`mb-3 rounded-xl px-4 py-3 text-sm font-semibold ${
+            state.ok ? 'bg-ok-soft text-ok' : 'bg-danger-soft text-danger'
+          }`}
+        >
+          {state.message}
+        </p>
+      ) : null}
+      <button
+        type="submit"
+        disabled={pending}
+        className={`btn btn-lg w-full ${tone === 'in' ? 'btn-ok' : 'btn-primary'}`}
+      >
         {pending ? 'Saving...' : submitLabel}
       </button>
     </form>
