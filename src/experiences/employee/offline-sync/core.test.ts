@@ -110,10 +110,10 @@ const logEntry = (csid = SUB3): SyncRequest['items'][number] => ({
   ],
 });
 
-const headcount = (
-  csid = SUB4,
-  countedAt = '2026-12-20T10:00:00.000Z',
-): SyncRequest['items'][number] => ({
+// An hour ago, whole seconds: inside the 12-hour window whatever day the suite runs.
+const COUNTED_AT = new Date(Math.floor(Date.now() / 1000) * 1000 - 60 * 60 * 1000).toISOString();
+
+const headcount = (csid = SUB4, countedAt = COUNTED_AT): SyncRequest['items'][number] => ({
   kind: 'headcount',
   client_submission_id: csid,
   org_id: ORG,
@@ -490,7 +490,7 @@ describe('Phase 14: runOfflineSync', () => {
     ]);
     expect(d.calls).toEqual([
       `log_entry ${LOC} ${SUB3}`,
-      `headcount ${LOC} ${SUB4} 2026-12-20T10:00:00.000Z`,
+      `headcount ${LOC} ${SUB4} ${COUNTED_AT}`,
       `problem_report ${LOC} ${SUB5}`,
     ]);
     expect(d.checkPermission).toHaveBeenCalledWith(ORG, LOC, 'daily_log', 'edit');
