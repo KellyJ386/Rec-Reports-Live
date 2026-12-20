@@ -76,8 +76,11 @@ export type MissedLog = {
   covered: boolean;
   /** The watch flagged it (and told the admins); a checklist run before the watch started is not. */
   flagged: boolean;
-  /** Who was on duty (published shifts covering the time), by name. Admin screen only. */
-  on_duty_names: string[];
+  /**
+   * Who was on duty (published shifts covering the time), by name. Admin screen only. Null when
+   * the caller cannot see the staff schedule at the location (the row itself still shows).
+   */
+  on_duty_names: string[] | null;
 };
 
 const TYPE_COLUMNS =
@@ -256,7 +259,7 @@ export async function missedLogsDay(
         due_at: r.due_at,
         covered: r.covered,
         flagged: r.flagged,
-        on_duty_names: r.on_duty_names ?? [],
+        on_duty_names: r.on_duty_names ?? null,
       })),
   );
 }

@@ -6829,7 +6829,7 @@ export type Database = {
       }
       missed_logs_day: {
         Args: { p_location_id: string; p_date: string }
-        Returns: { kind: string; item_id: string; subject_id: string; subject_name: string; due_at: string; covered: boolean; flagged: boolean; on_duty_names: string[] }[]
+        Returns: { kind: string; item_id: string; subject_id: string; subject_name: string; due_at: string; covered: boolean; flagged: boolean; on_duty_names: string[] | null }[]
       }
       flag_missed_readings: {
         Args: { p_limit?: number }

@@ -1198,6 +1198,8 @@ $$;
 -- kind 'checklist': the checklist runs due that day that were missed (checklists admin at the
 -- location); on duty as recorded by the watch, or, for a run it never flagged, worked out now from the
 -- published shifts. Refused (42501) without either admin level. At most 5000 rows, by time.
+-- on_duty_names is null (the counts and rows stay) unless the caller also has staff_schedule >= view
+-- at the location: who worked when is the schedule's to show, not the readings' or checklists'.
 create function public.missed_logs_day(p_location_id uuid, p_date date)
 returns table (kind text, item_id uuid, subject_id uuid, subject_name text, due_at timestamptz, covered boolean,
                flagged boolean, on_duty_names text[])
@@ -1211,6 +1213,7 @@ declare
   v_l public.locations%rowtype;
   v_readings boolean;
   v_checklists boolean;
+  v_names boolean;
   v_from timestamptz;
   v_to timestamptz;
 begin
@@ -1229,12 +1232,14 @@ begin
   if p_date is null or not isfinite(p_date) then
     raise exception 'invalid date' using errcode = 'invalid_parameter_value';
   end if;
+  v_names := coalesce(public.has_permission(v_l.organization_id, v_l.id, 'staff_schedule', 'view'), false);
   v_from := p_date::timestamp at time zone v_l.timezone;
   v_to := (p_date + 1)::timestamp at time zone v_l.timezone;
   return query
   select x.kind, x.item_id, x.subject_id, x.subject_name, x.due_at, x.covered, x.flagged,
-         coalesce(array(select private.reading_person_name(v_l.organization_id, p.id)
-                        from unnest(x.on_duty) p (id) order by 1), '{}'::text[])
+         case when v_names then
+           coalesce(array(select private.reading_person_name(v_l.organization_id, p.id)
+                          from unnest(x.on_duty) p (id) order by 1), '{}'::text[]) end
   from (
     select 'reading'::text as kind, m.id as item_id, m.reading_type_id as subject_id, t.name as subject_name,
            m.slot_at as due_at, private.reading_slot_covered(t.id, t.organization_id, m.slot_at, t.grace_minutes) as covered,
@@ -1263,7 +1268,9 @@ $$;
 -- ===========================================================================
 -- Same as 20261213000100 (every count, null rule, refusal and column order unchanged), plus, at the end:
 --   out_of_range_readings_today  readings = admin: today's (the location's date) readings that were out of range
---   missed_readings_today        readings = admin: today's flagged missed slots that no reading covers yet
+--                                and have not been corrected by a later reading
+--   missed_readings_today        readings = admin: today's flagged missed slots of active (not draft, not
+--                                archived) types that no reading covers yet, as worker_reading_recipients
 drop function public.admin_attention(uuid);
 create function public.admin_attention(p_location_id uuid)
 returns table (
@@ -1367,11 +1374,15 @@ begin
     case when public.has_permission(v_org, v_l.id, 'readings', 'admin') then
       (select count(*) from public.readings r
        where r.organization_id = v_org and r.location_id = v_l.id and r.taken_at >= v_day_start
-         and r.taken_at < v_day_end and r.out_of_range) end,
+         and r.taken_at < v_day_end and r.out_of_range
+         and not exists (select 1 from public.readings c
+                         where c.corrects_reading_id = r.id and c.organization_id = r.organization_id
+                           and c.location_id = r.location_id)) end,
     case when public.has_permission(v_org, v_l.id, 'readings', 'admin') then
       (select count(*) from public.reading_missed_slots m
        join public.reading_types t on t.id = m.reading_type_id and t.organization_id = m.organization_id
        where m.organization_id = v_org and m.location_id = v_l.id and m.slot_at >= v_day_start and m.slot_at < v_day_end
+         and t.status = 'active' and t.archived_at is null
          and not private.reading_slot_covered(t.id, t.organization_id, m.slot_at, t.grace_minutes)) end;
 end;
 $$;

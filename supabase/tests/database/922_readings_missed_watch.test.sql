@@ -7,7 +7,7 @@
 begin;
 -- Needed by `supabase test db` (a no-op if pgTAP is already there, as in scripts/db/test-local.sh).
 create extension if not exists pgtap with schema extensions;
-select plan(54);
+select plan(60);
 
 
 
@@ -518,6 +518,46 @@ select is(pg_temp.v($$(select a.out_of_range_readings_today::text || ',' || a.mi
   -- (the missed slots were 2 hours ago: just after local midnight they are yesterday's)
   case when ((now() - interval '2 hours') at time zone 'America/New_York')::date = (now() at time zone 'America/New_York')::date then '1,1' else '1,0' end,
   'admin home: 1 out-of-range reading today and 1 missed reading not yet covered');
+-- Review fix L6: who was on duty only for a caller who can also see the staff schedule at the location.
+select pg_temp.act_as('postgres');
+select pg_temp.module('loc_a1', 'staff_schedule', false);
+select pg_temp.act_as('u_manager_a1');
+select is(pg_temp.v($$(select string_agg(d.kind || ':' || d.subject_name || ':' || d.covered || ':' || d.flagged || ':' || coalesce(array_to_string(d.on_duty_names, '/'), 'null'), ',' order by d.kind, d.subject_name)
+                     from public.missed_logs_day(pg_temp.id('loc_a1'), ((now() - interval '2 hours') at time zone 'America/New_York')::date) d where d.due_at > now() - interval '1 day')$$),
+  'checklist:Opening checklist:false:true:null,reading:Cooler:false:true:null,reading:Free chlorine:true:true:null',
+  'without staff_schedule view the same rows come back, with no names');
+select pg_temp.act_as('postgres');
+select pg_temp.module('loc_a1', 'staff_schedule', true);
+select pg_temp.act_as('u_manager_a1');
+select is(pg_temp.v($$(select count(*) from public.missed_logs_day(pg_temp.id('loc_a1'), ((now() - interval '2 hours') at time zone 'America/New_York')::date) d
+                     where d.due_at > now() - interval '1 day' and d.on_duty_names = array['Sam StaffA1'])$$),
+  '3', 'twin: with staff_schedule view back, the names are back');
+-- Review fix L5: a corrected reading and a slot of a draft or archived type are not counted.
+select pg_temp.act_as('postgres');
+insert into public.readings (id, organization_id, location_id, reading_type_id, value, unit, min_value, max_value, out_of_range,
+                             taken_at, taken_by_person_id, client_submission_id, corrects_reading_id)
+select pg_temp.id('rd_fix'), r.organization_id, r.location_id, r.reading_type_id, 7.5, r.unit, r.min_value, r.max_value, false,
+       now() - interval '4 minutes', r.taken_by_person_id, gen_random_uuid(), r.id
+from public.readings r where r.id = pg_temp.id('rd_out');
+select pg_temp.act_as('u_manager_a1');
+select is(pg_temp.v($$(select a.out_of_range_readings_today::text from public.admin_attention(pg_temp.id('loc_a1')) a)$$),
+  '0', 'admin home: an out-of-range reading corrected by a later one is not counted');
+select pg_temp.act_as('postgres');
+update public.reading_types set status = 'draft' where id = pg_temp.id('t_m2');
+select pg_temp.act_as('u_manager_a1');
+select is(pg_temp.v($$(select a.missed_readings_today::text from public.admin_attention(pg_temp.id('loc_a1')) a)$$),
+  '0', 'admin home: a missed slot of a type turned back to draft is not counted');
+select pg_temp.act_as('postgres');
+update public.reading_types set status = 'active', archived_at = now() where id = pg_temp.id('t_m2');
+select pg_temp.act_as('u_manager_a1');
+select is(pg_temp.v($$(select a.missed_readings_today::text from public.admin_attention(pg_temp.id('loc_a1')) a)$$),
+  '0', 'nor one of an archived type');
+select pg_temp.act_as('postgres');
+update public.reading_types set archived_at = null where id = pg_temp.id('t_m2');
+select pg_temp.act_as('u_manager_a1');
+select is(pg_temp.v($$(select a.missed_readings_today::text from public.admin_attention(pg_temp.id('loc_a1')) a)$$),
+  case when ((now() - interval '2 hours') at time zone 'America/New_York')::date = (now() at time zone 'America/New_York')::date then '1' else '0' end,
+  'twin: active again, it counts');
 select pg_temp.act_as('u_staff_a1');
 select is(pg_temp.v($$(select count(*) from public.missed_logs_day(pg_temp.id('loc_a1'), current_date))$$), 'ERR 42501 not allowed', 'staff cannot read who was on duty');
 select is(pg_temp.cnt('reading_missed_slots'), 0::bigint, 'nor the watch''s memory');

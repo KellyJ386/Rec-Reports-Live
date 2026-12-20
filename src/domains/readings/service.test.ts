@@ -132,13 +132,25 @@ describe('readings services', () => {
           flagged: true,
           on_duty_names: null,
         },
+        {
+          kind: 'checklist',
+          item_id: ID2,
+          subject_id: ID,
+          subject_name: 'Opening',
+          due_at: '2026-07-01T13:00:00Z',
+          covered: false,
+          flagged: false,
+          on_duty_names: [],
+        },
         { kind: 'other', item_id: ID },
       ],
       error: null,
     };
     const missed = await missedLogsDay(ID, '2026-07-01');
     expect(missed.ok && missed.data).toEqual([
-      expect.objectContaining({ kind: 'reading', on_duty_names: [] }),
+      // Null (no staff_schedule view, review fix L6) stays null: not "No one on the schedule".
+      expect.objectContaining({ kind: 'reading', on_duty_names: null }),
+      expect.objectContaining({ kind: 'checklist', on_duty_names: [] }),
     ]);
     expect(calls.map((c) => c.name)).toEqual(['readings_day', 'missed_logs_day']);
   });

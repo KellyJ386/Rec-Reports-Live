@@ -232,7 +232,11 @@ async function MissedView({
             </p>
             <p className="text-sm text-muted">
               Who was on duty:{' '}
-              {m.on_duty_names.length > 0 ? m.on_duty_names.join(', ') : 'No one on the schedule'}
+              {m.on_duty_names === null
+                ? 'Not shown (you need to see the staff schedule here)'
+                : m.on_duty_names.length > 0
+                  ? m.on_duty_names.join(', ')
+                  : 'No one on the schedule'}
             </p>
           </li>
         ))}
