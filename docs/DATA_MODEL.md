@@ -502,3 +502,9 @@ Migrations `20261222000400_reports` (7d: reports, trends and exports; no table) 
 
 Handler `send_period_report` (`src/domains/reports/worker/handlers.ts`).
 
+## Records lane wiring (`20261222000600`)
+
+No table changes.
+
+- `public.admin_attention(uuid)` gains three counts at the end (every earlier column unchanged, in order): `audit_destruction_pending` (`audit_log` admin at organization scope: the organization's `audit_destructions` still `pending`; the same number at every location), `qualifications_expiring_30d` (`certifications` admin at the location: `person_qualifications` whose `expires_on` is between `private.organization_today(org)` and 30 days later, qualification and person not archived, the person an active member with a role assignment at the location) and `documents_expiring_30d` (`documents` admin at the location: the location's documents, not archived, with `expires_on` at most `private.document_today(org, location)` + 30, so expired ones count too). Null when the caller lacks the level, as for every other count.
+- `private.install_job_schedule()` schedules eleven jobs: the eight before, plus `rec-reports-retention` (`23 7 * * *`, `/api/cron/retention`), `rec-reports-records` (`30 10 * * *`, `/api/cron/records`) and `rec-reports-report-emails` (`5 11 * * *`, `/api/cron/report-emails`). `vercel.json` has a daily backup for each.

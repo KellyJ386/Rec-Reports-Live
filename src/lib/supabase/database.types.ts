@@ -6516,7 +6516,7 @@ export type Database = {
       }
       admin_attention: {
         Args: { p_location_id: string }
-        Returns: { overdue_tasks: number | null; uncovered_shifts_48h: number | null; missed_checklists_today: number | null; open_checklists_now: number | null; incidents_waiting: number | null; accidents_waiting: number | null; pending_time_off: number | null; pending_swaps_and_claims: number | null; handoffs_unread_by_me: number | null; over_capacity_today: number | null; coverage_gaps_48h: number | null; open_urgent_requests: number | null; overdue_work_orders: number | null; no_shows_today: number | null; open_punches_over_16h: number | null }[]
+        Returns: { overdue_tasks: number | null; uncovered_shifts_48h: number | null; missed_checklists_today: number | null; open_checklists_now: number | null; incidents_waiting: number | null; accidents_waiting: number | null; pending_time_off: number | null; pending_swaps_and_claims: number | null; handoffs_unread_by_me: number | null; over_capacity_today: number | null; coverage_gaps_48h: number | null; open_urgent_requests: number | null; overdue_work_orders: number | null; no_shows_today: number | null; open_punches_over_16h: number | null; audit_destruction_pending: number | null; qualifications_expiring_30d: number | null; documents_expiring_30d: number | null }[]
       }
       apply_starter_checklists: {
         Args: { p_location_id: string; p_keys: string[] }

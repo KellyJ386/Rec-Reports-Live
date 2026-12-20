@@ -242,6 +242,9 @@ export type AdminAttention = {
   overdue_work_orders: number | null;
   no_shows_today: number | null;
   open_punches_over_16h: number | null;
+  audit_destruction_pending: number | null;
+  qualifications_expiring_30d: number | null;
+  documents_expiring_30d: number | null;
 };
 
 export async function getAdminAttention(locationId: string): Promise<Result<AdminAttention>> {
@@ -268,6 +271,9 @@ export async function getAdminAttention(locationId: string): Promise<Result<Admi
     overdue_work_orders: num(row.overdue_work_orders),
     no_shows_today: num(row.no_shows_today),
     open_punches_over_16h: num(row.open_punches_over_16h),
+    audit_destruction_pending: num(row.audit_destruction_pending),
+    qualifications_expiring_30d: num(row.qualifications_expiring_30d),
+    documents_expiring_30d: num(row.documents_expiring_30d),
   });
 }
 
@@ -288,5 +294,8 @@ export function emptyAttention(): AdminAttention {
     overdue_work_orders: null,
     no_shows_today: null,
     open_punches_over_16h: null,
+    audit_destruction_pending: null,
+    qualifications_expiring_30d: null,
+    documents_expiring_30d: null,
   };
 }
