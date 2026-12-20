@@ -6,7 +6,7 @@
 begin;
 -- Needed by `supabase test db` (a no-op if pgTAP is already there, as in scripts/db/test-local.sh).
 create extension if not exists pgtap with schema extensions;
-select plan(69);
+select plan(72);
 
 
 
@@ -476,6 +476,14 @@ select is(pg_temp.affected(format($$update public.readings set value = 1 where i
 select is(pg_temp.affected($$insert into public.readings (organization_id, location_id, reading_type_id, value, out_of_range, taken_at, taken_by_person_id, client_submission_id) values (pg_temp.id('org_a'), pg_temp.id('loc_a1'), pg_temp.id('t_u'), 1, false, now(), pg_temp.id('p_staff_a1'), gen_random_uuid())$$),
   -1::bigint, 'nor insert');
 select is(pg_temp.cnt('readings', format('id = %L', pg_temp.gid('rm'))), 1::bigint, 'staff at A1 read the readings there');
+select is(pg_temp.v(format($$(select r.value from public.readings r where r.id = %L)$$, pg_temp.gid('r1'))), '2.0',
+  'staff read a reading''s value');
+select is(pg_temp.v(format($$(select r.action_note from public.readings r where r.id = %L)$$, pg_temp.gid('r2'))),
+  'ERR 42501 permission denied for table readings', 'but never what was done (no column grant)');
+select pg_temp.act_as('u_manager_a1');
+select is(pg_temp.v(format($$(select r.action_note from public.readings r where r.id = %L)$$, pg_temp.gid('r2'))),
+  'ERR 42501 permission denied for table readings', 'nor a readings admin: the note comes through readings_day only');
+select pg_temp.act_as('u_staff_a1');
 select pg_temp.act_as('u_staff_a2');
 select is(pg_temp.cnt('readings'), 0::bigint, 'staff at A2 read none of A1');
 select pg_temp.act_as('u_orgadmin_b');

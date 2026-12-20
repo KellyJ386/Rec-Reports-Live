@@ -446,8 +446,14 @@ revoke all on table public.reading_types, public.readings, public.reading_missed
 from public, anon, authenticated, service_role;
 -- Reads only, for signed-in people. service_role reads none of these tables; the worker calls the
 -- SECURITY DEFINER functions below. Every write is an RPC.
-grant select on table public.reading_types, public.readings, public.reading_missed_slots, public.checklist_missed_alerts
+grant select on table public.reading_types, public.reading_missed_slots, public.checklist_missed_alerts
 to authenticated;
+-- Every column but "what was done": free text that may name people, so it is read only through
+-- readings_day (readings admins). Never select * on readings.
+grant select (id, organization_id, location_id, reading_type_id, value, unit, min_value, max_value, out_of_range,
+              taken_at, taken_by_person_id, client_submission_id, corrects_reading_id, events_capped, created_at,
+              updated_at)
+on table public.readings to authenticated;
 
 -- ===========================================================================
 -- Helpers
