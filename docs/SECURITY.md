@@ -24,6 +24,8 @@ Same model as RinkReports Pro (see `docs/REUSE_INVENTORY.md`):
 
 **Admin tier needs MFA (`aal2`)** (migration `20261112000100_auth_hardening`). Platform-admin status, and every assignment whose effective rank is >= 80 (admin at a location = 80, admin at organization scope = 90), count only when the session JWT has `aal` = `aal2` (`auth.jwt() ->> 'aal'`; Supabase Auth issues `aal1` after the first factor and `aal2` after a verified MFA challenge; a token without the claim is `aal1`). At `aal1` those grants are treated as if they did not exist: an admin-only user is a non-member (sees nothing, can do nothing), and someone who is admin at one location and staff at another keeps exactly the staff access. It is applied once, in the two cores everything else is built on: `private.my_assignments()` (the caller's assignments) and `private.person_effective_level()` when the person is the caller's own; plus `public.is_platform_admin()`. Every helper, policy, trigger and RPC inherits it. The threshold lives in `private.admin_tier_min_rank()` (80). A **target's** rank for the tier rule (`private.person_max_rank`) and `person_effective_permission` about **another** person are not affected, so an admin always counts at full rank as a target. `public.session_needs_mfa()` returns true when the caller holds admin-tier access that is suppressed right now, so the app can send them to the second-step screen. **Voluntary MFA** (since `20261112000600`): a user who has a verified factor (`auth.mfa_factors`, `status = 'verified'`) needs `aal2` for **any** grant to count, whatever their rank; at `aal1` they are a non-member everywhere and `session_needs_mfa()` is true for them. Same two cores (`private.user_has_verified_mfa(uid)` inside `my_assignments` and the caller's own `person_effective_level`). If `auth.mfa_factors` does not exist (the plain-Postgres stand-in), nobody has a verified factor, which equals the old rule. Consequences to know: an `aal1` admin-only user also cannot read their own messages and notifications or edit their own profile until they pass MFA (they are a non-member until then).
 
+**Restricted data needs aal2 for everyone** (since `20261221000200`). The rule above follows rank, so a person below the admin tier (a manager, or anyone given an `accidents` = `admin` override) would otherwise reach accident details at aal1. `get_accident_details`, `open_incident_photo` and `remove_incident_photo` on an accident, and `record_incident_export` of an accident, refuse at aal1 with 42501 `not allowed` and write nothing (no audit row, no read pass). The accident page says "Turn on two-step sign-in to open accident details." Module admin levels below the admin tier otherwise still work at aal1, as before.
+
 **Effective rank.** `roles.rank`, plus 10 when the assignment is organization scoped. So: org admin 90, location admin 80, manager 50, staff 10, custom 1-79, platform admin 100. A person's rank in scope is the highest of their assignments at org scope or at that location.
 
 **Effective permission** (`effective_permission(org, location, module)`), levels `none < view < edit < admin`:
@@ -273,6 +275,8 @@ Policy style: wrap argument-free helpers in a subselect (`organization_id in (se
 | `form_publish` | 30 / hour | `publish_form_draft` |
 | `checklist_config` | 120 / 10 min | `save_checklist_assignment`, `archive_checklist_assignment` |
 | `checklist_submit` | 120 / 10 min | `submit_checklist_run` |
+| `profile_edit` | 30 / 10 min | `update_own_profile` (20261221000200; later phases' limits are listed in their own sections) |
+| `person_create` | 60 / 10 min | `create_person_with_assignment` (20261221000200) |
 
 Other limits: event causation depth 3 (`private.outbox_max_causation_depth()`); 20 enabled workflow rules per organization per event type (`private.max_enabled_rules_per_event_type()`); 10 push subscriptions per person, oldest replaced (`private.max_push_subscriptions_per_person()`); 3 manual retries per dead event (`private.outbox_max_manual_retries()`); unchanged: outbox 8 attempts, deliveries 5, batches 1-500, overdue sweep 1-5000, `create_notifications` 1-10000 people.
 
@@ -851,6 +855,23 @@ The service-role key bypasses RLS, so a table privilege it holds is a read (or w
 
 Tests: `580_service_role_lockdown` (23: the catalog checks above, the server key refused on `people`, `messages`, `audit_log`, `platform_admins`, `organizations`, the `accounts` link still working, and the seed function). 000, 040, 050, 100, 110, 150, 190, 230 and 290 now assert no service_role privilege; files that read rows while acting as the worker (120, 270, 280, 340, 370, 380, 400, 410, 470, 550, 560) take a test-only SELECT grant inside their own rolled-back transaction.
 
+### Function review (migration `20261221000200_definer_review_fixes`)
+
+On Dec 20, 2026 all 139 `public` SECURITY DEFINER functions that `authenticated` can call through `/rpc` (the Supabase advisor's warning 0029, "signed-in users can call this security definer function") were reviewed one by one, with the private helpers they call: identity only from `auth.uid()`, permission checked on the row's own organization and location before any read, write or lock, the same `not allowed` for a missing and a forbidden id, `search_path = ''`, no unsafe dynamic SQL, bounded loops, no free text or Restricted data in events or results for the wrong person, aal2 for the admin tier. No high findings. Fixed:
+
+| # | Finding | Fix |
+| --- | --- | --- |
+| M1 | Restricted data followed the rank rule for aal2, so a person below rank 80 with an `accidents` = `admin` override read injury details and accident photos with a password only | aal2 required in `get_accident_details`, `open_incident_photo` (accidents), `remove_incident_photo` (accidents), `record_incident_export` (accidents), after the permission check; nothing written when refused. `person_effective_level` is unchanged |
+| L1 | `finish_incident_photo`, `finish_work_order_photo` locked the photo row before the uploader check, so a signed-in user could make another's finish wait | Check first, then `FOR UPDATE` and check the status again |
+| L2 | `update_own_profile` had no write limit (each real change is an audit row) | `profile_edit` 30 / 10 min |
+| L3 | `create_person_with_assignment` had no write limit | `person_create` 60 / 10 min |
+
+Advisor warning 0029 stays by design: these functions are the API, and each defends itself as above. A new public SECURITY DEFINER function needs the same review before it merges.
+
+**Leaked passwords.** Supabase's own leaked-password protection (the advisor's `auth_leaked_password_protection` warning) is available on the Pro plan and above only. On the free plan the app checks instead: `src/lib/auth/pwned-password.ts`, called by the password reset and invite page (`src/app/reset-password/actions.ts`, the only place a password is set), asks the Have I Been Pwned Pwned Passwords range API with k-anonymity (only the first 5 hex characters of the password's SHA-1 are sent, with `Add-Padding`) and refuses a breached password with "This password has appeared in a data breach. Choose a different one." It fails open after 3 seconds or on any error, and never logs the password or its hash. Someone calling Supabase Auth directly with their own session could skip it for their own account only. The advisor warning stays until the project is on Pro and the switch is on.
+
+Tests: `590_definer_review_fixes` (33); 180 adjusted (the write-limit list). Vitest: `src/lib/auth/pwned-password.test.ts`, the aal1 message in `src/domains/incidents/service.test.ts`.
+
 ### Offline on the phone (slice 5d, no migration)
 
 What a phone keeps, all of it tagged with the signed-in account (the auth user id, `owner`) and partitioned by it (`src/lib/offline/owners.ts`); a person's own sign-out deletes their part:
@@ -930,7 +951,7 @@ Append-only, written by a trigger in the same transaction as every change to a P
 | Public | Facility name, space names | Anyone in the org |
 | Internal | Schedules, tasks, notices, forms, checklist answers, module switches, daily log entries and handoff reads, headcounts, bookings and booking series (contact details redacted in the audit log), coverage rules and alerts | Org members in scope |
 | Confidential | Incident and accident reports: summary, answers, people involved and witnesses (`incidents`, `incident_parties`), notes (`incident_history`) | The module's `admin` at the location, plus the reporter for their own report |
-| Restricted | Injury and medical details of an accident (`incident_sensitive_details`): the injured person, guardian, body parts, injury types, treatment, staff-injury facts; accident photos (`incident_photos` of an accident) | `accidents` = `admin` at the location (and platform admins) only, through `get_accident_details` (photos through `open_incident_photo`). Never in events, notifications, errors, logs or the audit log. Every read is recorded in the audit log (who, when, which report) |
+| Restricted | Injury and medical details of an accident (`incident_sensitive_details`): the injured person, guardian, body parts, injury types, treatment, staff-injury facts; accident photos (`incident_photos` of an accident) | `accidents` = `admin` at the location (and platform admins) only, at aal2 (two-step sign-in, since 20261221000200), through `get_accident_details` (photos through `open_incident_photo`). Never in events, notifications, errors, logs or the audit log. Every read is recorded in the audit log (who, when, which report) |
 
 ## Required controls
 
