@@ -68,3 +68,9 @@ A PWA service worker plus IndexedDB, limited to checklist runs and incident draf
 | Production | Rec Reports prod project | Production |
 
 These are separate from every RinkReports Pro project.
+
+## Help cards
+
+The in-app Help (roadmap Phase 17, no database change): `/app/help` lists how-to cards grouped "For staff" and "For managers", and `/app/help/[slug]` shows one card. The cards are typed data in `src/experiences/help/cards.ts`: a slug, title, summary, audience, the permission modules they are about, the access they need (a `StaffAccess` or `AdminAccess` flag, `everyone` or `anyAdmin`), the app routes they describe, and short numbered steps. `src/experiences/help/filter.ts` shows a person only the cards whose access they hold, from the same `getStaffAccess` / `getAdminAccess` flags the menu uses; a card the person cannot see answers 404. "Help" is the last link of the menu, for everyone.
+
+A screen label (button, field, heading) is written in straight double quotes in a step. The stale check, `src/experiences/help/cards.test.ts`, fails when a card's route has no page under `src/app` (dynamic segments resolve to the `[param]` folder), when a quoted label is not in the source of the card's pages, their layouts or the UI files they import (through `src/app` and `src/experiences`, plus the `logic.ts` of each domain they use), when a staff menu link or a built module (a module key the access checks ask about) has no card, or when an accident card does not say an accident needs a connection. Change a screen's words, and update its card in the same change. Cards never hold personal or injury data.
