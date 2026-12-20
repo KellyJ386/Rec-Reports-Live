@@ -563,6 +563,37 @@ const TRIGGER_MESSAGES: ReadonlyArray<readonly [string, string]> = [
   ['a photo must be a jpeg of at most 2 mb', 'The photo is too big. Try a smaller one.'],
   ['this upload took too long; add the photo again', 'That took too long. Add the photo again.'],
   ['this photo has changed since it was added', 'This photo has changed since it was added.'],
+  // Slice 7a (20261222000100): retention and legal hold.
+  ['this record type has a fixed keep period', 'This kind of record has a fixed keep period.'],
+  [
+    'this record type is set for the whole organization',
+    'This kind of record is set for the whole organization, not per location.',
+  ],
+  ['unknown record type', 'Choose a kind of record.'],
+  ['unknown location', 'Choose a location.'],
+  ['record not found', 'No record with that id here. Copy the id from the record page.'],
+  ['a reason of 3 to 1000 characters is required', 'Say why (3 to 1000 characters).'],
+  ['choose a first and a last day', 'Choose a first and a last day.'],
+  [
+    'a record hold needs a record type and a record, and no dates',
+    'Choose a kind of record and paste its id.',
+  ],
+  ['active legal holds', 'There are already 500 active legal holds. Release one first.'],
+  ['this hold was released already', 'This hold was released already. Reload the page.'],
+  [
+    'this destruction is no longer pending',
+    'This deletion is no longer waiting for approval. Reload the page.',
+  ],
+  ['a second admin must approve', 'You approved already. A second admin must approve.'],
+  ['this record is under a legal hold', 'This record is under a legal hold. It cannot be deleted.'],
+  [
+    'this report is under a legal hold',
+    'This report is under a legal hold. Its photos cannot be removed.',
+  ],
+  [
+    'this work order is under a legal hold',
+    'This work order is under a legal hold. Its photos cannot be removed.',
+  ],
 ];
 
 const RULE_DETAIL_TEXT: Readonly<Record<string, string>> = {
@@ -614,6 +645,9 @@ function clashText(message: string | null | undefined): string {
   return plain ? text : BOOKING_CLASH_ERROR;
 }
 
+/** "keep <kind> for at least <n> days": a keep period below the floor (slice 7a). */
+const KEEP_FLOOR = /^keep ([a-z ]{1,60}) for at least (\d{1,6}) days$/;
+
 /** "you are already clocked in at <location>": the location of the caller's own open punch. */
 const CLOCKED_IN_AT = /^you are already clocked in at (.{1,200})$/;
 
@@ -642,6 +676,11 @@ export function mapDbError(
   // clock_in names the location of the caller's own open punch (20261213000200 L6).
   const clockedIn = CLOCKED_IN_AT.exec((error.message ?? '').trim());
   if (clockedIn) return `You are already clocked in at ${clockedIn[1]}. Clock out there first.`;
+
+  // set_retention_setting names the kind of record and its floor (20261222000100).
+  const floor = KEEP_FLOOR.exec((error.message ?? '').trim());
+  if (floor)
+    return `Keep ${floor[1]} for at least ${Number(floor[2]).toLocaleString('en-US')} days.`;
 
   for (const [fragment, text] of TRIGGER_MESSAGES) {
     if (message.includes(fragment)) return text;

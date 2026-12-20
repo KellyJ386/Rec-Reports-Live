@@ -405,3 +405,40 @@ Migration `20261214000100_photos_and_incident_pdf`. Photos of incidents, acciden
 - RPCs: `begin_incident_photo`, `finish_incident_photo`, `open_incident_photo`, `remove_incident_photo`, `record_incident_export`, `begin_work_order_photo`, `finish_work_order_photo`, `open_work_order_photo`, `remove_work_order_photo`. Write limits `photo_add`, `photo_remove`, `report_export`.
 - No event. Incident tables still never reference a maintenance table, and the other way round.
 
+## Slice 7a schema (built): retention and legal hold
+
+Migration `20261222000100_retention_and_legal_hold`. How long records are kept, their archives, the nightly purge, legal holds and the two-admin deletion of audit log rows. "Organization admin" below means `audit_log` = `admin` at organization scope (aal2).
+
+- `private.retention_registry` (migrations only): one row per record type, with its root table, timestamp column, governing module, `floor_days`, `default_days`, `archivable`, `configurable`, `location_mode` (required / optional / none), `access` (module / restricted) and the SQL pieces the purge uses (`identity_sql`, `filter_sql`, `blocked_sql`, `related_sql`, `drop_columns`). The types are listed in the table below. Later lanes register their own types here.
+- `retention_settings`: `organization_id`, `location_id` (null = the organization's setting), `record_type` (FK to the registry), `keep_days` (0 = forever, else 1 to 36,500), `auto_purge` (default false), `updated_by_person_id`. `unique nulls not distinct (organization_id, location_id, record_type)`. The trigger `tg_retention_settings_floor` holds the floor and the fixed types for every role (23514). No setting means the registry default, with auto purge off.
+- `legal_holds`: `scope` record / range. A record hold has `record_type` + `record_id` (uuid text) and no dates. A range hold has `from_date` / `until_date`, optional `record_type` (null = every type) and optional `location_id` (null = every location), and `covers_from` / `covers_until`: the local midnights in the location's time zone (else the organization's default). `reason` (3 to 1000 characters), `placed_by_person_id`, `placed_at`; on release, `released_by_person_id`, `released_at` and `release_reason` are set together. The reasons are redacted in the audit log. At most 500 active holds per organization.
+- `private.retention_archives`: `organization_id`, `location_id`, `record_type`, `access` (module / restricted / sealed), `month` (the UTC month of the rows), `covers_from` / `covers_until`, `row_count`, `byte_size`, `sha256`, `csv` (text, in the database, not in Storage). One row per purge batch. Archives are never deleted automatically.
+- `private.retention_archive_state`: per (organization, location, record type): `archived_until` (the watermark), the last run, the last purge and its count.
+- `private.retention_kept_rows`: rows that were archived but kept (held), with the sha256 of the archived payload. A held row is archived once. When it is released, it is archived again only if it changed.
+- `audit_destructions`: `status` pending / destroyed / cancelled, `covers_from` / `covers_until`, `row_count`, `archive_ids`, `first_approved_*`, `second_approved_*` (a different person, by CHECK), `cancelled_*`, `destroyed_at`, `destroyed_count`. At most one pending row per organization (a unique partial index). `private.audit_destruction_rows (destruction_id, row_ids bigint[])` holds the exact ids.
+- `private.retention_purge_tokens (txid, token)`: the purge bypass (see `docs/SECURITY.md`, "Retention and legal hold").
+- Trigger `zz_legal_hold` (BEFORE DELETE) on every archivable root table: inside a purge a held row is skipped (the trigger returns NULL). Outside a purge, deleting a held row raises 55006 `this record is under a legal hold`; it is let through once its organization is gone. `remove_incident_photo` and `remove_work_order_photo` refuse while their report or work order is held.
+- RPCs (authenticated): `set_retention_setting`, `retention_overview`, `list_retention_archives`, `download_retention_archive`, `approve_audit_destruction`, `cancel_audit_destruction`, `place_legal_hold`, `release_legal_hold`. Service only: `worker_run_retention(p_max_rows, p_max_seconds)`, which calls `private.run_retention`. Write limits (in `private.retention_write_limits()`): `retention_config` 60 per 10 minutes, `retention_download` 20, `legal_hold` 30, `audit_destruction` 30.
+- No event.
+
+| Record type | Table | Time column | Module | Floor / default (days) | What can be purged |
+| --- | --- | --- | --- | --- | --- |
+| `work_orders` | `work_orders` (+ updates, photos, the accepted request) | `created_at` | maintenance | 30 / 1095 | done or cancelled |
+| `maintenance_requests` | `maintenance_requests` | `created_at` | maintenance | 30 / 730 | declined, with no work order |
+| `checklist_runs` | `checklist_runs` | `created_at` | checklists | 30 / 730 | completed or missed, with no work order pointing to it |
+| `incidents` | `incidents` kind incident (+ history, people, photos) | `occurred_at` | incidents | 2555 / 2555 | any |
+| `accidents` | `incidents` kind accident (+ the same, + injury details) | `occurred_at` | accidents (restricted) | 2555 / 2555 | any |
+| `daily_log` | `daily_log_entries` | `created_at` | daily_log | 30 / 730 | not corrected by a later entry |
+| `headcounts` | `headcounts` | `counted_at` | headcounts | 30 / 730 | any |
+| `tasks` | `tasks` (+ events) | `created_at` | tasks | 30 / 730 | done or cancelled |
+| `notices` | `notices` (location optional) | `created_at` | communications | 30 / 730 | archived or expired |
+| `bookings` | `bookings` (contact name and note are left out of the archive) | `end_at` | facility_schedule | 30 / 730 | any |
+| `time_punches` | `time_punches` (+ fixes) | `clock_in_at` | time_clock | 1095 / 1095 | closed |
+| `notifications` | `notifications` | `created_at` | (housekeeping) | 90, fixed | any; never archived |
+| `outbox_events` | `outbox_events` | `created_at` | (housekeeping) | 30, fixed | done or dead; never archived |
+| `audit_log` | `audit_log` | `occurred_at` | audit_log | 2555 / 2555 | archived, then deleted after two approvals |
+
+Messages and `message_recipients` are not in the registry and are never purged or archived.
+
+The archive CSV has the header `record_type,id,location_id,recorded_at,held,record,related`. `record` and `related` are JSON. Every field is quoted, and a field that starts with `=`, `+`, `-`, `@`, a tab or CR gets a leading apostrophe (formula injection). The file name is `<type>-YYYY-MM-<8 hex>.csv`.
+

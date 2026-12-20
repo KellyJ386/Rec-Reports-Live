@@ -221,6 +221,17 @@ export default async function AdminIndexPage({
             <Link href="/app/admin/audit">Audit log</Link>: who changed what, and when
           </li>
         ) : null}
+        {access.canRetention ? (
+          <li>
+            <Link href="/app/admin/retention">Retention</Link>: how long records are kept, their
+            archives, and audit log deletions
+          </li>
+        ) : null}
+        {access.canLegalHold ? (
+          <li>
+            <Link href="/app/admin/legal-hold">Legal holds</Link>: keep records from being deleted
+          </li>
+        ) : null}
         {access.isOrgAdmin ? (
           <li>
             <Link href="/app/admin/settings">Organization settings</Link>: name, time zone, week

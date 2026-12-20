@@ -69,6 +69,8 @@ export default async function AdminLayout({ children }: { children: React.ReactN
       links: [
         ...link(a.canAudit, '/app/admin/jobs', 'Failed jobs'),
         ...link(a.canAudit, '/app/admin/audit', 'Audit log'),
+        ...link(a.canRetention, '/app/admin/retention', 'Retention'),
+        ...link(a.canLegalHold, '/app/admin/legal-hold', 'Legal holds'),
       ],
     },
   ].filter((g) => g.links.length > 0);

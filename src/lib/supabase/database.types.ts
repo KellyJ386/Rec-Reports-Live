@@ -5434,6 +5434,248 @@ export type Database = {
           },
         ]
       }
+      retention_settings: {
+        Row: {
+          id: string
+          organization_id: string
+          location_id: string | null
+          record_type: string
+          keep_days: number
+          auto_purge: boolean
+          updated_by_person_id: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          location_id?: string | null
+          record_type: string
+          keep_days: number
+          auto_purge?: boolean
+          updated_by_person_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          location_id?: string | null
+          record_type?: string
+          keep_days?: number
+          auto_purge?: boolean
+          updated_by_person_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "retention_settings_location_id_organization_id_fkey"
+            columns: ["location_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "locations"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "retention_settings_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "retention_settings_updated_by_person_id_organization_id_fkey"
+            columns: ["updated_by_person_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "organization_id"]
+          },
+        ]
+      }
+      legal_holds: {
+        Row: {
+          id: string
+          organization_id: string
+          location_id: string | null
+          scope: string
+          record_type: string | null
+          record_id: string | null
+          from_date: string | null
+          until_date: string | null
+          covers_from: string | null
+          covers_until: string | null
+          reason: string
+          placed_by_person_id: string
+          placed_at: string
+          released_by_person_id: string | null
+          released_at: string | null
+          release_reason: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          location_id?: string | null
+          scope: string
+          record_type?: string | null
+          record_id?: string | null
+          from_date?: string | null
+          until_date?: string | null
+          covers_from?: string | null
+          covers_until?: string | null
+          reason: string
+          placed_by_person_id: string
+          placed_at?: string
+          released_by_person_id?: string | null
+          released_at?: string | null
+          release_reason?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          location_id?: string | null
+          scope?: string
+          record_type?: string | null
+          record_id?: string | null
+          from_date?: string | null
+          until_date?: string | null
+          covers_from?: string | null
+          covers_until?: string | null
+          reason?: string
+          placed_by_person_id?: string
+          placed_at?: string
+          released_by_person_id?: string | null
+          released_at?: string | null
+          release_reason?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "legal_holds_location_id_organization_id_fkey"
+            columns: ["location_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "locations"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "legal_holds_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "legal_holds_placed_by_person_id_organization_id_fkey"
+            columns: ["placed_by_person_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "legal_holds_released_by_person_id_organization_id_fkey"
+            columns: ["released_by_person_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "organization_id"]
+          },
+        ]
+      }
+      audit_destructions: {
+        Row: {
+          id: string
+          organization_id: string
+          status: string
+          covers_from: string
+          covers_until: string
+          row_count: number
+          archive_ids: string[]
+          requested_at: string
+          first_approved_by_person_id: string | null
+          first_approved_at: string | null
+          second_approved_by_person_id: string | null
+          second_approved_at: string | null
+          cancelled_by_person_id: string | null
+          cancelled_at: string | null
+          destroyed_at: string | null
+          destroyed_count: number | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          status?: string
+          covers_from: string
+          covers_until: string
+          row_count: number
+          archive_ids: string[]
+          requested_at?: string
+          first_approved_by_person_id?: string | null
+          first_approved_at?: string | null
+          second_approved_by_person_id?: string | null
+          second_approved_at?: string | null
+          cancelled_by_person_id?: string | null
+          cancelled_at?: string | null
+          destroyed_at?: string | null
+          destroyed_count?: number | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          status?: string
+          covers_from?: string
+          covers_until?: string
+          row_count?: number
+          archive_ids?: string[]
+          requested_at?: string
+          first_approved_by_person_id?: string | null
+          first_approved_at?: string | null
+          second_approved_by_person_id?: string | null
+          second_approved_at?: string | null
+          cancelled_by_person_id?: string | null
+          cancelled_at?: string | null
+          destroyed_at?: string | null
+          destroyed_count?: number | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "audit_destructions_cancelled_by_person_id_organization_id_fkey"
+            columns: ["cancelled_by_person_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "audit_destructions_first_approved_by_person_id_organization_id_fkey"
+            columns: ["first_approved_by_person_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "audit_destructions_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "audit_destructions_second_approved_by_person_id_organization_id_fkey"
+            columns: ["second_approved_by_person_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "organization_id"]
+          },
+        ]
+      }
     }
     Views: {
       [_ in never]: never
@@ -6210,6 +6452,42 @@ export type Database = {
       worker_time_clock_recipients: {
         Args: { p_event_id: string }
         Returns: { person_id: string; reason: string }[]
+      }
+      worker_run_retention: {
+        Args: { p_max_rows?: number; p_max_seconds?: number }
+        Returns: { batches: number; archived: number; purged: number; queued: number }[]
+      }
+      set_retention_setting: {
+        Args: { p_organization_id: string; p_location_id: string | null; p_record_type: string; p_keep_days: number | null; p_auto_purge: boolean }
+        Returns: string
+      }
+      retention_overview: {
+        Args: { p_organization_id: string }
+        Returns: { record_type: string; label: string; module_key: string | null; floor_days: number; default_days: number; keep_days: number; auto_purge: boolean; configurable: boolean; archivable: boolean; archived_until: string | null; last_run_at: string | null; last_purged_at: string | null; purged_last_time: number | null; archive_count: number; sort_order: number }[]
+      }
+      list_retention_archives: {
+        Args: { p_organization_id: string; p_record_type?: string | null; p_limit?: number }
+        Returns: { id: string; record_type: string; label: string; location_id: string | null; location_name: string | null; access: string; month: string; covers_from: string; covers_until: string; row_count: number; byte_size: number; sha256: string; created_at: string; can_download: boolean }[]
+      }
+      download_retention_archive: {
+        Args: { p_archive_id: string }
+        Returns: { file_name: string; csv: string; sha256: string }[]
+      }
+      approve_audit_destruction: {
+        Args: { p_destruction_id: string }
+        Returns: string
+      }
+      cancel_audit_destruction: {
+        Args: { p_destruction_id: string }
+        Returns: undefined
+      }
+      place_legal_hold: {
+        Args: { p_organization_id: string; p_location_id: string | null; p_record_type: string | null; p_record_id: string | null; p_from_date: string | null; p_until_date: string | null; p_reason: string }
+        Returns: string
+      }
+      release_legal_hold: {
+        Args: { p_hold_id: string; p_reason: string }
+        Returns: undefined
       }
     }
     Enums: {

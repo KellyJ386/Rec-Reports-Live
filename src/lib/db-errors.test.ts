@@ -819,3 +819,39 @@ describe('mapDbError: equipment and maintenance (Phase 5b)', () => {
     ).toBe('The form fields are not valid.');
   });
 });
+
+describe('retention and legal hold refusals (20261222000100)', () => {
+  it('names the kind and the floor of a keep period that is too short', () => {
+    expect(mapDbError({ code: '23514', message: 'keep work orders for at least 30 days' })).toBe(
+      'Keep work orders for at least 30 days.',
+    );
+    expect(mapDbError({ code: '23514', message: 'keep incidents for at least 2555 days' })).toBe(
+      'Keep incidents for at least 2,555 days.',
+    );
+  });
+
+  it('maps every refusal text of the retention functions', () => {
+    const cases: [string, string, RegExp][] = [
+      ['23514', 'this record type has a fixed keep period', /fixed keep period/],
+      ['23514', 'this record type is set for the whole organization', /whole organization/],
+      ['22023', 'unknown record type', /kind of record/],
+      ['22023', 'unknown location', /location/],
+      ['P0002', 'record not found', /No record with that id/],
+      ['22023', 'a reason of 3 to 1000 characters is required', /3 to 1000/],
+      ['22023', 'choose a first and a last day', /first and a last day/],
+      ['22023', 'a record hold needs a record type and a record, and no dates', /paste its id/],
+      ['22023', 'an organization can have at most 500 active legal holds', /500 active/],
+      ['22023', 'this hold was released already', /released already/],
+      ['22023', 'this destruction is no longer pending', /no longer waiting/],
+      ['22023', 'a second admin must approve', /second admin/],
+      ['55006', 'this record is under a legal hold', /legal hold/],
+      ['55006', 'this report is under a legal hold', /photos cannot be removed/],
+      ['55006', 'this work order is under a legal hold', /photos cannot be removed/],
+    ];
+    for (const [code, message, expected] of cases) {
+      expect(mapDbError({ code, message })).toMatch(expected);
+    }
+    expect(mapDbError({ code: 'PT429', message: 'slow down' })).toBe(TOO_FAST_ERROR);
+    expect(mapDbError({ code: '42501', message: 'not allowed' })).toBe(DENIED_ERROR);
+  });
+});

@@ -1221,7 +1221,7 @@ revoke all on function
   private.run_retention(integer, integer)
 from public, anon, authenticated, service_role;
 
--- The job's entry point (/api/cron/retention, the server key only).
+-- The job's entry point (the retention cron route, the server key only).
 create function public.worker_run_retention(p_max_rows integer default 20000, p_max_seconds integer default 20)
 returns table (batches integer, archived integer, purged integer, queued integer)
 language plpgsql

@@ -31,6 +31,7 @@ import { createChecklistPort, runChecklistSweep } from '@/domains/checklists';
 import { createBookingHandlers, createBookingPort } from '@/domains/scheduling';
 import { createMaintenanceHandlers, createMaintenancePort } from '@/domains/maintenance';
 import { createTimeClockHandlers, createTimeClockPort } from '@/domains/time-clock';
+import { createRetentionPort } from '@/domains/retention';
 import {
   CHECKLIST_HORIZON_HOURS,
   COVERAGE_WITHIN_HOURS,
@@ -41,6 +42,8 @@ import {
   OVERDUE_SWEEP_LIMIT,
   MISSED_CHECKLIST_LIMIT,
   PREVENTIVE_SWEEP_LIMIT,
+  RETENTION_MAX_ROWS,
+  RETENTION_MAX_SECONDS,
   SOFT_BUDGET_MS,
   TIME_CLOCK_SWEEP_LIMIT,
   UNCOVERED_WITHIN_HOURS,
@@ -165,4 +168,17 @@ export async function runTimeClock(): Promise<CronSummary> {
   const emitted =
     await createTimeClockPort(createAdminClient()).flagExceptions(TIME_CLOCK_SWEEP_LIMIT);
   return { emitted };
+}
+
+/**
+ * Archives and purges what is past its keep period (oldest month first, held records skipped) and
+ * proposes audit log deletions for two admins to approve. Bounded per run; counts only in the
+ * answer.
+ */
+export async function runRetention(): Promise<CronSummary> {
+  const run = await createRetentionPort(createAdminClient()).run(
+    RETENTION_MAX_ROWS,
+    RETENTION_MAX_SECONDS,
+  );
+  return { ...run };
 }

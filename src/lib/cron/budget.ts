@@ -37,3 +37,11 @@ export const MISSED_CHECKLIST_LIMIT = 200;
  * database allows 1 to 5000; the job runs every 15 minutes).
  */
 export const TIME_CLOCK_SWEEP_LIMIT = 500;
+/**
+ * Rows the nightly retention job archives and purges per run, and the seconds it may spend in the
+ * database (worker_run_retention allows 1 to 100,000 rows and 1 to 50 seconds). What is left waits
+ * for the next night: the purge is idempotent and goes oldest month first. 20 seconds stays under
+ * the route's 60 and the hosted service_role statement timeout.
+ */
+export const RETENTION_MAX_ROWS = 20_000;
+export const RETENTION_MAX_SECONDS = 20;
