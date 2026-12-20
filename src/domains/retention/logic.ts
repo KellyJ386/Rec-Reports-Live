@@ -94,6 +94,25 @@ export function approvalsNeeded(d: {
   return 0;
 }
 
+/** The second approval opens this long after the first (approve_audit_destruction, 20261222000700). */
+export const SECOND_APPROVAL_WAIT_HOURS = 24;
+
+/** When a different admin may give the second approval (null before the first approval). */
+export function secondApprovalOpensAt(firstApprovedAt: string | null): Date | null {
+  if (firstApprovedAt === null) return null;
+  const t = Date.parse(firstApprovedAt);
+  if (Number.isNaN(t)) return null;
+  return new Date(t + SECOND_APPROVAL_WAIT_HOURS * 3600 * 1000);
+}
+
+/**
+ * May a person release this hold: an organization-scope audit_log admin releases every hold; a
+ * location admin only holds placed at location scope (release_legal_hold, 20261222000700).
+ */
+export function canReleaseHold(placedScope: string, isOrgAdmin: boolean): boolean {
+  return isOrgAdmin || placedScope === 'location';
+}
+
 export type HoldLike = {
   scope: string;
   record_type: string | null;

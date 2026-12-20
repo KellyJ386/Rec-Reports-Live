@@ -615,6 +615,15 @@ const TRIGGER_MESSAGES: ReadonlyArray<readonly [string, string]> = [
     'This deletion is no longer waiting for approval. Reload the page.',
   ],
   ['a second admin must approve', 'You approved already. A second admin must approve.'],
+  // Records review fixes (20261222000700).
+  [
+    'the second approval opens 24 hours after the first',
+    'The second approval opens 24 hours after the first. Try again later.',
+  ],
+  [
+    'only an admin who had audit log admin before this deletion was proposed',
+    'Only an admin who already had this access when the deletion was proposed can give the second approval.',
+  ],
   ['this record is under a legal hold', 'This record is under a legal hold. It cannot be deleted.'],
   [
     'this report is under a legal hold',

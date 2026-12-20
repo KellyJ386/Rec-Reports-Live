@@ -2,11 +2,13 @@ import { describe, expect, it } from 'vitest';
 import {
   HOLD_RECORD_TYPES,
   approvalsNeeded,
+  canReleaseHold,
   destructionStatusLabel,
   formatBytes,
   holdSummary,
   keepChoices,
   keepLabel,
+  secondApprovalOpensAt,
 } from './logic';
 
 describe('keep periods', () => {
@@ -81,5 +83,22 @@ describe('the hold kinds match the database registry', () => {
       .map((m) => [m[1], m[2]]);
     expect(archivable.length).toBeGreaterThan(5);
     expect(HOLD_RECORD_TYPES.map((t) => [t.key, t.label]).sort()).toEqual(archivable.sort());
+  });
+});
+
+describe('the second approval and hold release (20261222000700)', () => {
+  it('opens 24 hours after the first approval', () => {
+    expect(secondApprovalOpensAt(null)).toBeNull();
+    expect(secondApprovalOpensAt('not a date')).toBeNull();
+    expect(secondApprovalOpensAt('2026-12-20T10:00:00Z')?.toISOString()).toBe(
+      '2026-12-21T10:00:00.000Z',
+    );
+  });
+
+  it('lets a location admin release only holds placed at location scope', () => {
+    expect(canReleaseHold('organization', true)).toBe(true);
+    expect(canReleaseHold('location', true)).toBe(true);
+    expect(canReleaseHold('location', false)).toBe(true);
+    expect(canReleaseHold('organization', false)).toBe(false);
   });
 });

@@ -33,3 +33,12 @@ export type {
 } from './service';
 // The nightly job (composed in src/lib/cron).
 export { createRetentionPort, type RetentionPort, type RetentionRun } from './worker';
+// The first-approval notice of an audit log deletion (drained in src/lib/cron).
+export {
+  AUDIT_DESTRUCTION_EVENT_TYPE,
+  AUDIT_DESTRUCTION_HANDLER_NAME,
+  createAuditDestructionHandlers,
+  createAuditDestructionPort,
+  type AuditDestructionPort,
+  type RetentionNotifier,
+} from './worker';

@@ -526,7 +526,9 @@ insert into svc_only values
   -- Slice 7e (20261222000500): the period report sweep and its worker reads and send (ids, place, dates and counts only)
   ('public', 'emit_period_report_events'), ('public', 'worker_period_report_for_event'),
   ('public', 'worker_period_report_recipients'), ('public', 'worker_period_report_summary'),
-  ('public', 'worker_send_period_report');
+  ('public', 'worker_send_period_report'),
+  -- Records review fixes (20261222000700): who to tell that an audit log deletion has its first approval (person ids only)
+  ('public', 'worker_audit_destruction_recipients');
 
 select is((select coalesce(string_agg(g.sig, ', ' order by g.sig), '') from gf g
            join svc_only s on s.schema_name = g.nspname and s.proname = g.proname

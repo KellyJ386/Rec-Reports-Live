@@ -1,12 +1,15 @@
 // POST: add a file as the next version of a document (slice 7c). A plain HTML form posts here
 // (multipart, no JavaScript needed), because a file of up to 25 MB is over the Server Action limit.
 // Checks, in order: same origin (Origin and Sec-Fetch-Site), multipart, Content-Length, the
-// session, then the body is read with a hard stop. The database decides who may add a file
+// session, documents admin somewhere in the active organization (403 otherwise, so a signed-in
+// person without that access cannot make the server read 25 MB), then the body is read with a hard
+// stop. The database decides who may add a file
 // (begin_document_version, documents admin of the document's scope) and checks the stored file at
 // finish. Answers with a redirect back to the document and a fixed result key; never logs a name.
 import { NextResponse, type NextRequest } from 'next/server';
 import { z } from 'zod';
-import { getSessionContext } from '@/lib/auth';
+import { getActiveOrganization, getSessionContext } from '@/lib/auth';
+import { permissionAnywhere } from '@/experiences/admin/access';
 import { mfaStepPath } from '@/lib/auth/mfa';
 import { addDocumentVersion } from '@/domains/documents';
 import {
@@ -63,6 +66,11 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   // Redirects to /sign-in when there is no session; checked before the body is read.
   const ctx = await getSessionContext();
   if (mfaStepPath(ctx.mfaStep)) return plain(401, 'Finish signing in first.');
+  // A cheap gate before the body (20261222000700 L5); the database still decides per document.
+  const active = await getActiveOrganization();
+  if (!active || !(await permissionAnywhere(active.organizationId, 'documents', 'admin'))) {
+    return plain(403, 'Not allowed.');
+  }
 
   const body = await readBytesLimited(request.body, MAX_UPLOAD_BODY_BYTES);
   if (!body.ok) return back(request, id.data, 'too_big');

@@ -625,6 +625,18 @@ select is(pg_temp.f(format('select public.approve_audit_destruction(%L)', (selec
 select pg_temp.act_as('postgres');
 select is((select count(*) from public.audit_log where organization_id = pg_temp.id('org_a') and row_id like 'rt-old-%'), 6::bigint,
           'one approval deletes nothing');
+-- Since 20261222000700 the second approval opens 24 hours after the first, and the second admin's account and
+-- grant must be older than the proposal: move the proposal, the first approval and org admin 2's rows into the past.
+set session_replication_role = replica;
+update public.audit_destructions set requested_at = now() - interval '3 days', first_approved_at = now() - interval '25 hours'
+where id = (select id from dest);
+update public.people set created_at = now() - interval '30 days' where id = pg_temp.id('p_orgadmin2_a');
+update public.accounts set created_at = now() - interval '30 days' where id = pg_temp.id('acct_orgadmin2_a');
+update public.role_assignments set created_at = now() - interval '30 days', updated_at = now() - interval '30 days'
+where id = pg_temp.id('ra_orgadmin2_a');
+update public.role_default_permissions set created_at = now() - interval '30 days', updated_at = now() - interval '30 days'
+where role_id = pg_temp.sys_role('admin') and module_key = 'audit_log';
+set session_replication_role = origin;
 select pg_temp.act_as('u_orgadmin2_a');
 select is(pg_temp.f(format('select public.approve_audit_destruction(%L)', (select id from dest))), 'destroyed', 'a second org admin approves: destroyed');
 select is(pg_temp.f(format('select public.cancel_audit_destruction(%L)', (select id from dest))), '22023 this destruction is no longer pending',

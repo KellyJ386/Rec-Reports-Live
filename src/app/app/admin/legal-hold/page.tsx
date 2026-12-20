@@ -9,6 +9,7 @@ import {
   HOLD_LIST_LIMIT,
   HOLD_RECORD_TYPES,
   MAX_REASON,
+  canReleaseHold,
   holdSummary,
   listLegalHolds,
   type LegalHold,
@@ -149,7 +150,13 @@ export default async function LegalHoldPage({
           <p>{view === 'active' ? 'No active holds.' : 'No released holds.'}</p>
         ) : null}
         {holds.ok && holds.data.length > 0 ? (
-          <HoldList orgId={orgId} holds={holds.data} zone={zone} placeName={placeName} />
+          <HoldList
+            orgId={orgId}
+            holds={holds.data}
+            zone={zone}
+            placeName={placeName}
+            orgWide={orgWide}
+          />
         ) : null}
         {holds.ok && holds.data.length >= HOLD_LIST_LIMIT ? (
           <p>Only the first {HOLD_LIST_LIMIT} are shown.</p>
@@ -175,11 +182,13 @@ async function HoldList({
   holds,
   zone,
   placeName,
+  orgWide,
 }: {
   orgId: string;
   holds: LegalHold[];
   zone: string;
   placeName: (id: string | null) => string;
+  orgWide: boolean;
 }) {
   const names = await getPersonNames(
     orgId,
@@ -202,6 +211,10 @@ async function HoldList({
               Released by {nameOf(h.released_by_person_id)} {formatInZone(h.released_at, zone)}.
               Why: {h.release_reason}
             </>
+          ) : !canReleaseHold(h.placed_scope, orgWide) ? (
+            <p>
+              An organization admin placed this hold, so only an organization admin can release it.
+            </p>
           ) : (
             <details>
               <summary>Release this hold</summary>

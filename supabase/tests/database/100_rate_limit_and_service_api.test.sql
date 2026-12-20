@@ -5,7 +5,7 @@
 begin;
 -- Needed by `supabase test db` (a no-op if pgTAP is already there, as in scripts/db/test-local.sh).
 create extension if not exists pgtap with schema extensions;
-select plan(509);
+select plan(514);
 
 -- Independent of supabase/seed.sql: clear the mock Phase 2 business rows a seeded database may hold, so counts below see only this file's rows.
 -- Triggers are skipped (replica role) so neither the audit log nor the append-only guards see the cleanup; children go first.
@@ -847,7 +847,9 @@ insert into svc_calls values
   (63, 'worker_period_report_for_event', $$(select count(*) from public.worker_period_report_for_event(pg_temp.id('ev_prr')))$$, true),
   (64, 'worker_period_report_recipients', $$(select count(*) from public.worker_period_report_recipients(pg_temp.id('ev_prr')))$$, true),
   (65, 'worker_period_report_summary',  $$jsonb_typeof(public.worker_period_report_summary(pg_temp.id('ev_prr')))$$, false),
-  (66, 'worker_send_period_report',     $$public.worker_send_period_report(pg_temp.id('ev_prr'), array[]::uuid[], 'Weekly report', null, '/app/reports')$$, false);
+  (66, 'worker_send_period_report',     $$public.worker_send_period_report(pg_temp.id('ev_prr'), array[]::uuid[], 'Weekly report', null, '/app/reports')$$, false),
+  -- 20261222000700 (records review fixes): who to tell about a first approval of an audit log deletion (cases in 700)
+  (67, 'worker_audit_destruction_recipients', $$(select count(*) from public.worker_audit_destruction_recipients(pg_temp.id('ev_a')))$$, false);
 -- every one of them is in the call list (the catalog list minus the two grant-only ones)
 select is((select coalesce(string_agg(p.proname, ', ' order by p.proname), '') from pg_proc p
            where p.pronamespace = 'public'::regnamespace and has_function_privilege('service_role', p.oid, 'execute')

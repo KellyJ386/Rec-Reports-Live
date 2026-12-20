@@ -36,7 +36,11 @@ import { createChecklistPort, runChecklistSweep } from '@/domains/checklists';
 import { createBookingHandlers, createBookingPort } from '@/domains/scheduling';
 import { createMaintenanceHandlers, createMaintenancePort } from '@/domains/maintenance';
 import { createTimeClockHandlers, createTimeClockPort } from '@/domains/time-clock';
-import { createRetentionPort } from '@/domains/retention';
+import {
+  createAuditDestructionHandlers,
+  createAuditDestructionPort,
+  createRetentionPort,
+} from '@/domains/retention';
 import { createDocumentExpiryHandlers, createDocumentExpiryPort } from '@/domains/documents';
 import { createPeriodReportHandlers, createPeriodReportPort } from '@/domains/reports';
 import {
@@ -90,6 +94,10 @@ export async function runDrainOutbox(): Promise<CronSummary> {
       }),
       ...createDocumentExpiryHandlers({ expiry: createDocumentExpiryPort(client), notifier }),
       ...createPeriodReportHandlers({ reports: createPeriodReportPort(client) }),
+      ...createAuditDestructionHandlers({
+        destructions: createAuditDestructionPort(client),
+        notifier,
+      }),
     ],
   });
   const summary = await drainOutbox(createOutboxPort(client), registry, {

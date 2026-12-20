@@ -57,7 +57,7 @@ describe('/api/cron/retention', () => {
   it('runs once and answers with counts only', async () => {
     results = {
       worker_run_retention: {
-        data: [{ batches: 2, archived: 30, purged: 30, queued: 1 }],
+        data: [{ batches: 2, archived: 30, purged: 30, queued: 1, failed: 1 }],
         error: null,
       },
     };
@@ -71,6 +71,7 @@ describe('/api/cron/retention', () => {
       archived: 30,
       purged: 30,
       queued: 1,
+      failed: 1,
     });
     expect(calls).toEqual([
       {
@@ -82,7 +83,13 @@ describe('/api/cron/retention', () => {
 
   it('answers zeros when nothing was due', async () => {
     const res = await GET(request(`Bearer ${SECRET}`));
-    expect(await res.json()).toMatchObject({ batches: 0, archived: 0, purged: 0, queued: 0 });
+    expect(await res.json()).toMatchObject({
+      batches: 0,
+      archived: 0,
+      purged: 0,
+      queued: 0,
+      failed: 0,
+    });
   });
 
   it('answers 500 with an error class only when the run fails', async () => {

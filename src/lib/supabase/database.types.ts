@@ -5507,6 +5507,7 @@ export type Database = {
           reason: string
           placed_by_person_id: string
           placed_at: string
+          placed_scope: string
           released_by_person_id: string | null
           released_at: string | null
           release_reason: string | null
@@ -5527,6 +5528,7 @@ export type Database = {
           reason: string
           placed_by_person_id: string
           placed_at?: string
+          placed_scope?: string
           released_by_person_id?: string | null
           released_at?: string | null
           release_reason?: string | null
@@ -5547,6 +5549,7 @@ export type Database = {
           reason?: string
           placed_by_person_id?: string
           placed_at?: string
+          placed_scope?: string
           released_by_person_id?: string | null
           released_at?: string | null
           release_reason?: string | null
@@ -6740,7 +6743,7 @@ export type Database = {
       }
       worker_run_retention: {
         Args: { p_max_rows?: number; p_max_seconds?: number }
-        Returns: { batches: number; archived: number; purged: number; queued: number }[]
+        Returns: { batches: number; archived: number; purged: number; queued: number; failed: number }[]
       }
       set_retention_setting: {
         Args: { p_organization_id: string; p_location_id: string | null; p_record_type: string; p_keep_days: number | null; p_auto_purge: boolean }
@@ -6748,7 +6751,7 @@ export type Database = {
       }
       retention_overview: {
         Args: { p_organization_id: string }
-        Returns: { record_type: string; label: string; module_key: string | null; floor_days: number; default_days: number; keep_days: number; auto_purge: boolean; configurable: boolean; archivable: boolean; archived_until: string | null; last_run_at: string | null; last_purged_at: string | null; purged_last_time: number | null; archive_count: number; sort_order: number }[]
+        Returns: { record_type: string; label: string; module_key: string | null; floor_days: number; default_days: number; keep_days: number; auto_purge: boolean; configurable: boolean; archivable: boolean; archived_until: string | null; last_run_at: string | null; last_purged_at: string | null; purged_last_time: number | null; archive_count: number; sort_order: number; last_error_at: string | null; last_error_code: string | null }[]
       }
       list_retention_archives: {
         Args: { p_organization_id: string; p_record_type?: string | null; p_limit?: number }
@@ -6831,6 +6834,10 @@ export type Database = {
         Returns: { document_id: string; location_id: string | null; title: string; category_label: string; location_name: string | null; expires_on: string; step: number; days_left: number; timezone: string }[]
       }
       worker_document_expiry_recipients: {
+        Args: { p_event_id: string }
+        Returns: { person_id: string; reason: string }[]
+      }
+      worker_audit_destruction_recipients: {
         Args: { p_event_id: string }
         Returns: { person_id: string; reason: string }[]
       }

@@ -11,6 +11,7 @@ import { getPersonNames } from '@/domains/identity';
 import { getOrganizationSettings, listAllLocations } from '@/domains/organizations';
 import {
   approvalsNeeded,
+  secondApprovalOpensAt,
   archiveAccessLabel,
   destructionStatusLabel,
   formatBytes,
@@ -160,8 +161,9 @@ export default async function RetentionPage() {
         <h2 id="audit-deletions">Audit log deletions</h2>
         <p>
           Audit log rows past their keep period are archived first. Deleting them needs two
-          different organization admins to approve. Any admin can cancel; then nothing is proposed
-          again for 30 days.
+          different organization admins to approve. The second approval opens 24 hours after the
+          first, and only an admin who already had this access when the deletion was proposed can
+          give it. Any admin can cancel; then nothing is proposed again for 30 days.
         </p>
         {!destructions.ok ? <ErrorMessage message={destructions.message} /> : null}
         {destructions.ok && destructions.data.length === 0 ? (
@@ -223,6 +225,12 @@ function TypeItem({ t, when }: { t: RetentionOverviewRow; when: (iso: string | n
           : ', then deleted without an archive.'}
       {archived}
       {last}
+      {t.last_error_at ? (
+        <p>
+          The last nightly run could not finish this kind of record ({when(t.last_error_at)}, code{' '}
+          {t.last_error_code ?? 'unknown'}). It tries again the next night.
+        </p>
+      ) : null}
       {t.configurable ? (
         <details>
           <summary>Change</summary>
@@ -308,7 +316,7 @@ async function Destructions({
                 <p>
                   {needed === 2
                     ? 'Needs two approvals.'
-                    : 'Needs one more approval, from a different admin.'}
+                    : `Needs one more approval, from a different admin. The second approval opens 24 hours after the first (${when(secondApprovalOpensAt(d.first_approved_at)?.toISOString() ?? null)}).`}
                 </p>
                 {d.first_approved_by_person_id !== me ? (
                   <ActionForm action={approveDestructionAction} submitLabel="Approve">

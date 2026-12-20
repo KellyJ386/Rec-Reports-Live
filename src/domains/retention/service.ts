@@ -28,7 +28,7 @@ export const ARCHIVE_LIST_LIMIT = 100;
 export const DESTRUCTION_LIST_LIMIT = 20;
 
 const HOLD_COLUMNS =
-  'id, organization_id, location_id, scope, record_type, record_id, from_date, until_date, covers_from, covers_until, reason, placed_by_person_id, placed_at, released_by_person_id, released_at, release_reason, created_at, updated_at';
+  'id, organization_id, location_id, scope, record_type, record_id, from_date, until_date, covers_from, covers_until, reason, placed_by_person_id, placed_at, placed_scope, released_by_person_id, released_at, release_reason, created_at, updated_at';
 const DESTRUCTION_COLUMNS =
   'id, organization_id, status, covers_from, covers_until, row_count, archive_ids, requested_at, first_approved_by_person_id, first_approved_at, second_approved_by_person_id, second_approved_at, cancelled_by_person_id, cancelled_at, destroyed_at, destroyed_count, created_at, updated_at';
 

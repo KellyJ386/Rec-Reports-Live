@@ -844,6 +844,12 @@ describe('retention and legal hold refusals (20261222000100)', () => {
       ['22023', 'this hold was released already', /released already/],
       ['22023', 'this destruction is no longer pending', /no longer waiting/],
       ['22023', 'a second admin must approve', /second admin/],
+      ['22023', 'the second approval opens 24 hours after the first', /opens 24 hours/],
+      [
+        '42501',
+        'only an admin who had audit log admin before this deletion was proposed can give the second approval',
+        /already had this access/,
+      ],
       ['55006', 'this record is under a legal hold', /legal hold/],
       ['55006', 'this report is under a legal hold', /photos cannot be removed/],
       ['55006', 'this work order is under a legal hold', /photos cannot be removed/],
