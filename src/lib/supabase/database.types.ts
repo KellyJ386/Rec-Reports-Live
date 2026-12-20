@@ -904,6 +904,64 @@ export type Database = {
           },
         ]
       }
+      checklist_missed_alerts: {
+        Row: {
+          id: string
+          organization_id: string
+          location_id: string
+          run_id: string
+          due_at: string
+          on_duty_person_ids: string[]
+          event_id: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          location_id: string
+          run_id: string
+          due_at: string
+          on_duty_person_ids?: string[]
+          event_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          location_id?: string
+          run_id?: string
+          due_at?: string
+          on_duty_person_ids?: string[]
+          event_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "checklist_missed_alerts_location_id_organization_id_fkey"
+            columns: ["location_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "locations"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "checklist_missed_alerts_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "checklist_missed_alerts_run_id_organization_id_location_id_fkey"
+            columns: ["run_id", "organization_id", "location_id"]
+            isOneToOne: false
+            referencedRelation: "checklist_runs"
+            referencedColumns: ["id", "organization_id", "location_id"]
+          },
+        ]
+      }
       checklist_runs: {
         Row: {
           id: string
@@ -3382,6 +3440,267 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "organizations"
             referencedColumns: ["id"]
+          },
+        ]
+      }
+      reading_missed_slots: {
+        Row: {
+          id: string
+          organization_id: string
+          location_id: string
+          reading_type_id: string
+          slot_at: string
+          on_duty_person_ids: string[]
+          event_id: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          location_id: string
+          reading_type_id: string
+          slot_at: string
+          on_duty_person_ids?: string[]
+          event_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          location_id?: string
+          reading_type_id?: string
+          slot_at?: string
+          on_duty_person_ids?: string[]
+          event_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "reading_missed_slots_location_id_organization_id_fkey"
+            columns: ["location_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "locations"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "reading_missed_slots_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "reading_missed_slots_reading_type_id_organization_id_locat_fkey"
+            columns: ["reading_type_id", "organization_id", "location_id"]
+            isOneToOne: false
+            referencedRelation: "reading_types"
+            referencedColumns: ["id", "organization_id", "location_id"]
+          },
+        ]
+      }
+      reading_types: {
+        Row: {
+          id: string
+          organization_id: string
+          location_id: string
+          space_id: string | null
+          name: string
+          unit: string | null
+          min_value: number | null
+          max_value: number | null
+          decimals: number
+          schedule_kind: string
+          times: string[] | null
+          every_minutes: number | null
+          window_start: string | null
+          window_end: string | null
+          days_of_week: number[] | null
+          grace_minutes: number
+          status: string
+          starter_key: string | null
+          scheduled_since: string | null
+          created_by_person_id: string | null
+          archived_at: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          location_id: string
+          space_id?: string | null
+          name: string
+          unit?: string | null
+          min_value?: number | null
+          max_value?: number | null
+          decimals?: number
+          schedule_kind?: string
+          times?: string[] | null
+          every_minutes?: number | null
+          window_start?: string | null
+          window_end?: string | null
+          days_of_week?: number[] | null
+          grace_minutes?: number
+          status?: string
+          starter_key?: string | null
+          scheduled_since?: string | null
+          created_by_person_id?: string | null
+          archived_at?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          location_id?: string
+          space_id?: string | null
+          name?: string
+          unit?: string | null
+          min_value?: number | null
+          max_value?: number | null
+          decimals?: number
+          schedule_kind?: string
+          times?: string[] | null
+          every_minutes?: number | null
+          window_start?: string | null
+          window_end?: string | null
+          days_of_week?: number[] | null
+          grace_minutes?: number
+          status?: string
+          starter_key?: string | null
+          scheduled_since?: string | null
+          created_by_person_id?: string | null
+          archived_at?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "reading_types_created_by_person_id_organization_id_fkey"
+            columns: ["created_by_person_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "reading_types_location_id_organization_id_fkey"
+            columns: ["location_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "locations"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "reading_types_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "reading_types_space_id_organization_id_location_id_fkey"
+            columns: ["space_id", "organization_id", "location_id"]
+            isOneToOne: false
+            referencedRelation: "spaces"
+            referencedColumns: ["id", "organization_id", "location_id"]
+          },
+        ]
+      }
+      readings: {
+        Row: {
+          id: string
+          organization_id: string
+          location_id: string
+          reading_type_id: string
+          value: number
+          unit: string | null
+          min_value: number | null
+          max_value: number | null
+          out_of_range: boolean
+          action_note: string | null
+          taken_at: string
+          taken_by_person_id: string
+          client_submission_id: string
+          corrects_reading_id: string | null
+          events_capped: boolean
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          location_id: string
+          reading_type_id: string
+          value: number
+          unit?: string | null
+          min_value?: number | null
+          max_value?: number | null
+          out_of_range: boolean
+          action_note?: string | null
+          taken_at: string
+          taken_by_person_id: string
+          client_submission_id: string
+          corrects_reading_id?: string | null
+          events_capped?: boolean
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          location_id?: string
+          reading_type_id?: string
+          value?: number
+          unit?: string | null
+          min_value?: number | null
+          max_value?: number | null
+          out_of_range?: boolean
+          action_note?: string | null
+          taken_at?: string
+          taken_by_person_id?: string
+          client_submission_id?: string
+          corrects_reading_id?: string | null
+          events_capped?: boolean
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "readings_corrects_reading_id_organization_id_location_id_fkey"
+            columns: ["corrects_reading_id", "organization_id", "location_id"]
+            isOneToOne: false
+            referencedRelation: "readings"
+            referencedColumns: ["id", "organization_id", "location_id"]
+          },
+          {
+            foreignKeyName: "readings_location_id_organization_id_fkey"
+            columns: ["location_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "locations"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "readings_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "readings_reading_type_id_organization_id_location_id_fkey"
+            columns: ["reading_type_id", "organization_id", "location_id"]
+            isOneToOne: false
+            referencedRelation: "reading_types"
+            referencedColumns: ["id", "organization_id", "location_id"]
+          },
+          {
+            foreignKeyName: "readings_taken_by_person_id_organization_id_fkey"
+            columns: ["taken_by_person_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "organization_id"]
           },
         ]
       }
@@ -5989,7 +6308,7 @@ export type Database = {
       }
       admin_attention: {
         Args: { p_location_id: string }
-        Returns: { overdue_tasks: number | null; uncovered_shifts_48h: number | null; missed_checklists_today: number | null; open_checklists_now: number | null; incidents_waiting: number | null; accidents_waiting: number | null; pending_time_off: number | null; pending_swaps_and_claims: number | null; handoffs_unread_by_me: number | null; over_capacity_today: number | null; coverage_gaps_48h: number | null; open_urgent_requests: number | null; overdue_work_orders: number | null; no_shows_today: number | null; open_punches_over_16h: number | null }[]
+        Returns: { overdue_tasks: number | null; uncovered_shifts_48h: number | null; missed_checklists_today: number | null; open_checklists_now: number | null; incidents_waiting: number | null; accidents_waiting: number | null; pending_time_off: number | null; pending_swaps_and_claims: number | null; handoffs_unread_by_me: number | null; over_capacity_today: number | null; coverage_gaps_48h: number | null; open_urgent_requests: number | null; overdue_work_orders: number | null; no_shows_today: number | null; open_punches_over_16h: number | null; out_of_range_readings_today: number | null; missed_readings_today: number | null }[]
       }
       apply_starter_checklists: {
         Args: { p_location_id: string; p_keys: string[] }
@@ -6208,6 +6527,47 @@ export type Database = {
         Returns: { kind: string; organization_id: string; location_id: string; location_name: string; location_timezone: string; shift_id: string | null; punch_id: string | null; starts_at: string }[]
       }
       worker_time_clock_recipients: {
+        Args: { p_event_id: string }
+        Returns: { person_id: string; reason: string }[]
+      }
+      // Phase 11 (20261225000300_readings_logs)
+      save_reading_type: {
+        Args: { p_location_id: string; p_name: string; p_unit: string | null; p_min_value: number | null; p_max_value: number | null; p_decimals: number; p_schedule_kind: string; p_times: string[] | null; p_every_minutes: number | null; p_window_start: string | null; p_window_end: string | null; p_days: number[] | null; p_grace_minutes: number; p_space_id?: string | null; p_reading_type_id?: string | null }
+        Returns: string
+      }
+      set_reading_type_status: {
+        Args: { p_reading_type_id: string; p_status: string }
+        Returns: undefined
+      }
+      archive_reading_type: {
+        Args: { p_reading_type_id: string; p_archived?: boolean }
+        Returns: undefined
+      }
+      apply_starter_reading_types: {
+        Args: { p_location_id: string; p_keys: string[] }
+        Returns: string[]
+      }
+      record_reading: {
+        Args: { p_reading_type_id: string; p_value: number; p_client_submission_id: string; p_taken_at?: string | null; p_action_note?: string | null; p_corrects_reading_id?: string | null }
+        Returns: string
+      }
+      readings_day: {
+        Args: { p_location_id: string; p_date: string }
+        Returns: { reading_id: string; reading_type_id: string; reading_type_name: string; value: number; unit: string | null; min_value: number | null; max_value: number | null; out_of_range: boolean; action_note: string | null; taken_at: string; taken_by_person_id: string; taken_by_name: string | null; corrects_reading_id: string | null; corrected: boolean; events_capped: boolean }[]
+      }
+      missed_logs_day: {
+        Args: { p_location_id: string; p_date: string }
+        Returns: { kind: string; item_id: string; subject_id: string; subject_name: string; due_at: string; covered: boolean; flagged: boolean; on_duty_names: string[] }[]
+      }
+      flag_missed_readings: {
+        Args: { p_limit?: number }
+        Returns: number
+      }
+      worker_reading_for_event: {
+        Args: { p_event_id: string }
+        Returns: { kind: string; organization_id: string; location_id: string; location_name: string; location_timezone: string; subject_name: string; at: string }[]
+      }
+      worker_reading_recipients: {
         Args: { p_event_id: string }
         Returns: { person_id: string; reason: string }[]
       }

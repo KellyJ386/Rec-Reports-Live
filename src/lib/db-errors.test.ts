@@ -758,6 +758,85 @@ describe('mapDbError: equipment and maintenance (Phase 5b)', () => {
     }
   });
 
+  it('maps every readings refusal (Phase 11) to its own sentence', () => {
+    const cases: [string, string, string][] = [
+      [
+        '42501',
+        'only the person who took it or a readings admin can correct a reading',
+        'Only the person who took it or a manager can correct a reading.',
+      ],
+      ['22023', 'a reading needs a submission id', 'Reload the page and try again.'],
+      ['22023', 'this reading is not in use yet', 'This reading is not in use yet. Ask a manager.'],
+      ['22023', 'this reading is archived', 'This reading is archived. Restore it first.'],
+      [
+        '22023',
+        'a reading with that name already exists',
+        'A reading with that name already exists here.',
+      ],
+      [
+        '22023',
+        'a location has at most 100 readings',
+        'This location already has 100 readings. Archive one first.',
+      ],
+      [
+        '22023',
+        'the space of a reading cannot change',
+        'The space of a reading cannot change. Add a new one.',
+      ],
+      [
+        '22023',
+        'say what was done (1 to 500 characters)',
+        'Out of range: say what was done (up to 500 characters).',
+      ],
+      ['22023', 'the reading time is in the future', 'The reading time cannot be in the future.'],
+      [
+        '22023',
+        'the reading time is more than 4 hours ago',
+        'The reading time is more than 4 hours ago.',
+      ],
+      [
+        '22023',
+        'that is not an earlier reading of this kind',
+        'That is not an earlier reading of this kind.',
+      ],
+      ['22023', 'enter a number', 'Enter a number.'],
+      ['22023', 'a unit has at most 20 characters', 'A unit has at most 20 characters.'],
+      [
+        '22023',
+        'a safe value is between -999999 and 999999',
+        'A safe value is between -999999 and 999999.',
+      ],
+      [
+        '22023',
+        'the lowest safe value is above the highest',
+        'The lowest safe value is above the highest.',
+      ],
+      ['22023', 'decimals are 0 to 3', 'Decimals are 0 to 3.'],
+      ['22023', 'the grace time is 5 to 240 minutes', 'The grace time is 5 to 240 minutes.'],
+      ['22023', 'choose when readings are due', 'Choose when readings are due.'],
+      [
+        '22023',
+        'a reading with no schedule has no times or days',
+        'With no schedule, leave the times and days empty.',
+      ],
+      ['22023', 'choose 1 to 7 different days', 'Choose 1 to 7 different days.'],
+      ['22023', 'fixed times have no repeat', 'Fixed times have no repeat. Leave "Every" empty.'],
+      ['22023', 'a repeat has no fixed times', 'A repeat has no fixed times. Leave "Times" empty.'],
+      ['22023', 'repeat every 15 to 720 minutes', 'Repeat every 15 minutes to 12 hours.'],
+      [
+        '22023',
+        'the first time must be before the last',
+        'The first time must be before the last.',
+      ],
+      ['22023', 'choose in use or draft', 'Choose in use or draft.'],
+      ['22023', 'choose archive or restore', 'Choose archive or restore.'],
+      ['22023', 'choose starter readings from the list', 'Choose starter readings from the list.'],
+    ];
+    for (const [code, message, text] of cases) {
+      expect(mapDbError({ code, message }), message).toBe(text);
+    }
+  });
+
   it('names the location of your own open punch when you are already clocked in (Phase 5c review)', () => {
     expect(mapDbError({ code: '22023', message: 'you are already clocked in at A1 Arena' })).toBe(
       'You are already clocked in at A1 Arena. Clock out there first.',
