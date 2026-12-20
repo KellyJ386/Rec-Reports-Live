@@ -469,6 +469,15 @@ select pg_temp.id('wph_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.
 from (values ('a', 'org_a', 'loc_a1', 'p_staff_a1'), ('b', 'org_b', 'loc_b1', 'p_staff_b1')) v (k, org, loc, person);
 -- END PHASE 4D ROWS
 
+-- BEGIN PHASE 8 ROWS: byte-identical in every file that uses it (020, 050, 090, 100).
+-- Phase 8 rows: in each organization (A1, B1) one public schedule link, turned on, with the SHA-256 of a fixed test token,
+-- written with the owner's rights (the API roles cannot write this table).
+insert into public.facility_public_links (id, organization_id, location_id, kind, turned_on, token_hash, issued_at)
+select pg_temp.id('fpl_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), 'schedule', true,
+       sha256(convert_to('test-token-' || v.k, 'UTF8')), now()
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+-- END PHASE 8 ROWS
+
 
 create function pg_temp.val(p_expr text) returns text language plpgsql as $$
 declare v text;

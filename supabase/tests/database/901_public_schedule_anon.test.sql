@@ -6,7 +6,7 @@
 begin;
 -- Needed by `supabase test db` (a no-op if pgTAP is already there, as in scripts/db/test-local.sh).
 create extension if not exists pgtap with schema extensions;
-select plan(69);
+select plan(76);
 
 
 -- Independent of supabase/seed.sql: clear the mock Phase 2 business rows a seeded database may hold, so counts below see only this file's rows.
@@ -524,15 +524,62 @@ select is(pg_temp.try('select count(*) from public.facility_public_links'), '425
 select is(pg_temp.try('select count(*) from public.spaces'), '42501', 'anon cannot read spaces');
 select matches(pg_temp.v(format('public.booking_contact(%L::uuid)', pg_temp.bid('Private Alpha'))), '^ERR 42501 permission denied',
   'anon cannot call booking_contact');
+-- Through EXECUTE (pg_temp.v), so each call is planned and its privilege checked as the current role (a PL/pgSQL simple
+-- expression keeps the privilege check of its first call for the rest of the transaction).
 select pg_temp.act_as('u_manager_a1');
-select matches(pg_temp.pub(pg_temp.tok('feed_a1'), 'feed'), '^ERR 42501 permission denied', 'authenticated cannot call public_facility_schedule');
+select matches(pg_temp.v(format('public.public_facility_schedule(%L, %L, null)', pg_temp.tok('feed_a1'), 'feed')),
+  '^ERR 42501 permission denied', 'authenticated cannot call public_facility_schedule');
 select pg_temp.act_as('service_role');
-select matches(pg_temp.pub(pg_temp.tok('feed_a1'), 'feed'), '^ERR 42501 permission denied', 'nor can service_role');
+select matches(pg_temp.v(format('public.public_facility_schedule(%L, %L, null)', pg_temp.tok('feed_a1'), 'feed')),
+  '^ERR 42501 permission denied', 'nor can service_role');
+select pg_temp.act_as('anon');
+select matches(pg_temp.v(format('public.public_facility_schedule(%L, %L, null)', pg_temp.tok('feed_a1'), 'feed')),
+  '^[{]', 'twin: anon can');
 select pg_temp.act_as('postgres');
 select results_eq($$select p.prosecdef, p.provolatile::text, has_function_privilege('anon', p.oid, 'execute'),
-                           has_function_privilege('authenticated', p.oid, 'execute'), has_function_privilege('service_role', p.oid, 'execute')
+                           has_function_privilege('authenticated', p.oid, 'execute'), has_function_privilege('service_role', p.oid, 'execute'),
+                           has_function_privilege('public', p.oid, 'execute'), p.proconfig = array['search_path=""']
                     from pg_proc p where p.oid = 'public.public_facility_schedule(text, text, uuid)'::regprocedure$$,
-  $$values (true, 's', true, false, false)$$, 'public_facility_schedule: SECURITY DEFINER, STABLE (reads only), anon only');
+  $$values (true, 'v', true, false, false, false, true)$$,
+  'public_facility_schedule: SECURITY DEFINER, VOLATILE (it counts the rate limit), search_path empty, anon only');
+select is((select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+           where n.nspname in ('public', 'private') and has_function_privilege('anon', p.oid, 'execute')), 1::bigint,
+  'it is the only function anon can execute');
+
+-- ===========================================================================
+-- An imported booking never shows its title (imports lane, bookings.source = 'imported'; simulated here)
+-- ===========================================================================
+alter table public.bookings add column source text;
+update public.bookings set source = 'imported' where id = pg_temp.bid('Private Alpha');
+select pg_temp.act_as('anon');
+select is((select string_agg(e ->> 'title', ', ' order by e ->> 'start_at') from jsonb_array_elements(pg_temp.pubj(pg_temp.tok('feed_a1'), 'feed') -> 'bookings') e),
+  'Booked, Booked', 'an imported booking shows Booked even with a public name');
+select pg_temp.act_as('postgres');
+update public.bookings set source = 'native' where id = pg_temp.bid('Private Alpha');
+select pg_temp.act_as('anon');
+select is((select string_agg(e ->> 'title', ', ' order by e ->> 'start_at') from jsonb_array_elements(pg_temp.pubj(pg_temp.tok('feed_a1'), 'feed') -> 'bookings') e),
+  'Open gym, Booked', 'twin: a native booking shows its public name');
+select pg_temp.act_as('postgres');
+alter table public.bookings drop column source;
+
+-- ===========================================================================
+-- Rate limit per token: 300 answers a minute, then PT429
+-- ===========================================================================
+select pg_temp.reset_limits();
+select pg_temp.act_as('anon');
+select is((select count(*) from generate_series(1, 300) g where pg_temp.pubj(pg_temp.tok('board_a1'), 'board') is not null), 300::bigint,
+  '300 answers in a minute for one token are allowed');
+select matches(pg_temp.pub(pg_temp.tok('board_a1'), 'board'), '^ERR PT429 slow down', 'the 301st is refused with PT429');
+select matches(pg_temp.pub(pg_temp.tok('feed_a1'), 'feed'), '^[{]', 'another token of the same location is not affected');
+select is(pg_temp.pub(rpad('Z', 43, 'q'), 'board'), '', 'an unknown token still gets the same null (it is never counted)');
+select pg_temp.act_as('postgres');
+select is((select count(*) from private.rate_limit_counters where bucket = 'public_link'), 2::bigint,
+  'only the two known tokens have a counter (unknown tokens write nothing)');
+select pg_temp.act_as('u_manager_a1');
+select pg_temp.issue('board_a1', 'loc_a1', 'board');
+select pg_temp.act_as('anon');
+select matches(pg_temp.pub(pg_temp.tok('board_a1'), 'board'), '^[{]', 'a rotated token starts afresh');
+select pg_temp.act_as('postgres');
 select is((select count(*) from public.outbox_events e where e.type not like 'booking.%'), 0::bigint, 'reading wrote no event');
 
 select pg_temp.act_as('postgres');

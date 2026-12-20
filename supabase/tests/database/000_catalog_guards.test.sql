@@ -19,7 +19,7 @@
 begin;
 -- Needed by `supabase test db` (a no-op if pgTAP is already there, as in scripts/db/test-local.sh).
 create extension if not exists pgtap with schema extensions;
-select plan(40);
+select plan(41);
 
 -- Guarded objects: ordinary relations and functions in public/private that do
 -- not belong to an extension.
@@ -251,8 +251,18 @@ select is((select coalesce(string_agg(n.nspname || '.' || c.relname, ', ' order 
   '', 'anon has no sequence privilege in public or private');
 
 select is((select coalesce(string_agg(g.sig || ' [owner ' || p.proowner::regrole::text || ', acl ' || coalesce(p.proacl::text, 'default') || ']', ', ' order by g.sig), '')
-           from gf g join pg_proc p on p.oid = g.oid where has_function_privilege('anon', g.oid, 'execute')),
-  '', 'anon (and PUBLIC through it) cannot execute any function in public or private');
+           from gf g join pg_proc p on p.oid = g.oid where has_function_privilege('anon', g.oid, 'execute')
+             -- Phase 8 (20261225000100): the one function anon may call. It takes a link token, compares only its
+             -- SHA-256, returns only public columns and is rate-limited per token (901). Add nothing here lightly.
+             and g.sig <> 'public_facility_schedule(text,text,uuid)'),
+  '', 'anon (and PUBLIC through it) cannot execute any function in public or private, except public_facility_schedule');
+select is((select coalesce(string_agg(p.oid::regprocedure::text || ' secdef=' || p.prosecdef || ' path=' || coalesce(array_to_string(p.proconfig, ','), ''), ', '), '')
+           from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+           where n.nspname in ('public', 'private') and has_function_privilege('anon', p.oid, 'execute')
+             and not (p.oid = 'public.public_facility_schedule(text, text, uuid)'::regprocedure
+                      and p.prosecdef and p.proconfig = array['search_path=""']
+                      and not has_function_privilege('public', p.oid, 'execute'))),
+  '', 'the anon exception is exactly public_facility_schedule: SECURITY DEFINER, search_path empty, not through PUBLIC');
 
 select is((select coalesce(string_agg(g.nspname || '.' || g.relname, ', ' order by g.relname), '') from gt g
            join pg_class c on c.oid = g.oid, aclexplode(coalesce(c.relacl, acldefault('r', c.relowner))) a
@@ -365,7 +375,12 @@ select is((select coalesce(string_agg(sig, ', ' order by sig), '') from gf
                                  -- open_incident_photo audits every accident photo; record_incident_export audits
                                  'begin_incident_photo', 'finish_incident_photo', 'open_incident_photo', 'remove_incident_photo',
                                  'record_incident_export', 'begin_work_order_photo', 'finish_work_order_photo',
-                                 'open_work_order_photo', 'remove_work_order_photo')),
+                                 'open_work_order_photo', 'remove_work_order_photo',
+                                 -- Phase 8 (public schedule and feeds, 20261225000100): move_booking runs update_booking
+                                 -- (facility_schedule edit); the public titles: facility_schedule edit; the link RPCs:
+                                 -- facility_schedule admin
+                                 'move_booking', 'set_booking_public_title', 'set_booking_series_public_title',
+                                 'issue_public_link', 'turn_off_public_link', 'set_public_link_options')),
   '', 'only the reviewed SECURITY DEFINER functions in public are callable by authenticated through /rpc (add new ones here on purpose)');
 
 select is((select coalesce(string_agg(x, ', '), '') from unnest(array[

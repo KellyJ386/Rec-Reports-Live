@@ -17,7 +17,17 @@
 --     1,000 bookings come back (with "truncated");
 --   * a wrong, rotated or turned-off token, a token of another kind of link, an archived location,
 --     the facility_schedule module switched off at the location, or a space filter that is not an
---     active space of that location all answer null, the same null, so nothing tells them apart.
+--     active space of that location all answer null, the same null, so nothing tells them apart;
+--   * each token is rate-limited: at most private.public_link_rate() answers (300 a minute) per
+--     token, shared by everyone who holds it, then PT429 'slow down' until the minute ends. Only a
+--     token that matches a link is counted (an unknown token costs one index lookup and writes
+--     nothing, so random guesses cannot fill the counter table; a 256-bit token cannot be guessed);
+--   * the token is compared by its SHA-256 through a unique index. That comparison is not
+--     constant-time, and need not be: the caller chooses the input and only learns about the hash of
+--     a 256-bit random value, which gives nothing toward a token (the same model as API keys stored
+--     hashed). The raw token is never stored or logged;
+--   * an imported booking (the imports lane's bookings.source = 'imported') always shows "Booked",
+--     read through to_jsonb so this migration does not need that column to exist yet.
 --
 --   bookings.public_title, booking_series.public_title (new)
 --                       Optional name shown on the public views (1 to 80 characters, no card
@@ -49,7 +59,10 @@
 --   public_facility_schedule(p_token, p_kind, p_space_id default null) -> jsonb or null
 --
 -- Write limits: the existing booking_edit (move_booking through update_booking, and the public
--- titles) and facility_config (the link RPCs). No new limit, no new event, no new job.
+-- titles) and facility_config (the link RPCs). private.write_limits() is NOT redefined here (easy
+-- to merge with the security lane's 20261221000200). The per-token limit of the anon function is a
+-- separate bucket, 'public_link', with its own constants in private.public_link_rate(). No new
+-- event, no new job.
 
 -- ===========================================================================
 -- Constants
@@ -60,6 +73,10 @@ as $$ select array['schedule', 'feed', 'board'] $$;
 -- At most this many bookings in one answer of public_facility_schedule.
 create function private.max_public_bookings()
 returns integer language sql immutable set search_path = '' as $$ select 1000 $$;
+-- Per token: at most this many answers of public_facility_schedule in this many seconds.
+create function private.public_link_rate()
+returns table (max_hits integer, window_seconds integer) language sql immutable set search_path = ''
+as $$ values (300, 60) $$;
 -- A public title has at most this many characters.
 create function private.max_public_title()
 returns integer language sql immutable set search_path = '' as $$ select 80 $$;
@@ -74,6 +91,7 @@ $$;
 revoke all on function
   private.public_link_kinds(),
   private.max_public_bookings(),
+  private.public_link_rate(),
   private.max_public_title(),
   private.valid_public_title(text)
 from public, anon, authenticated;
@@ -412,12 +430,13 @@ $$;
 create function public.public_facility_schedule(p_token text, p_kind text, p_space_id uuid default null)
 returns jsonb
 language plpgsql
-stable
+volatile   -- it counts each answer against the token's rate limit
 security definer
 set search_path = ''
 as $$
 declare
   v_link public.facility_public_links%rowtype;
+  v_rate record;
   v_l public.locations%rowtype;
   v_today date;
   v_from timestamptz;
@@ -435,6 +454,13 @@ begin
   where l.token_hash = pg_catalog.sha256(convert_to(p_token, 'UTF8')) and l.turned_on and l.kind = p_kind;
   if not found then
     return null;
+  end if;
+  -- Counted per token (its hash, so a rotate starts afresh), before anything else is read.
+  select * into v_rate from private.public_link_rate();
+  if not public.consume_rate_limit('public_link', encode(v_link.token_hash, 'hex'), v_rate.max_hits,
+                                   v_rate.window_seconds) then
+    raise exception 'slow down' using errcode = 'PT429',
+      hint = 'Too many requests for this link. Wait a minute and try again.';
   end if;
   select * into v_l from public.locations l
   where l.id = v_link.location_id and l.organization_id = v_link.organization_id and l.archived_at is null;
@@ -467,7 +493,10 @@ begin
       and (p_space_id is null or s.id = p_space_id)
   ),
   bk as (
-    select b.id, b.start_at, b.end_at, b.public_title, s.name as space_name, sp.k
+    -- TODO(imports 20261224000100): once bookings.source exists, this can read b.source directly.
+    select b.id, b.start_at, b.end_at,
+           case when (to_jsonb(b) ->> 'source') is distinct from 'imported' then b.public_title end as public_title,
+           s.name as space_name, sp.k
     from public.bookings b
     join public.spaces s on s.id = b.space_id and s.organization_id = b.organization_id and s.location_id = b.location_id
     left join sp on sp.id = b.space_id

@@ -5,7 +5,7 @@
 begin;
 -- Needed by `supabase test db` (a no-op if pgTAP is already there, as in scripts/db/test-local.sh).
 create extension if not exists pgtap with schema extensions;
-select plan(344 + 18 * (select count(*)::int from pg_class c
+select plan(356 + 18 * (select count(*)::int from pg_class c
   where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p') and (c.relname = 'organizations'
     or exists (select 1 from pg_attribute a where a.attrelid = c.oid and a.attname = 'organization_id' and not a.attisdropped))));
 
@@ -439,6 +439,15 @@ select pg_temp.id('wph_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.
        pg_temp.id(v.person), pg_temp.id('wph_csid_' || v.k), 'ready', 1000, now()
 from (values ('a', 'org_a', 'loc_a1', 'p_staff_a1'), ('b', 'org_b', 'loc_b1', 'p_staff_b1')) v (k, org, loc, person);
 -- END PHASE 4D ROWS
+
+-- BEGIN PHASE 8 ROWS: byte-identical in every file that uses it (020, 050, 090, 100).
+-- Phase 8 rows: in each organization (A1, B1) one public schedule link, turned on, with the SHA-256 of a fixed test token,
+-- written with the owner's rights (the API roles cannot write this table).
+insert into public.facility_public_links (id, organization_id, location_id, kind, turned_on, token_hash, issued_at)
+select pg_temp.id('fpl_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), 'schedule', true,
+       sha256(convert_to('test-token-' || v.k, 'UTF8')), now()
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+-- END PHASE 8 ROWS
 
 
 -- BEGIN GENERIC HELPERS: byte-identical in every file that uses them (020, 090).
@@ -907,7 +916,16 @@ insert into cases values
   (136, 'begin_work_order_photo',      $$(select photo_id from public.begin_work_order_photo(pg_temp.id('wo_a'), gen_random_uuid()))$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
   (137, 'finish_work_order_photo',     $$public.finish_work_order_photo((select p.id from public.work_order_photos p where p.status = 'pending' and p.uploaded_by_person_id = pg_temp.id('p_orgadmin_a') limit 1))$$, '^ERR 42501$', '^ERR 22023$'),
   (138, 'open_work_order_photo',       $$public.open_work_order_photo(pg_temp.id('wph_a'))$$, '^ERR 42501$', '^ERR 22023$'),
-  (139, 'remove_work_order_photo',     $$public.remove_work_order_photo(pg_temp.id('wph_a'))$$, '^ERR 42501$', '^[0-9a-f-]{36}/[0-9a-f-]{36}/[0-9a-f-]{36}\.jpg$');
+  (139, 'remove_work_order_photo',     $$public.remove_work_order_photo(pg_temp.id('wph_a'))$$, '^ERR 42501$', '^[0-9a-f-]{36}/[0-9a-f-]{36}/[0-9a-f-]{36}\.jpg$'),
+  -- Phase 8 (20261225000100): drag moves, public titles, public links (the org admin is a facility_schedule admin; the Phase
+  -- 5a rows: booking bk_a in series bser_a, in 2030). move_booking at aal2 gets past the permission check to update_booking's
+  -- field rules (22023: 2030 is more than 2 years ahead), like the photo rows above.
+  (140, 'move_booking',                 $$public.move_booking(pg_temp.id('bk_a'), pg_temp.id('space_a1'), '2030-01-08 10:00-05', '2030-01-08 11:00-05')$$, '^ERR 42501$', '^ERR 22023$'),
+  (141, 'set_booking_public_title',     $$public.set_booking_public_title(pg_temp.id('bk_a'), 'Matrix public')$$, '^ERR 42501$', '^$'),
+  (142, 'set_booking_series_public_title', $$public.set_booking_series_public_title(pg_temp.id('bser_a'), 'Matrix public')$$, '^ERR 42501$', '^[0-9]+$'),
+  (143, 'issue_public_link',            $$public.issue_public_link(pg_temp.id('loc_a1'), 'feed')$$, '^ERR 42501$', '^[A-Za-z0-9_-]{43}$'),
+  (144, 'set_public_link_options',      $$public.set_public_link_options(pg_temp.id('loc_a1'), 'feed', false, 14)$$, '^ERR 42501$', '^$'),
+  (145, 'turn_off_public_link',         $$public.turn_off_public_link(pg_temp.id('loc_a1'), 'feed')$$, '^ERR 42501$', '^$');
 insert into public.time_punches (id, organization_id, location_id, person_id, clock_in_at, source, client_submission_id)
 values (pg_temp.id('tp_oa_open'), pg_temp.id('org_a'), pg_temp.id('loc_a1'), pg_temp.id('p_orgadmin_a'), now() - interval '1 hour', 'app', gen_random_uuid());
 
