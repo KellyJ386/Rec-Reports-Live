@@ -486,6 +486,8 @@ insert into svc_only values
   ('public', 'open_missed_checklist_work_orders'),
   -- Phase 5c (20261213000100): the time clock sweep and the notification lookups (ids, place and times only)
   ('public', 'flag_time_clock_exceptions'), ('public', 'worker_time_clock_for_event'), ('public', 'worker_time_clock_recipients'),
+  -- Service-role lockdown (20261221000100): mock logins for scripts/seed-users.mjs (@example.com people only)
+  ('public', 'worker_seed_login_candidates'),
   -- Slice 7a (20261222000100): the retention job (archive, purge, propose audit log destructions)
   ('public', 'worker_run_retention');
 

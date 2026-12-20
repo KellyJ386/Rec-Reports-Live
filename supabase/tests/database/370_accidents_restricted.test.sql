@@ -415,6 +415,11 @@ select is((select count(*) from public.outbox_events where type like 'incident.%
   'an accident never emits an incident.* event');
 select is((select count(*) from public.outbox_events where payload::text ~* 'secret|slide ladder|555-0199|head_injury|ems'), 0::bigint,
   'no name, phone, body part, injury or treatment in any event');
+-- Test-only grant (rolled back with the test): since 20261221000100 service_role has no table privilege (580), but the
+-- assertions below read rows while acting as the worker. Every function service_role can run is
+-- SECURITY DEFINER (580), so this grant cannot make a worker call pass that would fail for real.
+select pg_temp.act_as('postgres');
+grant select on public.outbox_events to service_role;
 select pg_temp.act_as('service_role');
 select is((select count(*) from public.outbox_events e, public.worker_incident_for_event(e.id) w
            where e.type = 'accident.submitted' and e.payload ->> 'incident_id' = pg_temp.gid('a1')::text

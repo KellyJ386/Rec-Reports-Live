@@ -353,6 +353,11 @@ select pg_temp.act_as('postgres');
 insert into gs select 'e1', id::text from public.outbox_events where type = 'incident.submitted' and entity_id = pg_temp.gid('i1');
 select is((select count(*) from gs where k = 'e1'), 1::bigint, 'exactly one incident.submitted event');
 select is((select count(*) from public.tasks), 0::bigint, 'no task before the worker runs (tasks come from events, never inline)');
+-- Test-only grant (rolled back with the test): since 20261221000100 service_role has no table privilege (580), but the
+-- assertions below read rows while acting as the worker. Every function service_role can run is
+-- SECURITY DEFINER (580), so this grant cannot make a worker call pass that would fail for real.
+select pg_temp.act_as('postgres');
+grant select on public.tasks, public.outbox_events to service_role;
 select pg_temp.act_as('service_role');
 select is((select count(*) from public.match_workflow_rules((select v::uuid from gs where k = 'e1'))), 1::bigint, 'the event matches the high-severity rule only');
 select cmp_ok(pg_temp.run_worker('w1'), '>=', 2, 'the worker handles it (and the task.created that follows)');

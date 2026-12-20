@@ -10,6 +10,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     {
       title: 'Organization',
       links: [
+        { href: '/app/admin/attention', label: 'All my locations' },
         ...link(a.canLocations, '/app/admin/locations', 'Locations'),
         ...link(a.canSpaces, '/app/admin/spaces', 'Spaces and closures'),
         ...link(a.canSpaceKinds, '/app/admin/space-kinds', 'Space kinds'),

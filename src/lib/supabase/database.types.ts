@@ -6489,6 +6489,10 @@ export type Database = {
         Args: { p_hold_id: string; p_reason: string }
         Returns: undefined
       }
+      worker_seed_login_candidates: {
+        Args: never
+        Returns: { id: string; organization_id: string; email: string }[]
+      }
     }
     Enums: {
       permission_level: "none" | "view" | "edit" | "admin"

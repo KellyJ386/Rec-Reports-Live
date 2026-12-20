@@ -3,6 +3,7 @@ import { LocationLinks } from '@/experiences/facility/ui';
 import { z } from 'zod';
 import { requireAdminArea } from '@/experiences/admin/access';
 import { allClear, attentionItems } from '@/experiences/admin/attention';
+import { AttentionGrid } from '@/experiences/admin/attention-ui';
 import { getAdminAttention, listAllLocations } from '@/domains/organizations';
 import { firstParam } from '@/lib/paging';
 
@@ -31,28 +32,16 @@ export default async function AdminIndexPage({
         <section aria-labelledby="attention">
           <h2 id="attention">Needs attention</h2>
           <LocationLinks places={places} currentId={place.id} path="/app/admin" />
+          {places.length > 1 ? (
+            <p className="text-sm">
+              <Link href="/app/admin/attention">All my locations</Link> ·{' '}
+              <Link href="/app/admin/attention?view=compare">Compare locations</Link>
+            </p>
+          ) : null}
           {!attention.ok ? <p role="alert">{attention.message}</p> : null}
           {attention.ok && items.length === 0 ? <p>Nothing to show for you here.</p> : null}
           {allClear(items) ? <p role="status">All clear.</p> : null}
-          <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-            {items.map((i) => (
-              <li key={i.key}>
-                <Link
-                  href={i.href}
-                  className="card flex h-full flex-col gap-1 p-4 text-ink no-underline hover:bg-surface-2"
-                >
-                  <span
-                    className={`text-3xl font-bold tabular-nums tracking-tight ${
-                      i.count > 0 ? 'text-danger' : 'text-muted'
-                    }`}
-                  >
-                    {i.count}
-                  </span>
-                  <span className="text-sm font-semibold">{i.label}</span>
-                </Link>
-              </li>
-            ))}
-          </ul>
+          <AttentionGrid items={items} />
         </section>
       ) : null}
       <h2>Admin screens</h2>

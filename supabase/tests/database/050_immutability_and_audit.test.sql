@@ -3,7 +3,7 @@
 begin;
 -- Needed by `supabase test db` (a no-op if pgTAP is already there, as in scripts/db/test-local.sh).
 create extension if not exists pgtap with schema extensions;
-select plan(58 + 2 * (select count(*)::int from pg_trigger g where g.tgname = 'zz_audit' and not g.tgisinternal and g.tgrelid in (select c.oid from pg_class c where c.relnamespace = 'public'::regnamespace)) + 4 * (select count(*)::int from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p')
+select plan(58 + 2 * (select count(*)::int from pg_trigger g where g.tgname = 'zz_audit' and not g.tgisinternal and g.tgrelid in (select c.oid from pg_class c where c.relnamespace = 'public'::regnamespace)) + 5 * (select count(*)::int from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p')
     and c.relname not in ('audit_log', 'modules', 'platform_admins')));
 
 -- BEGIN SHARED FIXTURE: byte-identical in every fixture-using test file (check: see supabase/tests/database/000_catalog_guards.test.sql header notes).
@@ -463,7 +463,8 @@ from (values ('org_a'), ('org_b')) v (org), (select private.retention_csv_header
 -- ===========================================================================
 -- Per table that has organization_id (organizations: id) the column cannot change.
 --   authenticated: no column grant (42501).
---   service_role bypasses RLS and grants, so the trigger stops it (23514).
+--   service_role: no privilege at all since 20261221000100 (42501).
+--   the owner (SQL Editor) bypasses RLS and grants, so the trigger stops it (23514).
 --   role_default_permissions derives organization_id from the immutable role_id by trigger, so the
 --   attempt is a silent no-op there; the rows must stay where they are either way.
 create temp view it as
@@ -486,20 +487,20 @@ select is(pg_temp.try(pg_temp.move_sql(i.relname, i.col, pg_temp.id('org_a'), pg
   'org admin A cannot change ' || i.relname || '.' || i.col) from pg_temp.it i order by i.relname;
 select pg_temp.act_as('postgres');
 set local role service_role;
-select is(pg_temp.try(pg_temp.move_sql(i.relname, i.col, pg_temp.id('org_a'), pg_temp.id('org_b'))),
-  case when i.relname = 'role_default_permissions' then 'ok'
-       -- Phase 2 tables where service_role has no UPDATE at all (writes only through the worker functions): no privilege.
-       when not has_column_privilege('service_role', ('public.' || quote_ident(i.relname))::regclass, i.col, 'update') then '42501'
-       else '23514' end,
-  'service_role cannot change ' || i.relname || '.' || i.col || ' either (the trigger where it holds UPDATE, else no UPDATE privilege)') from pg_temp.it i order by i.relname;
+select is(pg_temp.try(pg_temp.move_sql(i.relname, i.col, pg_temp.id('org_a'), pg_temp.id('org_b'))), '42501',
+  'service_role cannot change ' || i.relname || '.' || i.col || ' (no table privilege since 20261221000100)') from pg_temp.it i order by i.relname;
 select pg_temp.act_as('postgres');
+-- 23514 from the immutability trigger, or 42501 from an append-only trigger that fires first.
+select ok(pg_temp.try(pg_temp.move_sql(i.relname, i.col, pg_temp.id('org_a'), pg_temp.id('org_b'))) =
+  any (case when i.relname = 'role_default_permissions' then array['ok'] else array['23514', '42501'] end),
+  'the owner cannot change ' || i.relname || '.' || i.col || ' either (its triggers)') from pg_temp.it i order by i.relname;
 select is(pg_temp.cnt(i.relname, format('%I = %L', i.col, pg_temp.id('org_a'))), (select b.n_a from before_counts b where b.relname = i.relname),
   i.relname || ': the org A rows are all still in org A') from pg_temp.it i order by i.relname;
 select is(pg_temp.cnt(i.relname, format('%I = %L', i.col, pg_temp.id('org_b'))), (select b.n_b from before_counts b where b.relname = i.relname),
   i.relname || ': no row moved into org B') from pg_temp.it i order by i.relname;
 
--- Other immutable columns, for service_role (authenticated has no grant on them).
-set local role service_role;
+-- Other immutable columns, for the owner (authenticated and, since 20261221000100, service_role have no grant on them).
+select pg_temp.act_as('postgres');
 select is(pg_temp.try($q$update public.spaces set location_id = pg_temp.id('loc_a2') where id = pg_temp.id('space_a1')$q$), '23514', 'spaces.location_id is immutable');
 select is(pg_temp.try($q$update public.space_hours set space_id = pg_temp.id('space_a2') where id = pg_temp.id('hours_a1')$q$), '23514', 'space_hours.space_id is immutable');
 select is(pg_temp.try($q$update public.space_closures set location_id = pg_temp.id('loc_a2') where id = pg_temp.id('closure_a1')$q$), '23514', 'space_closures.location_id is immutable');
@@ -518,8 +519,8 @@ select pg_temp.act_as('postgres');
 -- ===========================================================================
 select ok(has_table_privilege('authenticated', 'public.audit_log', 'select') and not has_table_privilege('authenticated', 'public.audit_log', 'insert,update,delete,truncate'),
   'authenticated: select on audit_log only');
-select ok(has_table_privilege('service_role', 'public.audit_log', 'select') and not has_table_privilege('service_role', 'public.audit_log', 'insert,update,delete,truncate,trigger,references'),
-  'service_role: select on audit_log, nothing else');
+select ok(not has_table_privilege('service_role', 'public.audit_log', 'select,insert,update,delete,truncate,trigger,references'),
+  'service_role: no privilege on audit_log (20261221000100)');
 select pg_temp.act_as('u_orgadmin_a');
 select is(pg_temp.try($q$update public.audit_log set action = 'insert'$q$), '42501', 'org admin A cannot update audit_log');
 select is(pg_temp.try($q$delete from public.audit_log$q$), '42501', 'org admin A cannot delete from audit_log');
@@ -612,12 +613,17 @@ select results_eq($$select organization_id, location_id, actor_person_id, change
   $$select pg_temp.id('org_a'), null::uuid, pg_temp.id('p_orgadmin_a'), array['name']::text[]$$, 'organizations audit row: organization_id is the row''s own id, no location');
 
 -- Other actors: service_role (no JWT), the owner, and a platform admin with no account in the org.
+-- Since 20261221000100 the one table service_role writes is accounts (the invite flow links a new login).
+insert into auth.users (id, email) values (pg_temp.id('u_svc_audit'), 'svc-audit@test.invalid');
+insert into public.people (id, organization_id, first_name, last_name) values (pg_temp.id('p_svc_audit'), pg_temp.id('org_a'), 'Sam', 'Service');
 set local role service_role;
-update public.job_titles set name = 'Lifeguard (service)' where id = pg_temp.id('jt_a');
+insert into public.accounts (id, organization_id, person_id, user_id) values (pg_temp.id('acct_svc_audit'), pg_temp.id('org_a'), pg_temp.id('p_svc_audit'), pg_temp.id('u_svc_audit'));
 select pg_temp.act_as('postgres');
 select results_eq($$select actor_role, actor_user_id, actor_person_id, organization_id, location_id from public.audit_log
-    where table_name = 'job_titles' and row_id = pg_temp.id('jt_a')::text and action = 'update'$$,
+    where table_name = 'accounts' and row_id = pg_temp.id('acct_svc_audit')::text and action = 'insert'$$,
   $$select 'service_role'::text, null::uuid, null::uuid, pg_temp.id('org_a'), null::uuid$$, 'service_role write: actor_role service_role, no user or person');
+delete from public.accounts where id = pg_temp.id('acct_svc_audit');
+delete from public.people where id = pg_temp.id('p_svc_audit');
 update public.job_titles set name = 'Lifeguard (owner)' where id = pg_temp.id('jt_b');
 select results_eq($$select actor_role, actor_user_id, organization_id from public.audit_log where table_name = 'job_titles' and row_id = pg_temp.id('jt_b')::text and action = 'update'$$,
   $$select (session_user::text collate "default"), null::uuid, pg_temp.id('org_b')$$, 'owner write: actor_role is the session user, no JWT user');

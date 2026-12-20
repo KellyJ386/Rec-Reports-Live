@@ -5,7 +5,7 @@
 begin;
 -- Needed by `supabase test db` (a no-op if pgTAP is already there, as in scripts/db/test-local.sh).
 create extension if not exists pgtap with schema extensions;
-select plan(443);
+select plan(448);
 
 -- Independent of supabase/seed.sql: clear the mock Phase 2 business rows a seeded database may hold, so counts below see only this file's rows.
 -- Triggers are skipped (replica role) so neither the audit log nor the append-only guards see the cleanup; children go first.
@@ -720,6 +720,9 @@ insert into public.outbox_events (id, organization_id, location_id, type, entity
 insert into public.push_subscriptions (organization_id, person_id, endpoint, p256dh, auth_secret) values (pg_temp.id('org_a'), pg_temp.id('p_staff_a1'), 'https://fcm.googleapis.com/fcm/send/extra', 'BPextraextraextraextra1', 'extraauth1');
 insert into public.notification_deliveries (id, organization_id, notification_id, person_id, channel, status)
 values (pg_temp.id('del_a_push'), pg_temp.id('org_a'), pg_temp.id('notif_a'), pg_temp.id('p_staff_a1'), 'push', 'pending');
+-- the server key cannot read push_subscriptions since 20261221000100: take the id now, as the owner
+create temp table svc_push_id as select id from public.push_subscriptions order by id limit 1;
+grant all on svc_push_id to public;
 create temp table svc_calls (n int, fn text, expr text, is_set boolean);
 grant all on svc_calls to public;
 insert into svc_calls values
@@ -738,7 +741,7 @@ insert into svc_calls values
   (13, 'complete_notification_delivery', $$public.complete_notification_delivery(pg_temp.id('del_a_email'), 'w1')$$, false),
   (14, 'fail_notification_delivery',     $$public.fail_notification_delivery(pg_temp.id('del_a_email'), 'w1', 'boom')$$, false),
   (15, 'skip_notification_delivery',     $$public.skip_notification_delivery(pg_temp.id('del_a_email'), 'w1', 'nothing to send')$$, false),
-  (16, 'disable_push_subscription',      $$public.disable_push_subscription((select id from public.push_subscriptions limit 1))$$, false),
+  (16, 'disable_push_subscription',      $$public.disable_push_subscription((select id from svc_push_id))$$, false),
   (17, 'create_notifications',           $$public.create_notifications(pg_temp.id('ev_book'), array[pg_temp.id('p_staff_a1'), pg_temp.id('p_manager_a1')], 'booking.confirmed', 'Hello all')$$, false),
   (18, 'worker_task_for_event',          $$(select count(*) from public.worker_task_for_event(pg_temp.id('ev_tk')))$$, true),
   (19, 'worker_notice_for_event',        $$(select count(*) from public.worker_notice_for_event(pg_temp.id('ev_nt')))$$, true),
@@ -786,8 +789,10 @@ insert into svc_calls values
   (51, 'flag_time_clock_exceptions',    $$public.flag_time_clock_exceptions(1)$$, false),
   (52, 'worker_time_clock_for_event',   $$(select count(*) from public.worker_time_clock_for_event(pg_temp.id('ev_tp')))$$, true),
   (53, 'worker_time_clock_recipients',  $$(select count(*) from public.worker_time_clock_recipients(pg_temp.id('ev_tp')))$$, true),
+  -- 20261221000100 (service-role lockdown): mock logins for scripts/seed-users.mjs (rows checked in 580)
+  (54, 'worker_seed_login_candidates',  $$(select count(*) from public.worker_seed_login_candidates())$$, false),
   -- 20261222000100 (retention and legal hold): the retention job
-  (54, 'worker_run_retention',          $$(select count(*) from public.worker_run_retention(1, 1))$$, false);
+  (55, 'worker_run_retention',          $$(select count(*) from public.worker_run_retention(1, 1))$$, false);
 -- every one of them is in the call list (the catalog list minus the two grant-only ones)
 select is((select coalesce(string_agg(p.proname, ', ' order by p.proname), '') from pg_proc p
            where p.pronamespace = 'public'::regnamespace and has_function_privilege('service_role', p.oid, 'execute')

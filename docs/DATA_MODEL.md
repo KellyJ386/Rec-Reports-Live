@@ -53,7 +53,7 @@ Schemas: `public` (tables, the public helpers); `private` (trigger functions and
 
 | Table | Scope | Notes that differ from the obvious |
 | --- | --- | --- |
-| `organizations` | tenant root (no `organization_id`) | `slug` unique, lowercase `a-z0-9-`. Insert/delete by service_role only. Insert trigger creates the `organization_settings` row and default `space_kinds` (pool, gym, court, studio, rink, field, room, other). |
+| `organizations` | tenant root (no `organization_id`) | `slug` unique, lowercase `a-z0-9-`. Insert/delete by the owner in the SQL Editor only (service_role until `20261221000100`). Insert trigger creates the `organization_settings` row and default `space_kinds` (pool, gym, court, studio, rink, field, room, other). |
 | `organization_settings` | org | Exactly one row per org (`organization_id` unique). `default_timezone` (IANA), `week_starts_on` 0-6 (0 = Sunday), `settings jsonb` object, at most 64 kB as text. |
 | `locations` | org | Archiving or restoring needs an org-scope admin (trigger). `timezone` required, validated: `UTC` or an `Area/Location` name in `pg_timezone_names` (rejects `EST`, `UTC+5`). Optional `code` unique per org. Unique active name per org. `archived_at`. |
 | `space_kinds` | org | Per-org lookup, `unique (organization_id, key)`; `key` immutable. `archived_at`. |
@@ -65,7 +65,7 @@ Schemas: `public` (tables, the public helpers); `private` (trigger functions and
 | `roles` | global (system) or org (custom) | `organization_id` null = system role. `unique nulls not distinct (organization_id, key)`; `key` immutable. `rank`: super_admin 100, admin 80, manager 50, staff 10; custom 1-79. Custom keys can't reuse system keys; `org_admin`, `facility_manager`, `gm`, `supervisor` are rejected by constraint. |
 | `role_default_permissions` | global or org | `(role_id, module_key)` unique, `level permission_level`. `organization_id` is copied from the role by trigger (null for system roles). |
 | `people` | org | Business person; may have no account. `first_name`, `last_name`, `preferred_name`, `email`, `phone`, `employee_number` (unique per org). `archived_at`; never hard-deleted by tenants. Onboard with `create_person_with_assignment` (person + first assignment, atomic). A member edits only their own `preferred_name` and `phone`, through `update_own_profile`. |
-| `accounts` | org | `user_id` → `auth.users`. `unique (user_id, organization_id)`, `unique (person_id)`. `disabled_at` set = not a member. Created by service_role only. |
+| `accounts` | org | `user_id` → `auth.users`. `unique (user_id, organization_id)`, `unique (person_id)`. `disabled_at` set = not a member. Created by service_role only (the invite flow; SELECT and INSERT are service_role's only table privileges since `20261221000100`). |
 | `role_assignments` | org or location | `location_id` null = organization scope, allowed only for the system `admin` role (trigger). A person's last assignment can be removed only by org scope (trigger `role_assignments_keep_last`). Swap roles with `replace_role_assignment`. `role_id` is a plain FK (system roles have no org); a trigger requires a system role or a custom role of the same org, never `super_admin`, never an archived role. `unique nulls not distinct (person_id, role_id, location_id)`. No updates by tenants: delete + insert. |
 | `user_permissions` | org or location | Override of the role default for one module. `unique nulls not distinct (person_id, module_key, location_id)`. Only `level` is updatable. |
 | `job_titles` | org | Routing only. Unique active name per org. `archived_at`. |
@@ -85,7 +85,7 @@ select private.enable_audit('public.my_table');                                 
 select private.enable_audit('public.incident_sensitive_details', 'id', array['injury_description']);
 ```
 
-Every table that may hold injury or medical details must list those columns in `p_redact`. UPDATE, DELETE and TRUNCATE on `audit_log` raise for every role, owner included. Only the trigger function inserts (`service_role` has SELECT only). `enable_audit` also installs a `zz_audit_no_truncate` statement trigger, so TRUNCATE on any audited table raises (it would bypass row triggers).
+Every table that may hold injury or medical details must list those columns in `p_redact`. UPDATE, DELETE and TRUNCATE on `audit_log` raise for every role, owner included. Only the trigger function inserts (`service_role` has no privilege on it since `20261221000100`). `enable_audit` also installs a `zz_audit_no_truncate` statement trigger, so TRUNCATE on any audited table raises (it would bypass row triggers).
 
 ## Phase 2 schema (built)
 
@@ -114,7 +114,7 @@ FKs into org-or-location parents (`tasks` -> `task_templates`, `tasks` -> `workf
 
 No timestamp or date column in `public` (except `audit_log`) accepts `infinity` / `-infinity`: each has a CHECK named `finite_<column>` (`000600`). New tables must add the same check (suggested catalog guard: every timestamptz/date column of a public table has a `finite_<column>` check).
 
-Audit redactions (value becomes `"[redacted]"`): `outbox_events.last_error`, `task_templates.instructions/title`, `workflow_rules.name`, `tasks.instructions/title`, `task_events.body`, `notices.body/title`, `messages.body`, `notifications.title/body/link_path`, `notification_deliveries.last_error/provider_message_id`, `push_subscriptions.endpoint/p256dh/auth_secret/user_agent`. What is audited (since `000600`): every insert, update and delete of every Phase 2 table except: `outbox_events` (only a person's manual retry: `manual_retries` / `retried_at` change; not inserts, not any worker change), `outbox_event_handlers` (nothing: the trigger fires only on UPDATE, which no code does), `notification_deliveries` (only a change of `status`; not inserts, attempts, locks or retry times). Audit rows of `messages`, `message_recipients`, `notifications`, `notification_deliveries`, `push_subscriptions`, `notification_preferences` and `outbox_event_handlers`, and of `message.*` outbox events, are readable by no tenant (platform admins included; `private.audit_hidden_tables()`); service_role still reads them. Nothing here is Restricted or Sensitive yet; the redactions keep free text out of the audit log and keep it from becoming a way to read private messages.
+Audit redactions (value becomes `"[redacted]"`): `outbox_events.last_error`, `task_templates.instructions/title`, `workflow_rules.name`, `tasks.instructions/title`, `task_events.body`, `notices.body/title`, `messages.body`, `notifications.title/body/link_path`, `notification_deliveries.last_error/provider_message_id`, `push_subscriptions.endpoint/p256dh/auth_secret/user_agent`. What is audited (since `000600`): every insert, update and delete of every Phase 2 table except: `outbox_events` (only a person's manual retry: `manual_retries` / `retried_at` change; not inserts, not any worker change), `outbox_event_handlers` (nothing: the trigger fires only on UPDATE, which no code does), `notification_deliveries` (only a change of `status`; not inserts, attempts, locks or retry times). Audit rows of `messages`, `message_recipients`, `notifications`, `notification_deliveries`, `push_subscriptions`, `notification_preferences` and `outbox_event_handlers`, and of `message.*` outbox events, are readable by no tenant (platform admins included; `private.audit_hidden_tables()`); since `20261221000100` service_role cannot read them either. Nothing here is Restricted or Sensitive yet; the redactions keep free text out of the audit log and keep it from becoming a way to read private messages.
 
 ### Outbox event types emitted (schema_version 1)
 
@@ -405,6 +405,10 @@ Migration `20261214000100_photos_and_incident_pdf`. Photos of incidents, acciden
 - RPCs: `begin_incident_photo`, `finish_incident_photo`, `open_incident_photo`, `remove_incident_photo`, `record_incident_export`, `begin_work_order_photo`, `finish_work_order_photo`, `open_work_order_photo`, `remove_work_order_photo`. Write limits `photo_add`, `photo_remove`, `report_export`.
 - No event. Incident tables still never reference a maintenance table, and the other way round.
 
+## Service-role lockdown (`20261221000100`)
+
+No table changes. `service_role` holds no table, column or sequence privilege in `public` except SELECT and INSERT on `accounts`, and no default privilege of `postgres` gives it new ones. New function `worker_seed_login_candidates()` (mock `@example.com` people, for `scripts/seed-users.mjs`). See `docs/SECURITY.md` ("Service-role lockdown").
+
 ## Slice 7a schema (built): retention and legal hold
 
 Migration `20261222000100_retention_and_legal_hold`. How long records are kept, their archives, the nightly purge, legal holds and the two-admin deletion of audit log rows. "Organization admin" below means `audit_log` = `admin` at organization scope (aal2).
@@ -441,4 +445,3 @@ Migration `20261222000100_retention_and_legal_hold`. How long records are kept, 
 Messages and `message_recipients` are not in the registry and are never purged or archived.
 
 The archive CSV has the header `record_type,id,location_id,recorded_at,held,record,related`. `record` and `related` are JSON. Every field is quoted, and a field that starts with `=`, `+`, `-`, `@`, a tab or CR gets a leading apostrophe (formula injection). The file name is `<type>-YYYY-MM-<8 hex>.csv`.
-

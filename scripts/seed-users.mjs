@@ -79,13 +79,9 @@ async function ensureAuthUser(email) {
   return { user: existing, created: false };
 }
 
-const { data: people, error: peopleError } = await admin
-  .from('people')
-  .select('id, organization_id, email')
-  .not('email', 'is', null)
-  .is('archived_at', null)
-  .order('organization_id')
-  .order('email');
+// The server key cannot read `people` (20261221000100). This function returns the non-archived
+// mock people (@example.com only), ordered by organization, then email.
+const { data: people, error: peopleError } = await admin.rpc('worker_seed_login_candidates');
 if (peopleError) fail(`could not read people: ${peopleError.message}`);
 
 const stats = { authCreated: 0, authReused: 0, accountCreated: 0, accountSkipped: 0 };

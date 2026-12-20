@@ -1741,6 +1741,11 @@ begin
         is not true then
     raise exception 'not allowed' using errcode = 'insufficient_privilege';
   end if;
+  if v_p.incident_kind = 'accident' and not private.session_is_aal2() then
+    -- M1 (20261221000200): Restricted data needs two-step sign-in, whatever the role's rank.
+    -- Kept here because this migration replaces the function after that one.
+    raise exception 'not allowed' using errcode = 'insufficient_privilege';
+  end if;
   v_me := public.current_person_id(v_p.organization_id);
   if v_p.status = 'removed' then
     if v_p.removed_by_person_id is distinct from v_me then
