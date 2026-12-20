@@ -3,7 +3,9 @@
 // replay part for Background Sync.
 //
 // What is kept, all of it scoped to the signed-in account (`owner`, the auth user id):
-// - queued submissions: a checklist run or an incident report that was sent while offline;
+// - queued submissions: a checklist run, an incident report, a daily log entry or handoff, a
+//   headcount or a maintenance problem report that was sent while offline (the last three since
+//   Phase 14; a log correction is never queued);
 // - incident drafts: only when the person presses "Save draft on this phone";
 // - the form of a checklist run the person opened (its fields), to name queued items.
 // Accidents are never kept: no draft, no queue, no cache (src/lib/accident-offline-guard.test.ts).
@@ -22,7 +24,27 @@ export const MAX_VALUE = 4000;
 /** One form value as typed: [input name, text]. Files are never kept. */
 export type Entry = [string, string];
 
-export type QueueKind = 'checklist' | 'incident';
+export type QueueKind = 'checklist' | 'incident' | 'log_entry' | 'headcount' | 'problem_report';
+
+/** Every kind the queue holds. public/sw.js sends exactly these (and skips any other). */
+export const QUEUE_KINDS: readonly QueueKind[] = [
+  'checklist',
+  'incident',
+  'log_entry',
+  'headcount',
+  'problem_report',
+];
+
+/**
+ * The fixed words that name a queued item on the phone. Never what was typed: a log entry, a
+ * note or a problem summary stays out of the label (incidents keep the 5d label, the start of the
+ * summary, which stays on this phone only).
+ */
+export const QUEUE_LABELS: Record<Exclude<QueueKind, 'checklist' | 'incident'>, string> = {
+  log_entry: 'Log entry',
+  headcount: 'Headcount',
+  problem_report: 'Problem report',
+};
 
 export type QueueItem = {
   /** The form's own submission id. The database treats a repeat as the same submission. */
@@ -30,9 +52,9 @@ export type QueueItem = {
   owner: string;
   orgId: string;
   kind: QueueKind;
-  /** The run for a checklist; null for an incident (its location is in the answers). */
+  /** The run for a checklist; null for every other kind (its location is in the answers). */
   runId: string | null;
-  /** Short words for the list on the phone: the checklist name, or "Incident report". */
+  /** Short words for the list on the phone: the checklist name, or the kind's QUEUE_LABELS. */
   label: string;
   /** The filled-in form, as typed. */
   answers: Entry[];
@@ -110,34 +132,34 @@ export function isExpired(savedAt: number, now: number, maxAgeMs = MAX_AGE_MS): 
 /** The items that are this person's and waiting, oldest first, cut into request-sized batches. */
 export function batchesToSend(items: readonly QueueItem[], owner: string): QueueItem[][] {
   const waiting = items
-    .filter((i) => i.owner === owner && i.status === 'waiting')
+    .filter((i) => i.owner === owner && i.status === 'waiting' && QUEUE_KINDS.includes(i.kind))
     .sort((a, b) => a.savedAt - b.savedAt);
   const out: QueueItem[][] = [];
   for (let i = 0; i < waiting.length; i += SYNC_BATCH) out.push(waiting.slice(i, i + SYNC_BATCH));
   return out;
 }
 
+/** One queued item as /api/offline-sync reads it. public/sw.js bodyFor() builds the same. */
+export function syncItem(i: QueueItem) {
+  const base = {
+    client_submission_id: i.clientSubmissionId,
+    org_id: i.orgId,
+    answers: i.answers,
+  };
+  switch (i.kind) {
+    case 'checklist':
+      return { kind: 'checklist' as const, ...base, run_id: i.runId ?? '' };
+    case 'headcount':
+      // The count was taken when the person pressed Save, not when the phone got a connection.
+      return { kind: 'headcount' as const, ...base, counted_at: new Date(i.savedAt).toISOString() };
+    default:
+      return { kind: i.kind, ...base };
+  }
+}
+
 /** The request body for one batch. */
 export function syncBody(owner: string, items: readonly QueueItem[]) {
-  return {
-    owner,
-    items: items.map((i) =>
-      i.kind === 'checklist'
-        ? {
-            kind: 'checklist' as const,
-            client_submission_id: i.clientSubmissionId,
-            org_id: i.orgId,
-            run_id: i.runId ?? '',
-            answers: i.answers,
-          }
-        : {
-            kind: 'incident' as const,
-            client_submission_id: i.clientSubmissionId,
-            org_id: i.orgId,
-            answers: i.answers,
-          },
-    ),
-  };
+  return { owner, items: items.map(syncItem) };
 }
 
 export type QueueChange = { remove: string[]; update: QueueItem[] };

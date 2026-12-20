@@ -6,15 +6,49 @@ import { getSessionContext } from '@/lib/auth';
 import { checkPermission } from '@/experiences/admin/access';
 import { optionalGuid } from '@/experiences/admin/actions/helpers';
 import { incidentFromForm } from '@/experiences/employee/report-input';
+import { logEntryFromForm } from '@/experiences/employee/log-input';
+import { headcountFromForm } from '@/experiences/employee/headcount-input';
+import { problemFromForm } from '@/experiences/employee/problem-input';
+import { findEntryBySubmission, postEntry } from '@/domains/daily-log';
+import { findCountBySubmission, listPoints, recordCount } from '@/domains/headcounts';
+import { findProblemBySubmission, reportProblem } from '@/domains/maintenance';
 import { answersFromForm, findRunBySubmission, getRun, submitRun } from '@/domains/checklists';
 import { buildAnswersSchema, getFormVersionsByIds } from '@/domains/forms';
 import { findIncidentBySubmission, submitIncident } from '@/domains/incidents';
 import { getLocation } from '@/domains/organizations';
 import { ok } from '@/lib/db-errors';
-import type { SyncDeps } from './core';
+import type { PlaceKind, SyncDeps } from './core';
 
 const FORM_GONE = 'This checklist form could not be found. Fill it in again online.';
 const BAD_CHOICE = 'Reload the page and try again.';
+
+async function submitPlace(
+  kind: PlaceKind,
+  orgId: string,
+  locationId: string,
+  form: FormData,
+  countedAt: string | null,
+) {
+  switch (kind) {
+    case 'log_entry': {
+      // A correction is online only (the phone never queues one; refused here as well).
+      const parsed = logEntryFromForm(form, { locationId, allowCorrection: false });
+      return parsed.ok ? postEntry(parsed.value) : parsed;
+    }
+    case 'headcount': {
+      const parsed = await headcountFromForm(form, {
+        locationId,
+        countedAt,
+        loadPoints: () => listPoints(orgId, locationId),
+      });
+      return parsed.ok ? recordCount(parsed.value) : parsed;
+    }
+    case 'problem_report': {
+      const parsed = problemFromForm(form, { locationId });
+      return parsed.ok ? reportProblem(parsed.value) : parsed;
+    }
+  }
+}
 
 export async function realSyncDeps(): Promise<SyncDeps> {
   const ctx = await getSessionContext();
@@ -71,5 +105,11 @@ export async function realSyncDeps(): Promise<SyncDeps> {
       if (!parsed.ok) return parsed;
       return submitIncident(parsed.value);
     },
+    findPlaceSubmission(kind, orgId, personId, csid) {
+      if (kind === 'log_entry') return findEntryBySubmission(orgId, personId, csid);
+      if (kind === 'headcount') return findCountBySubmission(orgId, personId, csid);
+      return findProblemBySubmission(orgId, personId, csid);
+    },
+    submitPlace,
   };
 }

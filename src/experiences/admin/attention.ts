@@ -1,4 +1,5 @@
-// The "Needs attention" block of the admin home: which counts to show and where each one links.
+// The "Needs attention" counts: which to show, their labels and where each one links. Shared by
+// the admin home, "All my locations" (/app/admin/attention) and its CSV, so they stay in step.
 // Pure (no server imports) so it is unit tested. The database decides which counts the caller may
 // see (admin_attention returns null for the rest); a null count is left out here, never shown
 // as zero. Counts only: nothing here holds report text.
@@ -82,6 +83,21 @@ const SPECS: readonly Spec[] = [
   { key: 'handoffs_unread_by_me', label: 'Handoffs you have not read', path: '/app/log' },
 ];
 
+export type AttentionField = { key: keyof AdminAttention; label: string };
+
+/** Every count, in the order the screens show them, with its label (no links). */
+export const ATTENTION_FIELDS: readonly AttentionField[] = SPECS.map(({ key, label }) => ({
+  key,
+  label,
+}));
+
+/** The screen a count links to, at one location. */
+export function attentionHref(key: keyof AdminAttention, locationId: string): string {
+  const spec = SPECS.find((s) => s.key === key);
+  if (!spec) return buildHref('/app/admin', { location: locationId });
+  return buildHref(spec.path, { ...spec.params, location: locationId });
+}
+
 /** The counts the caller may see, in order, each with its link (the location is passed on). */
 export function attentionItems(attention: AdminAttention, locationId: string): AttentionItem[] {
   const items: AttentionItem[] = [];
@@ -92,10 +108,20 @@ export function attentionItems(attention: AdminAttention, locationId: string): A
       key: spec.key,
       label: spec.label,
       count,
-      href: buildHref(spec.path, { ...spec.params, location: locationId }),
+      href: attentionHref(spec.key, locationId),
     });
   }
   return items;
+}
+
+/**
+ * The counts to show as columns when several locations sit side by side: those the caller may see
+ * at one location at least. A count null everywhere (no permission anywhere) has no column.
+ */
+export function visibleFields(rows: readonly (AdminAttention | null)[]): AttentionField[] {
+  return ATTENTION_FIELDS.filter((f) =>
+    rows.some((r) => r !== null && r[f.key] !== null && r[f.key] !== undefined),
+  );
 }
 
 /** True when every count the caller may see is zero (and there is at least one). */

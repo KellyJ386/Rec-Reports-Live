@@ -21,7 +21,8 @@ export type NavKey =
   | 'notices'
   | 'messages'
   | 'notifications'
-  | 'admin';
+  | 'admin'
+  | 'help';
 
 type NavItem = { key: NavKey; href: string; label: string; icon: IconName };
 
@@ -72,6 +73,8 @@ export function staffNavItems(access: StaffAccess, isAdmin: boolean): NavItem[] 
     access.comms && { key: 'messages', href: '/app/messages', label: 'Messages', icon: 'message' },
     { key: 'notifications', href: '/app/notifications', label: 'Notifications', icon: 'bell' },
     isAdmin && { key: 'admin', href: '/app/admin', label: 'Admin', icon: 'settings' },
+    // Last, for everyone: the how-to cards (src/experiences/help), filtered on the page itself.
+    { key: 'help', href: '/app/help', label: 'Help', icon: 'help' },
   ];
   return items.filter((i): i is NavItem => i !== false);
 }

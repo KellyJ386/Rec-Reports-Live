@@ -1,6 +1,8 @@
 'use client';
 
-// The fill-in form for a checklist run or an incident report, with offline support (slice 5d).
+// The fill-in form for a checklist run or an incident report, with offline support (slice 5d), and
+// since Phase 14 for a daily log entry or handoff (never a correction), a headcount and a
+// maintenance problem report.
 // Online it calls the same Server Action as FillForm. Offline (or when the send fails for lack
 // of a network) it keeps the form on this phone in the IndexedDB queue under its submission id,
 // and the queue is sent later through /api/offline-sync, which replays it with that same id.
@@ -22,6 +24,7 @@ import type { AdminFormState } from '@/experiences/admin/actions/helpers';
 import { RestoredPartiesContext } from '@/experiences/incidents/restore-context';
 import { fillForm } from '@/lib/offline/fill-form-dom';
 import {
+  QUEUE_LABELS,
   draftLabel,
   entriesFrom,
   partyNumbers,
@@ -54,13 +57,29 @@ type Props = {
   run?: { id: string; name: string; fields: unknown[] };
   /** For an incident report: its location. Turns on "Save draft on this phone". */
   draftLocationId?: string;
+  /**
+   * After a form is kept on the phone, empty it and give it a new submission id, so the next one
+   * typed into it is a new item instead of replacing the kept one (log entries, headcounts and
+   * problem reports: several in a row is the usual case).
+   */
+  freshAfterQueue?: boolean;
   children?: React.ReactNode;
 };
 
 const QUEUED: Record<QueueKind, string> = {
   checklist: "Saved on this phone. It will send when you're back online.",
   incident: "Saved on this phone. The report will send when you're back online.",
+  log_entry: "Saved on this phone. It goes in the log when you're back online.",
+  headcount: "Saved on this phone. The count will send when you're back online.",
+  problem_report: "Saved on this phone. The report will send when you're back online.",
 };
+
+/** The words that name a queued item on this phone. Never typed text for the Phase 14 kinds. */
+function labelFor(kind: QueueKind, runName: string | undefined, answers: Entry[]): string {
+  if (kind === 'checklist') return runName ?? 'Checklist';
+  if (kind === 'incident') return draftLabel(answers);
+  return QUEUE_LABELS[kind];
+}
 const NOT_KEPT = 'This phone could not keep it. Try again when you are back online.';
 
 /** Why the phone will not keep a form now (src/lib/offline/owners.ts queueGate). */
@@ -95,6 +114,7 @@ export function OfflineFillForm({
   kind,
   run,
   draftLocationId,
+  freshAfterQueue = false,
   children,
 }: Props) {
   // Without JavaScript the form still posts to the Server Action (progressive enhancement).
@@ -175,7 +195,7 @@ export function OfflineFillForm({
         orgId,
         kind,
         runId: run?.id ?? null,
-        label: kind === 'checklist' ? (run?.name ?? 'Checklist') : draftLabel(answers),
+        label: labelFor(kind, run?.name, answers),
         answers,
         savedAt: Date.now(),
         status: 'waiting',
@@ -188,7 +208,13 @@ export function OfflineFillForm({
     } catch {
       return { ok: false, message: NOT_KEPT };
     }
-    setWaiting(true);
+    // A fresh form is a new one: only a form that stays as typed is "waiting".
+    if (!freshAfterQueue) setWaiting(true);
+    if (freshAfterQueue && formRef.current) {
+      formRef.current.reset();
+      const id = formRef.current.elements.namedItem('client_submission_id');
+      if (id instanceof HTMLInputElement) id.value = newId();
+    }
     void requestBackgroundSync();
     return { ok: true, message: QUEUED[kind] };
   }

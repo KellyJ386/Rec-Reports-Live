@@ -40,6 +40,7 @@ import {
   cancelWorkOrder,
   createWorkOrder,
   declineRequest,
+  findProblemBySubmission,
   getAsset,
   getRequest,
   getWorkOrder,
@@ -327,5 +328,22 @@ describe('maintenance service: reads', () => {
     await listWorkOrderUpdates('org', ID);
     await listPlans('org', ID, true);
     expect(filters).toContainEqual(['eq', ['work_order_id', ID]]);
+  });
+});
+
+describe('findProblemBySubmission (offline replays)', () => {
+  it("looks up this person's report by submission id", async () => {
+    rows = [{ id: ID }];
+    expect(await findProblemBySubmission(ID, ID, ID)).toEqual({ ok: true, data: ID });
+    expect(filters).toEqual([
+      ['from', ['maintenance_requests', 'id']],
+      ['eq', ['organization_id', ID]],
+      ['eq', ['reported_by_person_id', ID]],
+      ['eq', ['client_submission_id', ID]],
+    ]);
+  });
+  it('answers null when nothing arrived yet', async () => {
+    rows = [];
+    expect(await findProblemBySubmission(ID, ID, ID)).toEqual({ ok: true, data: null });
   });
 });

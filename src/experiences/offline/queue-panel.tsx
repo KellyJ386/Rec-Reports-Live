@@ -12,7 +12,16 @@ import {
 } from '@/lib/offline/store';
 import { useOnline } from './use-online';
 
-export function QueuePanel({ owner }: { owner: string }) {
+const OFFLINE_TEXT = "Offline. Your checklist will send when you're back online.";
+
+/** `offlineText`: the banner's words on a page that is not about checklists. */
+export function QueuePanel({
+  owner,
+  offlineText = OFFLINE_TEXT,
+}: {
+  owner: string;
+  offlineText?: string;
+}) {
   const online = useOnline();
   const [items, setItems] = useState<QueueItem[]>([]);
 
@@ -39,7 +48,7 @@ export function QueuePanel({ owner }: { owner: string }) {
           role="status"
           className="mb-3 rounded-xl bg-warn-soft px-4 py-3 text-sm font-semibold text-warn"
         >
-          Offline. Your checklist will send when you&apos;re back online.
+          {offlineText}
         </p>
       ) : null}
       {waiting.length > 0 ? (
