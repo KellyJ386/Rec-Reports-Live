@@ -6,6 +6,7 @@
 // only its index. ESLint enforces this (see eslint.config.mjs).
 export * from './schemas';
 export * from './logic';
+export * from './month';
 export {
   archiveBookingTaskTemplate,
   archiveCoverageRule,

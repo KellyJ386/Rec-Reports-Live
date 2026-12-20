@@ -6,6 +6,10 @@
 // caller's, the person's permission at the location is asked of the database, answers are read
 // against the form the server holds (never a form from the phone), and the RPC decides the rest
 // (closed or missed runs, limits, replays). Nothing typed is ever logged or sent back.
+//
+// Phase 14 adds daily log entries and handoffs (never a correction), headcounts and maintenance
+// problem reports. Each is replayed through the same form reader as its Server Action, under the
+// same permission, and its RPC treats a repeat of the submission id as the same submission.
 import { z } from 'zod';
 import { GENERIC_ERROR, TOO_FAST_ERROR, type Result } from '@/lib/db-errors';
 import {
@@ -35,11 +39,42 @@ const incidentItem = z.strictObject({
   answers: entries,
 });
 
+const logEntryItem = z.strictObject({
+  kind: z.literal('log_entry'),
+  client_submission_id: z.uuid(),
+  org_id: z.uuid(),
+  answers: entries,
+});
+
+const headcountItem = z.strictObject({
+  kind: z.literal('headcount'),
+  client_submission_id: z.uuid(),
+  org_id: z.uuid(),
+  /** When the person pressed Save on the phone (its clock). The server never takes a later one. */
+  counted_at: z.iso.datetime({ offset: true }),
+  answers: entries,
+});
+
+const problemReportItem = z.strictObject({
+  kind: z.literal('problem_report'),
+  client_submission_id: z.uuid(),
+  org_id: z.uuid(),
+  answers: entries,
+});
+
 /** The request body. Accidents are not a kind: they are never queued. */
 export const syncRequestSchema = z.strictObject({
   owner: z.uuid(),
   items: z
-    .array(z.discriminatedUnion('kind', [checklistItem, incidentItem]))
+    .array(
+      z.discriminatedUnion('kind', [
+        checklistItem,
+        incidentItem,
+        logEntryItem,
+        headcountItem,
+        problemReportItem,
+      ]),
+    )
     .min(1)
     .max(SYNC_BATCH),
 });
@@ -47,6 +82,12 @@ export const syncRequestSchema = z.strictObject({
 export type SyncRequest = z.infer<typeof syncRequestSchema>;
 export type ChecklistItem = z.infer<typeof checklistItem>;
 export type IncidentItem = z.infer<typeof incidentItem>;
+export type LogEntryItem = z.infer<typeof logEntryItem>;
+export type HeadcountItem = z.infer<typeof headcountItem>;
+export type ProblemReportItem = z.infer<typeof problemReportItem>;
+
+/** The Phase 14 kinds: one form at one location, sent through that module's RPC. */
+export type PlaceKind = 'log_entry' | 'headcount' | 'problem_report';
 
 /** Something with get/getAll/keys, like FormData: what the form readers expect. */
 export type FormLike = FormData;
@@ -60,7 +101,7 @@ export type SyncDeps = {
   checkPermission(
     orgId: string,
     locationId: string,
-    module: 'checklists' | 'incidents',
+    module: 'checklists' | 'incidents' | 'daily_log' | 'headcounts' | 'maintenance',
     level: 'edit',
   ): Promise<'yes' | 'no' | 'error'>;
   /** The run this person already completed with this submission id, if any. */
@@ -88,6 +129,24 @@ export type SyncDeps = {
   ): Promise<Result<string | null>>;
   /** Builds and sends the incident exactly as the online form does. */
   submitIncident(orgId: string, locationId: string, form: FormLike): Promise<Result<string>>;
+  /** The log entry, headcount or problem report this person already sent with this id, if any. */
+  findPlaceSubmission(
+    kind: PlaceKind,
+    orgId: string,
+    personId: string,
+    csid: string,
+  ): Promise<Result<string | null>>;
+  /**
+   * Builds and sends a log entry, a headcount or a problem report exactly as its online form does
+   * (log corrections refused). `countedAt` is the headcount's time, never later than now.
+   */
+  submitPlace(
+    kind: PlaceKind,
+    orgId: string,
+    locationId: string,
+    form: FormLike,
+    countedAt: string | null,
+  ): Promise<Result<string>>;
 };
 
 export const NOT_YOURS = 'This was saved by someone else on this phone.';
@@ -96,6 +155,18 @@ export const RUN_GONE = 'This checklist is not available any more.';
 export const NO_CHECKLIST_ACCESS = 'You cannot fill in this checklist any more.';
 export const NO_INCIDENT_ACCESS = 'You cannot report an incident at this location any more.';
 export const BAD_PLACE = 'This report has no valid location. Fill it in again.';
+export const NO_LOG_ACCESS = 'You cannot add to the log at this location any more.';
+export const NO_HEADCOUNT_ACCESS = 'You cannot enter counts at this location any more.';
+export const NO_PROBLEM_ACCESS = 'You cannot report a problem at this location any more.';
+
+const PLACE_RULES: Record<
+  PlaceKind,
+  { module: 'daily_log' | 'headcounts' | 'maintenance'; noAccess: string }
+> = {
+  log_entry: { module: 'daily_log', noAccess: NO_LOG_ACCESS },
+  headcount: { module: 'headcounts', noAccess: NO_HEADCOUNT_ACCESS },
+  problem_report: { module: 'maintenance', noAccess: NO_PROBLEM_ACCESS },
+};
 
 /** Rebuilds the form the person filled in. The submission id comes from the item, not the form. */
 export function formFrom(answers: readonly [string, string][], csid: string): FormData {
@@ -161,6 +232,10 @@ async function syncIncident(item: IncidentItem, personId: string, deps: SyncDeps
   if (prior.data)
     return { client_submission_id: csid, status: 'replayed', id: prior.data } as const;
   const form = formFrom(item.answers, csid);
+  // Every incident form has this field. Without it the item is not an incident report (a newer
+  // kind sent by an older service worker that knew only checklists and incidents): leave it
+  // waiting for the page, which sends it under its own kind.
+  if (!form.has('incident_type_id')) return retry(csid);
   const location = z.guid().safeParse(String(form.get('location_id') ?? '').trim());
   if (!location.success) return refused(csid, BAD_PLACE);
   const allowed = await deps.checkPermission(item.org_id, location.data, 'incidents', 'edit');
@@ -169,6 +244,67 @@ async function syncIncident(item: IncidentItem, personId: string, deps: SyncDeps
   const sent = await deps.submitIncident(item.org_id, location.data, form);
   if (!sent.ok) return resultFromFailure(csid, sent.message);
   return { client_submission_id: csid, status: 'ok', id: sent.data } as const;
+}
+
+/**
+ * A headcount's time from the phone, never later than now: a phone clock a little ahead must not
+ * make the count "in the future" (the database refuses that). An older time stays as it is, so a
+ * count sent hours later is not an over-capacity alert (the 2-hour window) and the database
+ * refuses one more than 7 days old.
+ */
+/** How far back a queued headcount keeps its phone time; an older one is dated when it arrives. */
+export const MAX_QUEUED_HEADCOUNT_AGE_MS = 12 * 60 * 60 * 1000;
+
+/**
+ * The time a queued headcount is recorded at: the phone's time, never later than the server's
+ * clock, and never more than 12 hours back (an older or unreadable time becomes now, so a
+ * hand-made item cannot backdate a count by days or use a stale time to skip the over-capacity
+ * alert of a count that arrives now).
+ */
+export function countedAtNoLaterThanNow(countedAt: string, now = Date.now()): string {
+  const at = Date.parse(countedAt);
+  if (Number.isNaN(at) || at < now - MAX_QUEUED_HEADCOUNT_AGE_MS)
+    return new Date(now).toISOString();
+  return new Date(Math.min(at, now)).toISOString();
+}
+
+async function syncPlace(
+  item: LogEntryItem | HeadcountItem | ProblemReportItem,
+  personId: string,
+  deps: SyncDeps,
+) {
+  const csid = item.client_submission_id;
+  const prior = await deps.findPlaceSubmission(item.kind, item.org_id, personId, csid);
+  if (!prior.ok) return resultFromFailure(csid, prior.message);
+  if (prior.data)
+    return { client_submission_id: csid, status: 'replayed', id: prior.data } as const;
+  const form = formFrom(item.answers, csid);
+  const location = z.guid().safeParse(String(form.get('location_id') ?? '').trim());
+  if (!location.success) return refused(csid, BAD_PLACE);
+  const rules = PLACE_RULES[item.kind];
+  const allowed = await deps.checkPermission(item.org_id, location.data, rules.module, 'edit');
+  if (allowed === 'error') return retry(csid);
+  if (allowed === 'no') return refused(csid, rules.noAccess);
+  const sent = await deps.submitPlace(
+    item.kind,
+    item.org_id,
+    location.data,
+    form,
+    item.kind === 'headcount' ? countedAtNoLaterThanNow(item.counted_at) : null,
+  );
+  if (!sent.ok) return resultFromFailure(csid, sent.message);
+  return { client_submission_id: csid, status: 'ok', id: sent.data } as const;
+}
+
+function syncOne(item: SyncRequest['items'][number], personId: string, deps: SyncDeps) {
+  switch (item.kind) {
+    case 'checklist':
+      return syncChecklist(item, personId, deps);
+    case 'incident':
+      return syncIncident(item, personId, deps);
+    default:
+      return syncPlace(item, personId, deps);
+  }
 }
 
 /**
@@ -192,11 +328,7 @@ export async function runOfflineSync(request: SyncRequest, deps: SyncDeps): Prom
       continue;
     }
     try {
-      results.push(
-        item.kind === 'checklist'
-          ? await syncChecklist(item, membership.personId, deps)
-          : await syncIncident(item, membership.personId, deps),
-      );
+      results.push(await syncOne(item, membership.personId, deps));
     } catch {
       results.push({ client_submission_id: csid, status: 'retry', message: GENERIC_ERROR });
     }

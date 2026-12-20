@@ -5,7 +5,14 @@
 // only its index. ESLint enforces this (see eslint.config.mjs).
 export * from './schemas';
 export * from './logic';
-export { archivePoint, listCounts, listPoints, recordCount, savePoint } from './service';
+export {
+  archivePoint,
+  findCountBySubmission,
+  listCounts,
+  listPoints,
+  recordCount,
+  savePoint,
+} from './service';
 export type { CountRow, PointRow } from './service';
 
 // Background worker (notifications for headcount.over_capacity). Composed in src/lib/cron.

@@ -3,15 +3,19 @@ import { requireStaffArea } from '@/experiences/employee/access';
 import { currentTimeMs } from '@/experiences/employee/clock';
 import { chooseStaffPlace } from '@/experiences/employee/places';
 import { nowInDay } from '@/experiences/facility/day-window';
-import { FacilityView } from '@/experiences/facility/facility-view';
+import { FacilityView, type FacilityViewMode } from '@/experiences/facility/facility-view';
 import { AlertNote, PageHeader } from '@/experiences/ui/shell';
+import { getOrganizationSettings } from '@/domains/organizations';
 import { listSpaces } from '@/domains/resources';
 import {
   dateRun,
   layoutDay,
+  layoutMonth,
   listBookings,
   localDateOf,
   localDayBounds,
+  monthBounds,
+  monthGrid,
   parseDateParam,
 } from '@/domains/scheduling';
 import { firstParam } from '@/lib/paging';
@@ -47,7 +51,7 @@ export default async function FacilityPage({
           orgId={orgId}
           choice={choice}
           dateParam={firstParam(sp.date)}
-          week={firstParam(sp.view) === 'week'}
+          view={viewOf(firstParam(sp.view))}
           added={firstParam(sp.added) === '1'}
           cancelled={firstParam(sp.cancelled)}
         />
@@ -56,18 +60,22 @@ export default async function FacilityPage({
   );
 }
 
+function viewOf(value: string | undefined): FacilityViewMode {
+  return value === 'week' || value === 'month' ? value : 'day';
+}
+
 async function FacilityBody({
   orgId,
   choice,
   dateParam,
-  week,
+  view,
   added,
   cancelled,
 }: {
   orgId: string;
   choice: Extract<Awaited<ReturnType<typeof chooseStaffPlace>>, { none: false }>;
   dateParam: string | undefined;
-  week: boolean;
+  view: FacilityViewMode;
   added: boolean;
   cancelled: string | undefined;
 }) {
@@ -76,10 +84,15 @@ async function FacilityBody({
   const now = currentTimeMs();
   const today = localDateOf(now, zone);
   const date = parseDateParam(dateParam) ?? today;
+  const week = view === 'week';
+  const settings = view === 'month' ? await getOrganizationSettings(orgId) : null;
+  const weekStartsOn = settings && settings.ok && settings.data ? settings.data.week_starts_on : 0;
+  const grid = view === 'month' ? monthGrid(date, weekStartsOn) : null;
   const dates = dateRun(date, week ? 7 : 1);
   const first = localDayBounds(date, zone);
   const last = localDayBounds(dates[dates.length - 1] ?? date, zone);
-  if (!first || !last) {
+  const monthRange = grid ? monthBounds(grid, zone) : null;
+  if (!first || !last || (view === 'month' && !monthRange)) {
     return (
       <>
         <PageHeader title="Facility" />
@@ -87,7 +100,7 @@ async function FacilityBody({
       </>
     );
   }
-  const bounds = { start: first.start, end: last.end };
+  const bounds = monthRange ?? { start: first.start, end: last.end };
 
   const [spacesRes, bookingsRes] = await Promise.all([
     listSpaces(orgId, location.id),
@@ -118,13 +131,20 @@ async function FacilityBody({
       canEdit={canEdit}
       date={date}
       today={today}
-      week={week}
+      view={view}
       added={added}
       cancelled={cancelled}
       bookings={bookings}
       spaceName={spaceName}
-      layout={week ? null : layoutDay(spaces, bookings, first, zone)}
-      nowPct={!week && date === today ? nowInDay(now, first) : null}
+      layout={view === 'day' ? layoutDay(spaces, bookings, first, zone) : null}
+      nowPct={view === 'day' && date === today ? nowInDay(now, first) : null}
+      month={grid ? layoutMonth(grid, bookings, zone) : null}
+      weekStartsOn={weekStartsOn}
+      drag={
+        view === 'day' && canEdit
+          ? { bounds: first, bookings: bookings.filter((b) => Date.parse(b.end_at) > now) }
+          : null
+      }
     />
   );
 }
