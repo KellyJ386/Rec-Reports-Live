@@ -123,6 +123,7 @@ export type BookingDefaults = {
   cleanup_minutes?: number;
   contact_name?: string | null;
   contact_note?: string | null;
+  public_title?: string | null;
 };
 
 /**
@@ -177,6 +178,17 @@ export function BookingFields({
             defaultValue={String(defaults.cleanup_minutes ?? 0)}
           />
         </label>
+      </p>
+      <p>
+        <label>
+          Public name (optional){' '}
+          <input name="public_title" maxLength={80} defaultValue={defaults.public_title ?? ''} />
+        </label>
+        <br />
+        <small>
+          Shown on the public schedule, calendar feed and display board. Leave it blank to show
+          &quot;Booked&quot;. The title and contact are never shown there.
+        </small>
       </p>
       <p>
         <label>

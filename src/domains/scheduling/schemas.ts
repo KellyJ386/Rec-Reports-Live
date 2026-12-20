@@ -241,3 +241,16 @@ export type SeriesCancel = z.infer<typeof seriesCancelSchema>;
 export type FreeSpacesQuery = z.infer<typeof freeSpacesSchema>;
 export type TaskTemplateSave = z.infer<typeof taskTemplateSaveSchema>;
 export type CoverageRuleSave = z.infer<typeof coverageRuleSaveSchema>;
+
+/**
+ * A drag in the day view (move_booking): which booking, the space it was dropped on and its new
+ * start and end, as the browser's Date#toISOString writes them (UTC). Nothing else: the database
+ * keeps every other field from the booking.
+ */
+export const bookingMoveSchema = z.strictObject({
+  booking_id: ID,
+  space_id: ID,
+  start_at: z.iso.datetime({ offset: false, message: 'That time is not valid' }),
+  end_at: z.iso.datetime({ offset: false, message: 'That time is not valid' }),
+});
+export type BookingMove = z.infer<typeof bookingMoveSchema>;

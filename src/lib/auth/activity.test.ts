@@ -89,6 +89,11 @@ describe('idleVerdict', () => {
 describe('stampsActivity', () => {
   it('does not let the offline sync keep a session active', () => {
     expect(stampsActivity('/api/offline-sync')).toBe(false);
+    // Public views reload by themselves (Phase 8): never activity.
+    expect(stampsActivity('/board/' + 'a'.repeat(43))).toBe(false);
+    expect(stampsActivity('/p/schedule/' + 'a'.repeat(43))).toBe(false);
+    expect(stampsActivity('/feeds/' + 'a'.repeat(43) + '.ics')).toBe(false);
+    expect(stampsActivity('/boards')).toBe(true);
     expect(stampsActivity('/api/offline-sync/x')).toBe(false);
     expect(stampsActivity('/app')).toBe(true);
     expect(stampsActivity('/api/offline-syncx')).toBe(true);

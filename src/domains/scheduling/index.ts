@@ -7,6 +7,10 @@
 export * from './schemas';
 export * from './logic';
 export * from './month';
+export * from './public-links';
+export * from './ics';
+export { getPublicSchedule } from './public-service';
+export type { PublicRead } from './public-service';
 export {
   archiveBookingTaskTemplate,
   archiveCoverageRule,
@@ -19,6 +23,13 @@ export {
   getBooking,
   getBookingContact,
   getSeries,
+  issuePublicLink,
+  listPublicLinks,
+  moveBooking,
+  setBookingPublicTitle,
+  setPublicLinkOptions,
+  setSeriesPublicTitle,
+  turnOffPublicLink,
   listBookingTaskTemplates,
   listBookings,
   listCoverageRules,
@@ -33,6 +44,7 @@ export type {
   CoverageGap,
   CoverageRuleRow,
   FreeSpace,
+  PublicLinkRow,
   SeriesRow,
   TaskTemplateRow,
 } from './service';

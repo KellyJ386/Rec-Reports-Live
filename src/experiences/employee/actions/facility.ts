@@ -31,9 +31,16 @@ import {
   getBooking,
   localDateOf,
   seriesCreateSchema,
+  setBookingPublicTitle,
+  setSeriesPublicTitle,
   updateBooking,
 } from '@/domains/scheduling';
-import { fieldsOf, readCommon, readOneOff, readWeekly } from '../facility-form';
+import { fieldsOf, readCommon, readOneOff, readPublicTitle, readWeekly } from '../facility-form';
+
+/** Shown when the booking was written but its public name was not (a retry with the same form is safe). */
+function publicTitleNotSaved(message: string): string {
+  return `The booking is saved, but not its public name: ${message} Send the form again to try once more.`;
+}
 
 const FACILITY = '/app/facility';
 
@@ -55,6 +62,8 @@ export async function createBookingAction(
   const f = fieldsOf(formData);
   const range = readOneOff(f, zone);
   if (!range.ok) return bad(formData, range.message);
+  const publicTitle = readPublicTitle(f);
+  if (!publicTitle.ok) return bad(formData, publicTitle.message);
   const parsed = bookingCreateSchema.safeParse({
     location_id: locationId,
     ...readCommon(f),
@@ -65,6 +74,14 @@ export async function createBookingAction(
   if (!parsed.success) return bad(formData, firstIssue(parsed.error));
   const result = await createBooking(parsed.data);
   if (!result.ok) return bad(formData, result.message);
+  if (publicTitle.value !== null) {
+    // A retry with the same submission id returns the same booking, so this is safe to repeat.
+    const named = await setBookingPublicTitle({
+      booking_id: result.data,
+      public_title: publicTitle.value,
+    });
+    if (!named.ok) return bad(formData, publicTitleNotSaved(named.message));
+  }
   revalidatePath(FACILITY);
   redirect(
     buildHref(FACILITY, {
@@ -90,6 +107,8 @@ export async function createSeriesAction(
   const f = fieldsOf(formData);
   const weekly = readWeekly(f);
   if (!weekly.ok) return bad(formData, weekly.message);
+  const publicTitle = readPublicTitle(f);
+  if (!publicTitle.ok) return bad(formData, publicTitle.message);
   const parsed = seriesCreateSchema.safeParse({
     location_id: locationId,
     ...readCommon(f),
@@ -102,6 +121,13 @@ export async function createSeriesAction(
   if (!result.ok) return bad(formData, result.message);
   const outcome = describeSeriesOutcome(result.data, parsed.data.skip_conflicts === true);
   if (!outcome.written) return bad(formData, outcome.message);
+  if (publicTitle.value !== null && result.data.series_id) {
+    const named = await setSeriesPublicTitle({
+      series_id: result.data.series_id,
+      public_title: publicTitle.value,
+    });
+    if (!named.ok) return bad(formData, publicTitleNotSaved(named.message));
+  }
   revalidatePath(FACILITY);
   if (
     result.data.clash_dates.length > 0 ||
@@ -138,6 +164,8 @@ export async function updateBookingAction(
   const f = fieldsOf(formData);
   const range = readOneOff(f, zone);
   if (!range.ok) return bad(formData, range.message);
+  const publicTitle = readPublicTitle(f);
+  if (!publicTitle.ok) return bad(formData, publicTitle.message);
   const parsed = bookingUpdateSchema.safeParse({
     booking_id: bookingId,
     ...readCommon(f),
@@ -146,6 +174,13 @@ export async function updateBookingAction(
   if (!parsed.success) return bad(formData, firstIssue(parsed.error));
   const result = await updateBooking(parsed.data);
   if (!result.ok) return bad(formData, result.message);
+  if (publicTitle.value !== booking.public_title) {
+    const named = await setBookingPublicTitle({
+      booking_id: bookingId,
+      public_title: publicTitle.value,
+    });
+    if (!named.ok) return bad(formData, publicTitleNotSaved(named.message));
+  }
   revalidatePath(FACILITY);
   redirect(`${FACILITY}/bookings/${bookingId}?saved=1`);
 }

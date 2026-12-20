@@ -3,6 +3,7 @@
 // UTC here; the domain schemas then check every limit. Nothing here logs or repeats a contact.
 import { z } from 'zod';
 import { zonedLocalToUtc } from '@/lib/time';
+import { publicTitleSchema } from '@/domains/scheduling';
 
 /** What a form gives: one value, or every value of a repeated field (the day checkboxes). */
 export type Fields = {
@@ -64,6 +65,17 @@ export function readCommon(f: Fields): CommonFields {
     contact_note: blankToNull(f.get('contact_note')),
     override: f.get('override') === 'yes',
   };
+}
+
+/**
+ * The public name (shown on the public schedule, feed and display board; blank shows "Booked").
+ * Read apart from the other fields: it is saved by its own RPC after the booking is written.
+ */
+export function readPublicTitle(f: Fields): Parsed<string | null> {
+  const parsed = publicTitleSchema.safeParse(f.get('public_title'));
+  if (!parsed.success)
+    return { ok: false, message: parsed.error.issues[0]?.message ?? 'Check the public name.' };
+  return { ok: true, value: parsed.data };
 }
 
 /** The start and end of a one-off booking, typed as local date and time. */

@@ -17,6 +17,14 @@ import type {
   TaskTemplateSave,
 } from './schemas';
 import type { SeriesOutcome } from './logic';
+import type {
+  BookingPublicTitle,
+  PublicLinkKind,
+  PublicLinkOptions,
+  PublicLinkTarget,
+  SeriesPublicTitle,
+} from './public-links';
+import type { BookingMove } from './schemas';
 
 export type BookingRow = Pick<
   Tables<'bookings'>,
@@ -34,7 +42,7 @@ export type BookingRow = Pick<
 >;
 /** The detail page also reads whether hours were overridden and when it was cancelled. */
 export type BookingDetail = BookingRow &
-  Pick<Tables<'bookings'>, 'hours_override' | 'cancelled_at'>;
+  Pick<Tables<'bookings'>, 'hours_override' | 'cancelled_at' | 'public_title'>;
 /** A booking's contact: only for facility_schedule editors, through booking_contact. */
 export type BookingContact = { contact_name: string | null; contact_note: string | null };
 export type SeriesRow = Pick<
@@ -94,7 +102,7 @@ export type CoverageGap = {
 const BOOKING_COLUMNS =
   'id, location_id, space_id, series_id, title, kind, start_at, end_at, setup_minutes, cleanup_minutes, status';
 // Never contact_name or contact_note (and never *): authenticated cannot select those columns.
-const DETAIL_COLUMNS = `${BOOKING_COLUMNS}, hours_override, cancelled_at`;
+const DETAIL_COLUMNS = `${BOOKING_COLUMNS}, hours_override, cancelled_at, public_title`;
 const SERIES_COLUMNS =
   'id, location_id, space_id, title, kind, days_of_week, start_time, duration_minutes, starts_on, ends_on, booking_count, cancelled_from';
 const TEMPLATE_COLUMNS =
@@ -389,6 +397,104 @@ export async function archiveCoverageRule(id: string, archived: boolean): Promis
   const { error } = await supabase.rpc('archive_coverage_rule', {
     p_rule_id: id,
     p_archived: archived,
+  });
+  return done(error, null);
+}
+
+// ---- Phase 8: drag moves, public names, public links (20261225000100) ----
+
+/**
+ * A drag in the day view: the new space and time only. move_booking keeps every other field
+ * (title, setup, cleanup, contact, public name) from the row it locks, then runs update_booking,
+ * so every booking rule applies. The contact never passes through the app.
+ */
+export async function moveBooking(input: BookingMove): Promise<Result<null>> {
+  const supabase = await createClient();
+  const { error } = await supabase.rpc('move_booking', {
+    p_booking_id: input.booking_id,
+    p_space_id: input.space_id,
+    p_start_at: input.start_at,
+    p_end_at: input.end_at,
+  });
+  return done(error, null);
+}
+
+/** The public name of one booking (null shows "Booked"). */
+export async function setBookingPublicTitle(input: BookingPublicTitle): Promise<Result<null>> {
+  const supabase = await createClient();
+  const { error } = await supabase.rpc('set_booking_public_title', {
+    p_booking_id: input.booking_id,
+    p_public_title: input.public_title,
+  });
+  return done(error, null);
+}
+
+/** The public name of a weekly booking and its confirmed bookings that have not ended. */
+export async function setSeriesPublicTitle(input: SeriesPublicTitle): Promise<Result<number>> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc('set_booking_series_public_title', {
+    p_series_id: input.series_id,
+    p_public_title: input.public_title,
+  });
+  return done(error, (data as number | null) ?? 0);
+}
+
+export type PublicLinkRow = Pick<
+  Tables<'facility_public_links'>,
+  | 'id'
+  | 'location_id'
+  | 'kind'
+  | 'turned_on'
+  | 'show_public_titles'
+  | 'days_ahead'
+  | 'issued_at'
+  | 'turned_off_at'
+>;
+// Never token_hash (no API role can select it) and never *.
+const LINK_COLUMNS =
+  'id, location_id, kind, turned_on, show_public_titles, days_ahead, issued_at, turned_off_at';
+
+/** A location's public links (facility_schedule admins; RLS decides). */
+export async function listPublicLinks(
+  orgId: string,
+  locationId: string,
+): Promise<Result<PublicLinkRow[]>> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from('facility_public_links')
+    .select(LINK_COLUMNS)
+    .eq('organization_id', orgId)
+    .eq('location_id', locationId)
+    .order('kind');
+  return done(error, (data ?? []) as PublicLinkRow[]);
+}
+
+/** Turns a link on with a new token, or rotates it. Returns the token: the only time it is shown. */
+export async function issuePublicLink(input: PublicLinkTarget): Promise<Result<string>> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc('issue_public_link', {
+    p_location_id: input.location_id,
+    p_kind: input.kind,
+  });
+  return done(error, data as string);
+}
+
+export async function turnOffPublicLink(input: PublicLinkTarget): Promise<Result<null>> {
+  const supabase = await createClient();
+  const { error } = await supabase.rpc('turn_off_public_link', {
+    p_location_id: input.location_id,
+    p_kind: input.kind,
+  });
+  return done(error, null);
+}
+
+export async function setPublicLinkOptions(input: PublicLinkOptions): Promise<Result<null>> {
+  const supabase = await createClient();
+  const { error } = await supabase.rpc('set_public_link_options', {
+    p_location_id: input.location_id,
+    p_kind: input.kind as PublicLinkKind,
+    p_show_public_titles: input.show_public_titles,
+    p_days_ahead: input.days_ahead,
   });
   return done(error, null);
 }

@@ -563,6 +563,11 @@ const TRIGGER_MESSAGES: ReadonlyArray<readonly [string, string]> = [
   ['a photo must be a jpeg of at most 2 mb', 'The photo is too big. Try a smaller one.'],
   ['this upload took too long; add the photo again', 'That took too long. Add the photo again.'],
   ['this photo has changed since it was added', 'This photo has changed since it was added.'],
+  // Phase 8 (20261225000100): public names and public links. Never repeats what was typed.
+  ['a public name has at most 80 characters', 'A public name has at most 80 characters.'],
+  ['choose a kind of public link', 'Choose a kind of public link.'],
+  ['choose whether public names show', 'Choose whether public names show.'],
+  ['show 1 to 31 days', 'Show 1 to 31 days.'],
 ];
 
 const RULE_DETAIL_TEXT: Readonly<Record<string, string>> = {
