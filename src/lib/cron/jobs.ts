@@ -38,6 +38,7 @@ import { createMaintenanceHandlers, createMaintenancePort } from '@/domains/main
 import { createTimeClockHandlers, createTimeClockPort } from '@/domains/time-clock';
 import { createRetentionPort } from '@/domains/retention';
 import { createDocumentExpiryHandlers, createDocumentExpiryPort } from '@/domains/documents';
+import { createPeriodReportHandlers, createPeriodReportPort } from '@/domains/reports';
 import {
   CHECKLIST_HORIZON_HOURS,
   COVERAGE_WITHIN_HOURS,
@@ -51,6 +52,7 @@ import {
   RETENTION_MAX_ROWS,
   RETENTION_MAX_SECONDS,
   RECORDS_SWEEP_LIMIT,
+  REPORT_EMAIL_SWEEP_LIMIT,
   SOFT_BUDGET_MS,
   TIME_CLOCK_SWEEP_LIMIT,
   UNCOVERED_WITHIN_HOURS,
@@ -87,6 +89,7 @@ export async function runDrainOutbox(): Promise<CronSummary> {
         notifier,
       }),
       ...createDocumentExpiryHandlers({ expiry: createDocumentExpiryPort(client), notifier }),
+      ...createPeriodReportHandlers({ reports: createPeriodReportPort(client) }),
     ],
   });
   const summary = await drainOutbox(createOutboxPort(client), registry, {
@@ -209,4 +212,14 @@ export async function runRecords(): Promise<CronSummary> {
   if (qualifications.status === 'rejected') throw qualifications.reason;
   if (documents.status === 'rejected') throw documents.reason;
   return { qualifications: qualifications.value, documents: documents.value };
+}
+
+/**
+ * Emits period_report.due once per location, period and start date when a week, month, quarter or
+ * year has ended in the location's time zone (2 days of catch-up); the drain sends the emails.
+ */
+export async function runReportEmails(): Promise<CronSummary> {
+  const emitted =
+    await createPeriodReportPort(createAdminClient()).emitDue(REPORT_EMAIL_SWEEP_LIMIT);
+  return { emitted };
 }

@@ -19,6 +19,7 @@ export type NavKey =
   | 'schedule'
   | 'time'
   | 'documents'
+  | 'reports'
   | 'notices'
   | 'messages'
   | 'notifications'
@@ -76,6 +77,7 @@ export function staffNavItems(access: StaffAccess, isAdmin: boolean): NavItem[] 
       label: 'Documents',
       icon: 'document',
     },
+    access.reports && { key: 'reports', href: '/app/reports', label: 'Reports', icon: 'chart' },
     access.comms && { key: 'notices', href: '/app/notices', label: 'Notices', icon: 'megaphone' },
     access.comms && { key: 'messages', href: '/app/messages', label: 'Messages', icon: 'message' },
     { key: 'notifications', href: '/app/notifications', label: 'Notifications', icon: 'bell' },

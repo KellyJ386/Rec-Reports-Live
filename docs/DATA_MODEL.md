@@ -481,3 +481,24 @@ Neither is a workflow trigger. No payload carries a name, a title, a description
 | `document.expiring` | `documents` (the document's location) | `emit_document_expiry_reminders`, once per (document, expires_on, step) | `document_id, location_id, expires_on, step` |
 
 Handlers (drained by `/api/cron/drain-outbox`): `qualification.expiring` -> `worker_qualification_expiry_recipients` (the person, reason `own`, when they hold `certifications` view; certifications admins over the person, reason `certifications_admin`; nobody once the row is gone, renewed, archived or the person left), titled "Your <qualification> expires in 7 days" / "Someone's <qualification> expires in 7 days" (`src/domains/staffing/worker/qualification-expiry.ts`). `document.expiring` -> `worker_document_expiry_recipients` (documents admins of the document's scope; nobody once it is archived or its date changed), titled "<title> expires in 7 days (<location>)" (`src/domains/documents/worker/expiry.ts`).
+
+## Slices 7d and 7e schema (built)
+
+Migrations `20261222000400_reports` (7d: reports, trends and exports; no table) and `20261222000500_report_emails` (7e).
+
+- Report RPCs (SECURITY DEFINER, `authenticated` only): `report_checklists`, `report_incidents`, `report_accidents`, `report_daily_log`, `report_headcounts`, `report_tasks`, `report_bookings`, `report_work_orders`, `report_time_clock`, each `(p_location_id, p_from, p_to)`, returning one jsonb value: a `days` array (every local day of the range in the location's time zone) and totals and breakdowns. Counts, hours and dates only. `report_time_clock` adds `people` (name, punches, hours, at most 500) only for a `time_clock` admin. At most 400 days (`private.report_max_days()`).
+- `report_export(p_location_id, p_report, p_from, p_to, p_format)`: at most 2,000 rows (`private.export_max_rows()`), newest first, of at most 366 days (`private.export_max_days()`), as `{location_name, timezone, rows, row_count, truncated}`. The columns per report are listed in `EXPORT_COLUMNS` (`src/domains/reports/logic.ts`). Write limit `report_export` (shared with the incident PDF).
+- `period_report_recipients`: `organization_id`, `location_id`, `person_id`, `period` (week / month / quarter / year), `enabled`, `updated_by_person_id`. Unique `(location_id, person_id, period)`. Only a difference from the default is stored (the default: people with `reports` admin at the location get every period); setting the default deletes the row.
+- `period_report_runs`: `organization_id`, `location_id`, `period`, `start_date`, `end_date`, `event_id`, `recipient_count`, `sent_at`. Unique `(location_id, period, start_date)`: the idempotency key of the sweep. `sent_at` and `recipient_count` are set together by the first send.
+- Sweep `emit_period_report_events(p_limit)` (service only; `private.emit_period_reports_due(p_now, p_limit)` does the work): per non-archived location with `reports` on, in its time zone, a week ends on `organization_settings.week_starts_on`, a month on the 1st, a quarter on Jan / Apr / Jul / Oct 1, a year on Jan 1; a period is due on that day and the 2 days after (catch-up), never for a period that ended before the location existed. Not scheduled by this migration: the orchestrator's wiring migration adds `/api/cron/report-emails` to `private.install_job_schedule()`.
+- Worker functions (service only): `worker_period_report_for_event`, `worker_period_report_recipients` (person ids and the report keys each may see), `worker_period_report_summary` (totals per report whose module is on), `worker_send_period_report` (one `period_report` notification per current recipient, in-app and email; the push delivery is skipped).
+- Admin RPCs: `period_report_people(p_location_id)` and `set_period_report_recipient(p_location_id, p_person_id, p_period, p_enabled)` (`reports` admin at the location; 120 changes per 10 minutes per person through `consume_rate_limit('write.report_email_config', ...)`).
+
+### Outbox event types emitted by slice 7e (schema_version 1)
+
+| Type | Entity | Payload |
+| --- | --- | --- |
+| `period_report.due` | `period_report_runs` | `run_id`, `location_id`, `period`, `start_date`, `end_date` |
+
+Handler `send_period_report` (`src/domains/reports/worker/handlers.ts`).
+

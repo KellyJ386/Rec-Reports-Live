@@ -624,6 +624,19 @@ const TRIGGER_MESSAGES: ReadonlyArray<readonly [string, string]> = [
     'this work order is under a legal hold',
     'This work order is under a legal hold. Its photos cannot be removed.',
   ],
+  // Slice 7d: reports and exports (20261222000400).
+  ['a report covers at most 400 days', 'A report covers at most 400 days. Pick a shorter range.'],
+  ['an export covers at most 366 days', 'An export covers at most 366 days. Pick a shorter range.'],
+  ['the end date is before the start date', 'The end date is before the start date.'],
+  ['pick a start and an end date', 'Pick a start and an end date.'],
+  ['unknown report', 'That report is not available.'],
+  ['unknown file type', 'Pick CSV, Excel or PDF.'],
+  // Slice 7e: report emails (20261222000500).
+  ['pick week, month, quarter or year', 'Pick week, month, quarter or year.'],
+  [
+    'this person cannot see reports at this location',
+    'This person cannot see reports at this location.',
+  ],
 ];
 
 const RULE_DETAIL_TEXT: Readonly<Record<string, string>> = {

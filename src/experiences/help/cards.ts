@@ -451,6 +451,21 @@ export const HELP_CARDS: readonly HelpCard[] = [
       'Tap "Open" to read the file.',
     ],
   },
+  {
+    slug: 'see-reports',
+    title: 'See a report',
+    summary: 'Counts and charts for a place and a range of dates.',
+    audience: 'staff',
+    modules: ['reports'],
+    needs: [staff('reports')],
+    routes: ['/app/reports'],
+    steps: [
+      'Tap "Reports" in the menu.',
+      'Pick the report you want at the top.',
+      'Choose the dates in "From" and "To", then tap "Show". "Last 30 days" goes back to the last month.',
+      'Some reports can be downloaded as a file, at most 2,000 rows.',
+    ],
+  },
   // ---- For managers -------------------------------------------------------------------------
   {
     slug: 'needs-attention',
@@ -751,6 +766,21 @@ export const HELP_CARDS: readonly HelpCard[] = [
       'If no one does, it says "Nothing is expiring."',
     ],
     note: 'People get a reminder 30, 7 and 1 days before, and on the day.',
+  },
+  {
+    slug: 'report-emails',
+    title: 'Choose who gets report emails',
+    summary: 'A summary after each week, month, quarter and year.',
+    audience: 'manager',
+    modules: ['reports'],
+    needs: [admin('canReportEmails')],
+    routes: ['/app/admin/report-emails'],
+    steps: [
+      'Open "Report emails" and pick the location.',
+      'Everyone who can see reports there is listed. People marked "Manages reports" get every email unless you turn it off.',
+      'Tick the emails each person should get and tap "Save".',
+    ],
+    note: 'Each email only counts the parts that person can see.',
   },
 ];
 

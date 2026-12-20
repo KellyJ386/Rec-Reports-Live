@@ -379,7 +379,14 @@ select is((select coalesce(string_agg(sig, ', ' order by sig), '') from gf
                                  -- body; finish_document_version only for the uploader; open_document_version: the current
                                  -- version for its readers, older ones for documents admins only
                                  'create_document', 'update_document', 'archive_document', 'begin_document_version',
-                                 'finish_document_version', 'open_document_version')),
+                                 'finish_document_version', 'open_document_version',
+                                 -- Slice 7d (reports and exports, 20261222000400): each checks sign-in, reports >= view and
+                                 -- the source module in its body; counts only; report_export audits every call
+                                 'report_checklists', 'report_incidents', 'report_accidents', 'report_daily_log',
+                                 'report_headcounts', 'report_tasks', 'report_bookings', 'report_work_orders',
+                                 'report_time_clock', 'report_export',
+                                 -- Slice 7e (report emails, 20261222000500): reports admin at the location
+                                 'period_report_people', 'set_period_report_recipient')),
   '', 'only the reviewed SECURITY DEFINER functions in public are callable by authenticated through /rpc (add new ones here on purpose)');
 
 select is((select coalesce(string_agg(x, ', '), '') from unnest(array[
@@ -441,7 +448,13 @@ select is((select coalesce(string_agg(x, ', '), '') from unnest(array[
              'expiring_qualifications', 'my_expiring_qualifications',
              -- Slice 7c (20261222000300)
              'create_document', 'update_document', 'archive_document', 'begin_document_version',
-             'finish_document_version', 'open_document_version']) x
+             'finish_document_version', 'open_document_version',
+             -- Slice 7d (20261222000400)
+             'report_checklists', 'report_incidents', 'report_accidents', 'report_daily_log',
+             'report_headcounts', 'report_tasks', 'report_bookings', 'report_work_orders',
+             'report_time_clock', 'report_export',
+             -- Slice 7e (20261222000500)
+             'period_report_people', 'set_period_report_recipient']) x
            where not exists (select 1 from gf where gf.nspname = 'public' and gf.proname = x and gf.prosecdef)),
   '', 'the /rpc allowlist has no stale entries');
 
@@ -509,7 +522,11 @@ insert into svc_only values
   ('public', 'worker_qualification_expiry_recipients'),
   -- Slice 7c (20261222000300): the document reminder sweep and its notification lookups (ids, dates, title, category, place)
   ('public', 'emit_document_expiry_reminders'), ('public', 'worker_document_for_event'),
-  ('public', 'worker_document_expiry_recipients');
+  ('public', 'worker_document_expiry_recipients'),
+  -- Slice 7e (20261222000500): the period report sweep and its worker reads and send (ids, place, dates and counts only)
+  ('public', 'emit_period_report_events'), ('public', 'worker_period_report_for_event'),
+  ('public', 'worker_period_report_recipients'), ('public', 'worker_period_report_summary'),
+  ('public', 'worker_send_period_report');
 
 select is((select coalesce(string_agg(g.sig, ', ' order by g.sig), '') from gf g
            join svc_only s on s.schema_name = g.nspname and s.proname = g.proname

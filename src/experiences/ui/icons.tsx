@@ -82,6 +82,12 @@ const PATHS = {
       <path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6.5 6.5 0 0 1 3.5 6" />
     </>
   ),
+  chart: (
+    <>
+      <path d="M4 20h16" />
+      <path d="M7 16v-4M12 16V7M17 16v-6" />
+    </>
+  ),
   clock: (
     <>
       <circle cx="12" cy="12" r="9" />

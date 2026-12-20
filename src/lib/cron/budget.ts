@@ -51,3 +51,10 @@ export const RETENTION_MAX_SECONDS = 20;
  * 1 to 5000; the job runs daily, and a reminder a run did not reach is sent by the next one).
  */
 export const RECORDS_SWEEP_LIMIT = 1000;
+
+/**
+ * Most period_report.due events one report-email sweep emits (emit_period_report_events; the
+ * database allows 1 to 5000; the job runs daily, and a location that is not reached catches up
+ * within 2 days).
+ */
+export const REPORT_EMAIL_SWEEP_LIMIT = 500;

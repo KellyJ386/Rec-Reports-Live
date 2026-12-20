@@ -5883,6 +5883,84 @@ export type Database = {
           },
         ]
       }
+      period_report_recipients: {
+        Row: {
+          id: string
+          organization_id: string
+          location_id: string
+          person_id: string
+          period: string
+          enabled: boolean
+          updated_by_person_id: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          location_id: string
+          person_id: string
+          period: string
+          enabled: boolean
+          updated_by_person_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          location_id?: string
+          person_id?: string
+          period?: string
+          enabled?: boolean
+          updated_by_person_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      period_report_runs: {
+        Row: {
+          id: string
+          organization_id: string
+          location_id: string
+          period: string
+          start_date: string
+          end_date: string
+          event_id: string | null
+          recipient_count: number | null
+          sent_at: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          location_id: string
+          period: string
+          start_date: string
+          end_date: string
+          event_id?: string | null
+          recipient_count?: number | null
+          sent_at?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          location_id?: string
+          period?: string
+          start_date?: string
+          end_date?: string
+          event_id?: string | null
+          recipient_count?: number | null
+          sent_at?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
@@ -6755,6 +6833,74 @@ export type Database = {
       worker_document_expiry_recipients: {
         Args: { p_event_id: string }
         Returns: { person_id: string; reason: string }[]
+      }
+      report_checklists: {
+        Args: { p_location_id: string; p_from: string; p_to: string }
+        Returns: Json
+      }
+      report_incidents: {
+        Args: { p_location_id: string; p_from: string; p_to: string }
+        Returns: Json
+      }
+      report_accidents: {
+        Args: { p_location_id: string; p_from: string; p_to: string }
+        Returns: Json
+      }
+      report_daily_log: {
+        Args: { p_location_id: string; p_from: string; p_to: string }
+        Returns: Json
+      }
+      report_headcounts: {
+        Args: { p_location_id: string; p_from: string; p_to: string }
+        Returns: Json
+      }
+      report_tasks: {
+        Args: { p_location_id: string; p_from: string; p_to: string }
+        Returns: Json
+      }
+      report_bookings: {
+        Args: { p_location_id: string; p_from: string; p_to: string }
+        Returns: Json
+      }
+      report_work_orders: {
+        Args: { p_location_id: string; p_from: string; p_to: string }
+        Returns: Json
+      }
+      report_time_clock: {
+        Args: { p_location_id: string; p_from: string; p_to: string }
+        Returns: Json
+      }
+      report_export: {
+        Args: { p_location_id: string; p_report: string; p_from: string; p_to: string; p_format: string }
+        Returns: Json
+      }
+      emit_period_report_events: {
+        Args: { p_limit?: number }
+        Returns: number
+      }
+      worker_period_report_for_event: {
+        Args: { p_event_id: string }
+        Returns: { run_id: string; organization_id: string; location_id: string; location_name: string; location_timezone: string; period: string; start_date: string; end_date: string; sent_at: string | null }[]
+      }
+      worker_period_report_recipients: {
+        Args: { p_event_id: string }
+        Returns: { person_id: string; modules: string[] }[]
+      }
+      worker_period_report_summary: {
+        Args: { p_event_id: string }
+        Returns: Json
+      }
+      worker_send_period_report: {
+        Args: { p_event_id: string; p_person_ids: string[]; p_title: string; p_body: string; p_link: string }
+        Returns: number
+      }
+      period_report_people: {
+        Args: { p_location_id: string }
+        Returns: { person_id: string; name: string; is_default_recipient: boolean; week: boolean; month: boolean; quarter: boolean; year: boolean }[]
+      }
+      set_period_report_recipient: {
+        Args: { p_location_id: string; p_person_id: string; p_period: string; p_enabled: boolean }
+        Returns: undefined
       }
     }
     Enums: {

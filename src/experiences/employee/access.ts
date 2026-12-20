@@ -52,6 +52,8 @@ export type StaffAccess = {
   documents: boolean;
   /** certifications >= view somewhere: sees their own expiring qualifications on Home. */
   certifications: boolean;
+  /** reports >= view somewhere: sees "Reports" (slice 7d). */
+  reports: boolean;
 };
 
 export const getStaffAccess = cache(async (orgId: string): Promise<StaffAccess> => {
@@ -75,6 +77,7 @@ export const getStaffAccess = cache(async (orgId: string): Promise<StaffAccess> 
     timeClock,
     documents,
     certifications,
+    reports,
   ] = await Promise.all([
     permissionAnywhere(orgId, 'tasks', 'view'),
     permissionAnywhere(orgId, 'tasks', 'edit'),
@@ -95,6 +98,7 @@ export const getStaffAccess = cache(async (orgId: string): Promise<StaffAccess> 
     permissionAnywhere(orgId, 'time_clock', 'edit'),
     permissionAnywhere(orgId, 'documents', 'view'),
     permissionAnywhere(orgId, 'certifications', 'view'),
+    permissionAnywhere(orgId, 'reports', 'view'),
   ]);
   return {
     tasks,
@@ -117,6 +121,7 @@ export const getStaffAccess = cache(async (orgId: string): Promise<StaffAccess> 
     timeClock,
     documents,
     certifications,
+    reports,
   };
 });
 

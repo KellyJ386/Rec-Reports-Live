@@ -23,6 +23,7 @@ export const NO_STAFF_ACCESS: StaffAccess = {
   timeClock: false,
   documents: false,
   certifications: false,
+  reports: false,
 };
 
 /** "Good morning" / "Good afternoon" / "Good evening" by the local hour, or "Hello". */
