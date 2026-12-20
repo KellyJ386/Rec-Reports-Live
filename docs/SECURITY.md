@@ -936,3 +936,9 @@ Append-only, written by a trigger in the same transaction as every change to a P
 - pgTAP: a user can't reach a location they aren't assigned to.
 - Integration: a retried outbox event creates no duplicate tasks or messages.
 - Integration: two overlapping bookings on one space fail.
+
+## Facility calendar: month view, drag to move, team schedule (Phase 8, no migration)
+
+- Month view (`/app/facility?view=month`): per day a count and the first three titles of the confirmed bookings the person can already read (the same `listBookings` columns as the day view, never a contact). Grid and bounds in `src/domains/scheduling/month.ts`, in the location's time zone.
+- Drag to move and resize in the day view: only rendered for `facility_schedule` edit at the chosen location, only for bookings that have not ended. The browser sends four values to `moveBookingAction` (`src/experiences/employee/actions/facility-move.ts`): booking, space, start, end (strict zod, UTC ISO, no title, contact or override). The server re-checks `facility_schedule` edit, refuses cancelled or ended bookings, reads the contact through `booking_contact()` only to send it back unchanged (it never reaches the browser and is never logged), and calls the same `updateBooking` / `update_booking` the edit page uses, never with an override. Every refusal (23P01 clash, 23514 space move and closures, PT429) is shown through `src/lib/db-errors.ts` and the block snaps back. The edit page stays the fallback without drag.
+- Team schedule (`/app/schedule/team`, `staff_schedule` view): read only, published schedules and scheduled shifts only, through the staffing services `getSchedule` and `listScheduleShifts` under the viewer's session (RLS decides), no override columns and no shift notes shown.
