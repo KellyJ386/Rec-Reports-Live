@@ -359,7 +359,13 @@ select is((select coalesce(string_agg(sig, ', ' order by sig), '') from gf
                                  -- Phase 5c (time clock, 20261213000100): each checks sign-in and the time_clock level in
                                  -- its body; clock_in / clock_out act on the caller's own punches only; the two fixes
                                  -- refuse the caller's own punches; my_punches reads the caller's own punches only
-                                 'clock_in', 'clock_out', 'admin_fix_punch', 'admin_add_punch', 'time_clock_day', 'my_punches', 'my_open_punch')),
+                                 'clock_in', 'clock_out', 'admin_fix_punch', 'admin_add_punch', 'time_clock_day', 'my_punches', 'my_open_punch',
+                                 -- Slice 4d (photos and the report PDF, 20261214000100): each checks sign-in and the
+                                 -- incidents / accidents / maintenance level in its body; finish_* only for the uploader;
+                                 -- open_incident_photo audits every accident photo; record_incident_export audits
+                                 'begin_incident_photo', 'finish_incident_photo', 'open_incident_photo', 'remove_incident_photo',
+                                 'record_incident_export', 'begin_work_order_photo', 'finish_work_order_photo',
+                                 'open_work_order_photo', 'remove_work_order_photo')),
   '', 'only the reviewed SECURITY DEFINER functions in public are callable by authenticated through /rpc (add new ones here on purpose)');
 
 select is((select coalesce(string_agg(x, ', '), '') from unnest(array[
@@ -409,7 +415,11 @@ select is((select coalesce(string_agg(x, ', '), '') from unnest(array[
              'create_work_order', 'update_work_order', 'add_work_order_update', 'cancel_work_order',
              'save_maintenance_plan', 'archive_maintenance_plan', 'booking_space_warnings',
              -- Phase 5c (20261213000100)
-             'clock_in', 'clock_out', 'admin_fix_punch', 'admin_add_punch', 'time_clock_day', 'my_punches', 'my_open_punch']) x
+             'clock_in', 'clock_out', 'admin_fix_punch', 'admin_add_punch', 'time_clock_day', 'my_punches', 'my_open_punch',
+             -- Slice 4d (20261214000100)
+             'begin_incident_photo', 'finish_incident_photo', 'open_incident_photo', 'remove_incident_photo',
+             'record_incident_export', 'begin_work_order_photo', 'finish_work_order_photo',
+             'open_work_order_photo', 'remove_work_order_photo']) x
            where not exists (select 1 from gf where gf.nspname = 'public' and gf.proname = x and gf.prosecdef)),
   '', 'the /rpc allowlist has no stale entries');
 

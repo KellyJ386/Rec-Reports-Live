@@ -420,6 +420,23 @@ select s.organization_id, s.location_id, s.id, s.assigned_person_id, s.starts_at
 from (values ('a'), ('b')) v (k) join public.shifts s on s.id = pg_temp.id('shift_' || v.k || '1');
 -- END PHASE 5C ROWS
 
+-- BEGIN PHASE 4D ROWS: byte-identical in every file that uses it (020, 050, 090, 100).
+-- Slice 4d rows: in each organization (A1, B1) one finished photo of the Phase 4b accident and one of the Phase 5b work order,
+-- both added by staff, written with the owner's rights (the API roles cannot write these tables). No Storage file.
+insert into public.incident_photos (id, organization_id, location_id, incident_id, incident_kind, storage_path,
+                                    uploaded_by_person_id, client_submission_id, status, byte_size, ready_at)
+select pg_temp.id('iph_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('inc_' || v.k), 'accident',
+       pg_temp.id(v.org)::text || '/' || pg_temp.id('inc_' || v.k)::text || '/' || pg_temp.id('iph_' || v.k)::text || '.jpg',
+       pg_temp.id(v.person), pg_temp.id('iph_csid_' || v.k), 'ready', 1000, now()
+from (values ('a', 'org_a', 'loc_a1', 'p_staff_a1'), ('b', 'org_b', 'loc_b1', 'p_staff_b1')) v (k, org, loc, person);
+insert into public.work_order_photos (id, organization_id, location_id, work_order_id, storage_path,
+                                      uploaded_by_person_id, client_submission_id, status, byte_size, ready_at)
+select pg_temp.id('wph_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('wo_' || v.k),
+       pg_temp.id(v.org)::text || '/' || pg_temp.id('wo_' || v.k)::text || '/' || pg_temp.id('wph_' || v.k)::text || '.jpg',
+       pg_temp.id(v.person), pg_temp.id('wph_csid_' || v.k), 'ready', 1000, now()
+from (values ('a', 'org_a', 'loc_a1', 'p_staff_a1'), ('b', 'org_b', 'loc_b1', 'p_staff_b1')) v (k, org, loc, person);
+-- END PHASE 4D ROWS
+
 
 -- ===========================================================================
 -- Immutability
@@ -646,7 +663,7 @@ do $$ begin
   perform set_config('t.n_loc_a1', (select count(*) from public.audit_log where location_id = pg_temp.id('loc_a1')
     and not (table_name = any (private.audit_hidden_tables()))
     -- since 20261209000200 (L2) the rows of an accident's report, people and history need accidents admin
-    and not (table_name in ('incidents', 'incident_history', 'incident_parties')
+    and not (table_name in ('incidents', 'incident_history', 'incident_parties', 'incident_photos')
              and coalesce(case when table_name = 'incidents' then coalesce(new_row ->> 'kind', old_row ->> 'kind') end,
                           (select i.kind from public.incidents i
                            where i.id::text = coalesce(new_row ->> 'incident_id', old_row ->> 'incident_id'))) is distinct from 'incident'))::text, true);

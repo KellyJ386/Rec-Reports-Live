@@ -6,6 +6,7 @@ import { StaffNav } from '@/experiences/employee/ui';
 import { guidParam } from '@/experiences/admin/page-params';
 import { WorkOrderHistory, WorkOrderNoteForm } from '@/experiences/maintenance/history';
 import { loadLookups } from '@/experiences/maintenance/lookups';
+import { WorkOrderPhotos } from '@/experiences/maintenance/work-order-photos';
 import { newSubmissionId } from '@/experiences/checklists/ids';
 import {
   formatDateOnly,
@@ -53,6 +54,8 @@ export default async function MyWorkOrderPage({ params }: { params: Promise<{ id
         {sourceLabel(order.source).toLowerCase()}.
       </p>
       {order.description ? <p>{order.description}</p> : null}
+
+      <WorkOrderPhotos orgId={orgId} workOrderId={order.id} status={order.status} admin={false} />
 
       <h2>History</h2>
       {!updates.ok ? <ErrorMessage message={updates.message} /> : null}

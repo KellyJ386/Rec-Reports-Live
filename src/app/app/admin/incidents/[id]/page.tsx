@@ -4,6 +4,7 @@ import { requireAdminArea, getLocationsWithPermission } from '@/experiences/admi
 import { guidParam } from '@/experiences/admin/page-params';
 import { ErrorMessage } from '@/experiences/admin/ui';
 import { ReportDetailView } from '@/experiences/incidents/admin-views';
+import { ReportPhotos } from '@/experiences/incidents/report-photos';
 import { getReport, listHistory, listLookups, listParties } from '@/domains/incidents';
 import { getPersonNames } from '@/domains/identity';
 import { requireModulePermission } from '@/lib/auth';
@@ -34,7 +35,8 @@ export default async function AdminIncidentPage({ params }: { params: Promise<{ 
     <main>
       <h1>Incident</h1>
       <p>
-        <Link href="/app/admin/incidents">All incidents</Link>
+        <Link href="/app/admin/incidents">All incidents</Link> |{' '}
+        <a href={`/app/admin/incidents/${id}/pdf`}>Download PDF</a>
       </p>
       {!history.ok ? <ErrorMessage message={history.message} /> : null}
       <ReportDetailView
@@ -46,7 +48,15 @@ export default async function AdminIncidentPage({ params }: { params: Promise<{ 
         names={names.ok ? names.data : {}}
         reporterName={names.ok ? names.data[report.data.reported_by_person_id] : undefined}
         canAct
-      />
+      >
+        <ReportPhotos
+          orgId={orgId}
+          incidentId={id}
+          kind="incident"
+          status={report.data.status}
+          admin
+        />
+      </ReportDetailView>
     </main>
   );
 }

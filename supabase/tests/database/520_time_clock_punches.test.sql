@@ -331,10 +331,9 @@ select pg_temp.mkshift('s_soon',  'loc_a2', 'p_staff_a2', now() + interval '45 m
 select pg_temp.mkshift('s_later', 'loc_a2', 'p_staff_a2', now() + interval '5 hours', now() + interval '9 hours');
 select pg_temp.mkshift('s_open',  'loc_a2', null, now() + interval '10 minutes', now() + interval '2 hours');
 select pg_temp.mkshift('s_draft', 'loc_b1', 'p_staff_b1', now() + interval '20 minutes', now() + interval '3 hours', 'draft');
-insert into public.shifts (id, organization_id, location_id, schedule_id, position_id, starts_at, ends_at, assigned_person_id, status, cancelled_at)
-select pg_temp.id('s_cancel'), s.organization_id, s.location_id, s.schedule_id, s.position_id, now() + interval '9 hours 30 minutes',
-       now() + interval '10 hours', s.assigned_person_id, 'cancelled', now()
-from public.shifts s where s.id = pg_temp.id('s_later');
+-- s_cancel goes in the schedule of its own week (late on a Saturday it starts in the next week).
+select pg_temp.mkshift('s_cancel', 'loc_a2', 'p_staff_a2', now() + interval '9 hours 30 minutes', now() + interval '10 hours');
+update public.shifts set status = 'cancelled', cancelled_at = now() where id = pg_temp.id('s_cancel');
 
 -- ===========================================================================
 -- clock_in: allow

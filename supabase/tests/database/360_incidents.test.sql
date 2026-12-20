@@ -617,8 +617,9 @@ select is((select count(*) from pg_attribute a join pg_class c on c.oid = a.attr
            where c.relnamespace = 'public'::regnamespace and c.relname like 'incident%' and a.attnum > 0 and not a.attisdropped
              and (a.attname ~* 'maint|work_?order|request')), 0::bigint, 'no incident table has a maintenance or work-order column');
 select is((select count(*) from pg_constraint k join pg_class c on c.oid = k.conrelid join pg_class p on p.oid = k.confrelid
-           where k.contype = 'f' and c.relname like 'incident%' and p.relname not in ('organizations', 'locations', 'spaces', 'people', 'incidents', 'incident_lookups', 'form_template_versions')),
-  0::bigint, 'incident tables point only at organizations, locations, spaces, people, choices and forms');
+           where k.contype = 'f' and c.relname like 'incident%' and p.relname not in ('organizations', 'locations', 'spaces', 'people', 'incidents', 'incident_lookups', 'form_template_versions',
+                                                                                           'incident_photos')),
+  0::bigint, 'incident tables point only at organizations, locations, spaces, people, choices, forms and their own photos (20261214000100)');
 select results_eq($$select r.key, d.module_key, d.level::text from public.role_default_permissions d join public.roles r on r.id = d.role_id
                     where r.organization_id is null and r.key in ('staff', 'manager', 'admin') and d.module_key in ('incidents', 'accidents') order by 2, 1$$,
   $$values ('admin'::text, 'accidents'::text, 'admin'::text), ('manager', 'accidents', 'edit'), ('staff', 'accidents', 'edit'),

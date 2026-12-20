@@ -58,6 +58,15 @@ export {
   requestedTitle,
   workOrderTitle,
 } from './worker/handlers';
+// Photos of work orders (slice 4d).
+export {
+  addWorkOrderPhoto,
+  listWorkOrderPhotos,
+  openWorkOrderPhoto,
+  removeWorkOrderPhoto,
+} from './photos';
+export type { WorkOrderPhoto } from './photos';
+
 export { createMaintenancePort } from './worker/supabase-ports';
 export type {
   MaintenanceNotifier,

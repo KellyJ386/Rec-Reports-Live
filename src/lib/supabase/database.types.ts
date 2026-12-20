@@ -5265,11 +5265,216 @@ export type Database = {
           },
         ]
       }
+      incident_photos: {
+        Row: {
+          id: string
+          organization_id: string
+          location_id: string
+          incident_id: string
+          incident_kind: string
+          storage_path: string
+          uploaded_by_person_id: string
+          client_submission_id: string
+          status: string
+          byte_size: number | null
+          object_etag: string | null
+          ready_at: string | null
+          removed_at: string | null
+          removed_by_person_id: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          location_id: string
+          incident_id: string
+          incident_kind: string
+          storage_path: string
+          uploaded_by_person_id: string
+          client_submission_id: string
+          status?: string
+          byte_size?: number | null
+          object_etag?: string | null
+          ready_at?: string | null
+          removed_at?: string | null
+          removed_by_person_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          location_id?: string
+          incident_id?: string
+          incident_kind?: string
+          storage_path?: string
+          uploaded_by_person_id?: string
+          client_submission_id?: string
+          status?: string
+          byte_size?: number | null
+          object_etag?: string | null
+          ready_at?: string | null
+          removed_at?: string | null
+          removed_by_person_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "incident_photos_incident_id_organization_id_location_id_in_fkey"
+            columns: ["incident_id", "organization_id", "location_id", "incident_kind"]
+            isOneToOne: false
+            referencedRelation: "incidents"
+            referencedColumns: ["id", "organization_id", "location_id", "kind"]
+          },
+          {
+            foreignKeyName: "incident_photos_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "incident_photos_removed_by_person_id_organization_id_fkey"
+            columns: ["removed_by_person_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "incident_photos_uploaded_by_person_id_organization_id_fkey"
+            columns: ["uploaded_by_person_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "organization_id"]
+          },
+        ]
+      }
+      work_order_photos: {
+        Row: {
+          id: string
+          organization_id: string
+          location_id: string
+          work_order_id: string
+          storage_path: string
+          uploaded_by_person_id: string
+          client_submission_id: string
+          status: string
+          byte_size: number | null
+          object_etag: string | null
+          ready_at: string | null
+          removed_at: string | null
+          removed_by_person_id: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          location_id: string
+          work_order_id: string
+          storage_path: string
+          uploaded_by_person_id: string
+          client_submission_id: string
+          status?: string
+          byte_size?: number | null
+          object_etag?: string | null
+          ready_at?: string | null
+          removed_at?: string | null
+          removed_by_person_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          location_id?: string
+          work_order_id?: string
+          storage_path?: string
+          uploaded_by_person_id?: string
+          client_submission_id?: string
+          status?: string
+          byte_size?: number | null
+          object_etag?: string | null
+          ready_at?: string | null
+          removed_at?: string | null
+          removed_by_person_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "work_order_photos_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "work_order_photos_removed_by_person_id_organization_id_fkey"
+            columns: ["removed_by_person_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "work_order_photos_uploaded_by_person_id_organization_id_fkey"
+            columns: ["uploaded_by_person_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "work_order_photos_work_order_id_organization_id_location_i_fkey"
+            columns: ["work_order_id", "organization_id", "location_id"]
+            isOneToOne: false
+            referencedRelation: "work_orders"
+            referencedColumns: ["id", "organization_id", "location_id"]
+          },
+        ]
+      }
     }
     Views: {
       [_ in never]: never
     }
     Functions: {
+      begin_incident_photo: {
+        Args: { p_incident_id: string; p_client_submission_id: string }
+        Returns: { photo_id: string; storage_path: string }[]
+      }
+      finish_incident_photo: {
+        Args: { p_photo_id: string }
+        Returns: undefined
+      }
+      open_incident_photo: {
+        Args: { p_photo_id: string }
+        Returns: string
+      }
+      remove_incident_photo: {
+        Args: { p_photo_id: string }
+        Returns: string
+      }
+      record_incident_export: {
+        Args: { p_incident_id: string }
+        Returns: undefined
+      }
+      begin_work_order_photo: {
+        Args: { p_work_order_id: string; p_client_submission_id: string }
+        Returns: { photo_id: string; storage_path: string }[]
+      }
+      finish_work_order_photo: {
+        Args: { p_photo_id: string }
+        Returns: undefined
+      }
+      open_work_order_photo: {
+        Args: { p_photo_id: string }
+        Returns: string
+      }
+      remove_work_order_photo: {
+        Args: { p_photo_id: string }
+        Returns: string
+      }
       is_platform_admin: {
         Args: never
         Returns: boolean

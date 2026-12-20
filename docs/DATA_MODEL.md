@@ -393,3 +393,15 @@ None is a workflow trigger (`private.workflow_trigger_types()` is unchanged). No
 | `time_punch.missed_clock_out` | `time_punches` | `flag_time_clock_exceptions`, once per punch; at most 30 per location per clock hour (bucket `time_punch.missed_clock_out`) | `punch_id, location_id, person_id, clock_in_at, anchor_at` |
 
 Handlers the drain runs (`src/domains/time-clock/worker`): `shift.no_show` -> a notification to `worker_time_clock_recipients` (the `time_clock` admins at the location since 20261213000200, never the absent person; nobody once they clocked in for it, or have a punch at that location over it, or the shift was cancelled or reassigned) titled "No-show at <location>: shift at <local day and time>"; `time_punch.missed_clock_out` -> the person ("You are still clocked in at <location> (since <time>)", links to `/app/time`) and the `time_clock` admins ("Someone is still clocked in at <location> (since <time>)", links to the open punches on `/app/admin/time`), nobody once the punch is closed. Titles come from `worker_time_clock_for_event`: the place and the time only.
+
+## Slice 4d schema (built)
+
+Migration `20261214000100_photos_and_incident_pdf`. Photos of incidents, accidents and work orders; the report PDF needs no table.
+
+- `incident_photos`: `organization_id`, `location_id`, `incident_id` + `incident_kind` (the report's kind; foreign key on `(id, organization_id, location_id, kind)` of `incidents`), `storage_path` (unique; `<organization>/<incident>/<photo>.jpg` by CHECK), `uploaded_by_person_id`, `client_submission_id` (unique per uploader), `status` pending / ready / removed, `byte_size` and `object_etag` (the finished file), `ready_at`, `removed_at`, `removed_by_person_id`.
+- `work_order_photos`: the same for `work_orders` (`work_order_id`, no kind).
+- `private.incident_photo_view_grants (user_id, photo_id, expires_at)`: the one-minute read pass of an audited accident photo open.
+- Storage: private buckets `incident-photos` and `work-order-photos` (2 MiB, `image/jpeg`), six bucket-scoped policies on `storage.objects` (insert, select, delete per bucket; no update).
+- RPCs: `begin_incident_photo`, `finish_incident_photo`, `open_incident_photo`, `remove_incident_photo`, `record_incident_export`, `begin_work_order_photo`, `finish_work_order_photo`, `open_work_order_photo`, `remove_work_order_photo`. Write limits `photo_add`, `photo_remove`, `report_export`.
+- No event. Incident tables still never reference a maintenance table, and the other way round.
+
