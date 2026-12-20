@@ -16,6 +16,7 @@ export {
   cancelWorkOrder,
   createWorkOrder,
   declineRequest,
+  findProblemBySubmission,
   getAsset,
   getRequest,
   getWorkOrder,

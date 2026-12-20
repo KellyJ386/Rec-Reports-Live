@@ -3,6 +3,8 @@ import {
   MAX_AGE_MS,
   MAX_ENTRIES,
   MAX_VALUE,
+  QUEUE_KINDS,
+  QUEUE_LABELS,
   SYNC_BATCH,
   applyResults,
   batchesToSend,
@@ -132,6 +134,55 @@ describe('syncBody', () => {
         },
       ],
     });
+  });
+});
+
+describe('Phase 14 kinds', () => {
+  const at = Date.parse('2026-12-20T10:15:00.000Z');
+
+  it('builds log entry, headcount and problem report items; a headcount carries its time', () => {
+    const body = syncBody(ME, [
+      item('l', { kind: 'log_entry', runId: null, answers: [['body', 'Door sticks']] }),
+      item('h', { kind: 'headcount', runId: null, savedAt: at, answers: [['count', '4']] }),
+      item('p', { kind: 'problem_report', runId: null, answers: [['summary', 'Light out']] }),
+    ]);
+    expect(body.items).toEqual([
+      {
+        kind: 'log_entry',
+        client_submission_id: 'l',
+        org_id: ORG,
+        answers: [['body', 'Door sticks']],
+      },
+      {
+        kind: 'headcount',
+        client_submission_id: 'h',
+        org_id: ORG,
+        counted_at: '2026-12-20T10:15:00.000Z',
+        answers: [['count', '4']],
+      },
+      {
+        kind: 'problem_report',
+        client_submission_id: 'p',
+        org_id: ORG,
+        answers: [['summary', 'Light out']],
+      },
+    ]);
+  });
+
+  it('sends every known kind and leaves an unknown one alone', () => {
+    const items = [
+      ...QUEUE_KINDS.map((kind, n) => item(`k${n}`, { kind, savedAt: n })),
+      item('x', { kind: 'accident' as QueueItem['kind'] }),
+    ];
+    expect(
+      batchesToSend(items, ME)
+        .flat()
+        .map((i) => i.kind),
+    ).toEqual([...QUEUE_KINDS]);
+  });
+
+  it('labels the new kinds with fixed words, never what was typed', () => {
+    expect(Object.values(QUEUE_LABELS)).toEqual(['Log entry', 'Headcount', 'Problem report']);
   });
 });
 

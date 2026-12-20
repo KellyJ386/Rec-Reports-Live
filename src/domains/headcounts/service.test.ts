@@ -4,6 +4,7 @@ type RpcCall = { name: string; args: Record<string, unknown> };
 const calls: RpcCall[] = [];
 const filters: [string, unknown][] = [];
 let rpcResult: { data: unknown; error: unknown } = { data: null, error: null };
+let single: unknown = null;
 
 vi.mock('@/lib/supabase/server', () => ({
   createClient: async () => ({
@@ -21,6 +22,7 @@ vi.mock('@/lib/supabase/server', () => ({
           };
         }
         chain.range = async () => ({ data: [], error: null, count: 0 });
+        chain.maybeSingle = async () => ({ data: single, error: null });
         chain.then = (r: (v: unknown) => unknown) => r({ data: [], error: null });
         return chain;
       },
@@ -28,7 +30,14 @@ vi.mock('@/lib/supabase/server', () => ({
   }),
 }));
 
-import { archivePoint, listCounts, listPoints, recordCount, savePoint } from './service';
+import {
+  archivePoint,
+  findCountBySubmission,
+  listCounts,
+  listPoints,
+  recordCount,
+  savePoint,
+} from './service';
 
 const ID = '11111111-1111-4111-8111-111111111111';
 const ID2 = '22222222-2222-4222-8222-222222222222';
@@ -37,6 +46,7 @@ beforeEach(() => {
   calls.length = 0;
   filters.length = 0;
   rpcResult = { data: null, error: null };
+  single = null;
 });
 
 describe('headcounts service', () => {
@@ -101,5 +111,20 @@ describe('headcounts service', () => {
     expect(filters).toContainEqual(['gte', ['counted_at', 'S']]);
     expect(filters).toContainEqual(['lt', ['counted_at', 'E']]);
     expect(filters).toContainEqual(['is', ['archived_at', null]]);
+  });
+});
+
+describe('findCountBySubmission (offline replays)', () => {
+  it("looks up this person's count by submission id", async () => {
+    single = { id: ID2 };
+    expect(await findCountBySubmission(ID, ID2, ID)).toEqual({ ok: true, data: ID2 });
+    expect(filters).toEqual([
+      ['eq', ['organization_id', ID]],
+      ['eq', ['entered_by_person_id', ID2]],
+      ['eq', ['client_submission_id', ID]],
+    ]);
+  });
+  it('answers null when nothing arrived yet', async () => {
+    expect(await findCountBySubmission(ID, ID2, ID)).toEqual({ ok: true, data: null });
   });
 });
