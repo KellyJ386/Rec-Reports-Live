@@ -5,6 +5,7 @@ import {
   setBookingCustomerAction,
   setBookingPriceAction,
   setSeriesCustomerAction,
+  automaticBookingPriceAction,
 } from '@/experiences/admin/actions/billing';
 import { ErrorMessage } from '@/experiences/admin/ui';
 import { BILLING_PATH, CustomerSelect, MoneyField } from './ui';
@@ -106,6 +107,11 @@ export async function BookingCustomerBox({
               {onInvoice ? (
                 <p>This booking is on an invoice. Issued invoices keep their price.</p>
               ) : null}
+            </ActionForm>
+          ) : null}
+          {charge.data?.price_source === 'manual' ? (
+            <ActionForm action={automaticBookingPriceAction} submitLabel="Use the automatic price">
+              <input type="hidden" name="booking_id" value={bookingId} />
             </ActionForm>
           ) : null}
         </>

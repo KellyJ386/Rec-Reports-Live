@@ -172,7 +172,8 @@ export type SeriesCustomerInput = z.infer<typeof seriesCustomerSchema>;
 
 export const bookingPriceSchema = z.strictObject({
   booking_id: ID,
-  amount_cents: cents(MAX_CENTS, 'The price is not valid'),
+  // null: go back to the automatic price (the contract or the rate cards).
+  amount_cents: cents(MAX_CENTS, 'The price is not valid').nullable(),
 });
 export type BookingPriceInput = z.infer<typeof bookingPriceSchema>;
 

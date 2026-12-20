@@ -500,7 +500,9 @@ insert into svc_only values
   -- Service-role lockdown (20261221000100): mock logins for scripts/seed-users.mjs (@example.com people only)
   ('public', 'worker_seed_login_candidates'),
   -- Billing (20261223000100): the contract-invoice job (drafts only; ids and amounts in its events)
-  ('public', 'make_contract_invoices');
+  ('public', 'make_contract_invoices'),
+  -- Billing review fixes (20261223000100, L5): the locations the job visits, one call per location
+  ('public', 'billing_job_locations');
 
 select is((select coalesce(string_agg(g.sig, ', ' order by g.sig), '') from gf g
            join svc_only s on s.schema_name = g.nspname and s.proname = g.proname

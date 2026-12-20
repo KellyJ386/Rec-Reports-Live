@@ -850,3 +850,16 @@ describe('mapDbError: billing refusals (20261223000100)', () => {
     expect(refuse('violates check constraint "x"')).toBe('A value is not in the right format.');
   });
 });
+
+describe('billing review fixes (20261223000100)', () => {
+  it('L6: a billing write without a staff profile says so', () => {
+    expect(
+      mapDbError({
+        code: '42501',
+        message: 'Billing changes need a staff profile in this organization',
+        details: 'no_person',
+      }),
+    ).toBe('Billing changes need a staff profile in this organization.');
+    expect(mapDbError({ code: '42501', message: 'not allowed' })).toBe(DENIED_ERROR);
+  });
+});

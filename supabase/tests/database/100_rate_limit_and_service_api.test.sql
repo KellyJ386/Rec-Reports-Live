@@ -5,7 +5,7 @@
 begin;
 -- Needed by `supabase test db` (a no-op if pgTAP is already there, as in scripts/db/test-local.sh).
 create extension if not exists pgtap with schema extensions;
-select plan(448);
+select plan(453);
 
 -- Independent of supabase/seed.sql: clear the mock Phase 2 business rows a seeded database may hold, so counts below see only this file's rows.
 -- Triggers are skipped (replica role) so neither the audit log nor the append-only guards see the cleanup; children go first.
@@ -823,7 +823,9 @@ insert into svc_calls values
   -- 20261221000100 (service-role lockdown): mock logins for scripts/seed-users.mjs (rows checked in 580)
   (54, 'worker_seed_login_candidates',  $$(select count(*) from public.worker_seed_login_candidates())$$, false),
   -- 20261223000100 (billing): the contract-invoice job (a far-past day: nothing is due, so it drafts nothing)
-  (55, 'make_contract_invoices',        $$public.make_contract_invoices(date '2000-01-01')$$, false);
+  (55, 'make_contract_invoices',        $$public.make_contract_invoices(date '2000-01-01')$$, false),
+  -- 20261223000100 (billing review fixes, L5): the locations the job visits (none in this file: an empty list)
+  (56, 'billing_job_locations',         $$(select count(*) from public.billing_job_locations(10))$$, false);
 -- every one of them is in the call list (the catalog list minus the two grant-only ones)
 select is((select coalesce(string_agg(p.proname, ', ' order by p.proname), '') from pg_proc p
            where p.pronamespace = 'public'::regnamespace and has_function_privilege('service_role', p.oid, 'execute')

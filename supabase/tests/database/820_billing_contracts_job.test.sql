@@ -361,7 +361,7 @@ select matches(pg_temp.v($$public.attach_contract_bookings(pg_temp.gid('con1'), 
   '^ERR 22023 Booking s_apr8 is outside the season$', 'contracts: a booking outside the season is refused');
 select matches(pg_temp.v($$public.attach_contract_bookings(pg_temp.gid('con1'), '{}', '{}')$$), '^ERR 22023 choose 1 to 400',
   'contracts: something to attach');
-select is(pg_temp.v($$public.attach_contract_bookings(pg_temp.gid('con1'), '{}', array[pg_temp.id('ser1')])$$), '4',
+select is(pg_temp.v($$public.attach_contract_bookings(pg_temp.gid('con1'), '{}', array[pg_temp.id('ser1')])$$), '(4,0)',
   'contracts: a series puts its bookings in the season on the contract');
 select is(pg_temp.oval($$(select string_agg(amount_cents::text || ' ' || price_source, ',' order by booking_id) from public.booking_charges
   where contract_id = pg_temp.gid('con1'))$$), '8000 contract,8000 contract,8000 contract,8000 contract',
@@ -465,8 +465,8 @@ select pg_temp.mkbook('g1', 'loc_a1', 'space_a1_lane', 'program',
   (date_trunc('month', (now() at time zone 'America/New_York'))::date + time '13:00') at time zone 'America/New_York');
 select pg_temp.act_as('u_manager_a1');
 select is(pg_temp.v($$(select count(*) from public.set_booking_customer(pg_temp.id('g1'), pg_temp.id('c_a2')))$$), '1', 'generate now: a booking for the customer');
-select is(pg_temp.v($$public.attach_contract_bookings(pg_temp.gid('con2'), array[pg_temp.id('g1')])$$), '1', 'generate now: on the contract');
-select is(pg_temp.v($$public.attach_contract_bookings(pg_temp.gid('con2'), array[pg_temp.id('g1')])$$), '0', 'contracts: attaching again changes nothing');
+select is(pg_temp.v($$public.attach_contract_bookings(pg_temp.gid('con2'), array[pg_temp.id('g1')])$$), '(1,0)', 'generate now: on the contract');
+select is(pg_temp.v($$public.attach_contract_bookings(pg_temp.gid('con2'), array[pg_temp.id('g1')])$$), '(0,0)', 'contracts: attaching again changes nothing');
 select matches(pg_temp.keep('gen1', $$public.generate_contract_invoice_now(pg_temp.gid('con2'))$$), '^[0-9a-f-]{36}$',
   'generate now: this month''s draft before the bill day');
 select is(pg_temp.v($$public.generate_contract_invoice_now(pg_temp.gid('con2'))$$), pg_temp.gid('gen1')::text,
@@ -496,7 +496,7 @@ select pg_temp.act_as('u_orgadmin_b');
 select is(pg_temp.v($$(select count(*) from public.set_booking_customer(pg_temp.id('b_jan'), pg_temp.id('c_b')))$$), '1', 'org B: a booking for its customer');
 select matches(pg_temp.keep('con_b', $$public.save_season_contract(pg_temp.id('loc_b1'), pg_temp.id('c_b'), 'B winter', date '2031-01-01',
   date '2031-01-31', 6000, 1)$$), '^[0-9a-f-]{36}$', 'org B: a contract');
-select is(pg_temp.v($$public.attach_contract_bookings(pg_temp.gid('con_b'), array[pg_temp.id('b_jan')])$$), '1', 'org B: the booking on it');
+select is(pg_temp.v($$public.attach_contract_bookings(pg_temp.gid('con_b'), array[pg_temp.id('b_jan')])$$), '(1,0)', 'org B: the booking on it');
 select is(pg_temp.v($$public.activate_season_contract(pg_temp.gid('con_b'))$$), '', 'org B: active');
 select pg_temp.act_as('postgres');
 select pg_temp.module('loc_b1', 'billing', false);

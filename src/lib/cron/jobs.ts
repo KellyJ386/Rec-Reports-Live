@@ -168,7 +168,10 @@ export async function runTimeClock(): Promise<CronSummary> {
   return { emitted };
 }
 
-/** Drafts the monthly invoices of active season contracts (never issues one; nothing is emailed). */
+/**
+ * Drafts the monthly invoices of active season contracts (never issues one; nothing is emailed), one
+ * database call per location so each location commits on its own (20261223000100 L5).
+ */
 export async function runBilling(): Promise<CronSummary> {
-  return runContractInvoices(createAdminClient());
+  return runContractInvoices(createAdminClient(), SOFT_BUDGET_MS);
 }

@@ -471,6 +471,9 @@ select matches(pg_temp.keep('g3', $$public.create_invoice_from_bookings(pg_temp.
   array[pg_temp.id('k2'), pg_temp.id('k3')], gen_random_uuid())$$), '^[0-9a-f-]{36}$', 'moves: k2 and k3 on a draft');
 select is(pg_temp.v($$(select count(*) from public.set_booking_price(pg_temp.id('k4'), 2500))$$), '1', 'moves: k4 priced by hand');
 select pg_temp.act_as('postgres');
+-- The billing sync runs at commit (bookings_billing_sync, deferred); a test never commits, so run it at the end of
+-- each statement here.
+set constraints public.bookings_billing_sync immediate;
 update public.bookings set end_at = end_at + interval '30 minutes' where id = pg_temp.id('k2');
 select is(pg_temp.oval($$(select amount_cents from public.booking_charges where booking_id = pg_temp.id('k2'))$$), '9000',
   'moves: a longer booking is priced again (1.5 hours)');
@@ -490,6 +493,7 @@ select is(pg_temp.oval($$(select out_of_sync from public.invoices where id = pg_
 select is(pg_temp.oval($$(select description from public.invoice_lines where booking_id = pg_temp.id('k1'))$$) ~ '^Booking k1, ', true,
   'issued: and its line stays as issued');
 select is(pg_temp.totals_off(), 0::bigint, 'moves: every invoice still matches');
+set constraints public.bookings_billing_sync deferred;
 
 -- ---------------------------------------------------------------------------
 -- Events carry ids and amounts only

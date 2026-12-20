@@ -984,7 +984,7 @@ insert into cases values
   (159, 'delete_draft_invoice',        $$public.delete_draft_invoice((select i.id from public.invoices i where i.client_submission_id = pg_temp.id('mx_inv2_csid')))$$, '^ERR 42501$', '^$'),
   (160, 'save_season_contract',        $$public.save_season_contract(pg_temp.id('loc_a1'), pg_temp.id('cust_a'), 'Matrix contract', date '2030-02-01', date '2030-04-30', 7000, 5)$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
   (161, 'activate_season_contract',    $$public.activate_season_contract((select c.id from public.season_contracts c where c.name = 'Matrix contract'))$$, '^ERR 42501$', '^$'),
-  (162, 'attach_contract_bookings',    $$public.attach_contract_bookings((select c.id from public.season_contracts c where c.name = 'Matrix contract'), array[pg_temp.id('bk_mx')])$$, '^ERR 42501$', '^1$'),
+  (162, 'attach_contract_bookings',    $$public.attach_contract_bookings((select c.id from public.season_contracts c where c.name = 'Matrix contract'), array[pg_temp.id('bk_mx')])$$, '^ERR 42501$', '^\(1,0\)$'),
   (163, 'generate_contract_invoice_now', $$public.generate_contract_invoice_now((select c.id from public.season_contracts c where c.name = 'Matrix contract'))$$, '^ERR 42501$', '^ERR 22023$'),
   (164, 'cancel_season_contract',      $$public.cancel_season_contract((select c.id from public.season_contracts c where c.name = 'Matrix contract'))$$, '^ERR 42501$', '^$'),
   (165, 'invoice_detail',              $$jsonb_typeof(public.invoice_detail(pg_temp.id('inv_a')))$$, '^ERR 42501$', '^object$'),

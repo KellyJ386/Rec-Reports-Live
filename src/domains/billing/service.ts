@@ -681,7 +681,7 @@ export const MAX_ATTACH = 400;
  * takes explicit lists, so this reads the customer's bookings that are not on an invoice
  * (uninvoiced_bookings) and their weekly bookings, keeps what falls in the season (by the
  * location's local date), and attaches them. Returns how many were attached and how many were
- * left for another press (over the limit).
+ * left for another press (over the 400-item limit here, or the database's 1,000 bookings a call).
  */
 export async function attachContractBookings(
   contract: Pick<ContractRow, 'id' | 'location_id' | 'customer_id' | 'starts_on' | 'ends_on'>,
@@ -724,9 +724,13 @@ export async function attachContractBookings(
     p_series_ids: takeSeries,
   });
   if (error) return failure(error);
+  // The database prices at most 1,000 bookings a call and says how many of the series' bookings
+  // are left (20261223000100 L4); a further press carries on.
+  const row = (Array.isArray(data) ? data[0] : data) as
+    { attached: number | null; remaining: number | null } | null | undefined;
   return ok({
-    attached: typeof data === 'number' ? data : 0,
-    left: all - takeSeries.length - takeBookings.length,
+    attached: row?.attached ?? 0,
+    left: all - takeSeries.length - takeBookings.length + (row?.remaining ?? 0),
   });
 }
 

@@ -5741,6 +5741,7 @@ export type Database = {
           amount_cents: number | null
           price_source: string | null
           priced_at: string | null
+          contract_drafted_at: string | null
           created_by_person_id: string | null
           created_at: string
           updated_at: string
@@ -5756,6 +5757,7 @@ export type Database = {
           amount_cents?: number | null
           price_source?: string | null
           priced_at?: string | null
+          contract_drafted_at?: string | null
           created_by_person_id?: string | null
           created_at?: string
           updated_at?: string
@@ -5771,6 +5773,7 @@ export type Database = {
           amount_cents?: number | null
           price_source?: string | null
           priced_at?: string | null
+          contract_drafted_at?: string | null
           created_by_person_id?: string | null
           created_at?: string
           updated_at?: string
@@ -6219,6 +6222,7 @@ export type Database = {
           status: string
           contracts_seen: number
           drafted_count: number
+          failed_count: number
           note: string | null
           started_at: string
           finished_at: string | null
@@ -6233,6 +6237,7 @@ export type Database = {
           status: string
           contracts_seen?: number
           drafted_count?: number
+          failed_count?: number
           note?: string | null
           started_at?: string
           finished_at?: string | null
@@ -6247,6 +6252,7 @@ export type Database = {
           status?: string
           contracts_seen?: number
           drafted_count?: number
+          failed_count?: number
           note?: string | null
           started_at?: string
           finished_at?: string | null
@@ -7145,7 +7151,7 @@ export type Database = {
       }
       attach_contract_bookings: {
         Args: { p_contract_id: string; p_booking_ids?: string[]; p_series_ids?: string[] }
-        Returns: number
+        Returns: { attached: number; remaining: number }[]
       }
       generate_contract_invoice_now: {
         Args: { p_contract_id: string }
@@ -7164,8 +7170,12 @@ export type Database = {
         Returns: { booking_id: string; customer_id: string; contract_id: string | null; series_id: string | null; space_id: string; title: string; start_at: string; end_at: string; amount_cents: number | null; price_source: string | null }[]
       }
       make_contract_invoices: {
-        Args: { p_today?: string | null }
+        Args: { p_today?: string | null; p_location_id?: string | null }
         Returns: number
+      }
+      billing_job_locations: {
+        Args: { p_limit?: number }
+        Returns: string[]
       }
     }
     Enums: {

@@ -563,6 +563,11 @@ const TRIGGER_MESSAGES: ReadonlyArray<readonly [string, string]> = [
   ['a photo must be a jpeg of at most 2 mb', 'The photo is too big. Try a smaller one.'],
   ['this upload took too long; add the photo again', 'That took too long. Add the photo again.'],
   ['this photo has changed since it was added', 'This photo has changed since it was added.'],
+  // Billing review fixes (20261223000100, L6): a platform admin with no person in the organization.
+  [
+    'billing changes need a staff profile in this organization',
+    'Billing changes need a staff profile in this organization.',
+  ],
 ];
 
 const RULE_DETAIL_TEXT: Readonly<Record<string, string>> = {

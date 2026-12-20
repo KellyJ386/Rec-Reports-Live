@@ -38,13 +38,26 @@
 --   payments                  manual payments and their reversals (append-only)
 --   billing_job_runs          one row per location per contract-invoice run (kept 180 days)
 --   private.invoice_number_counters   the last number issued per organization and year
---   bookings (changed)        a billing-owned AFTER UPDATE trigger reprices a booking that has a charge when it
---                             moves, and refreshes its draft line (or marks an issued invoice out_of_sync); the
---                             scheduling code is not changed and never reads a billing table
+--   private.billing_booking_changes   the bookings changed in the running transaction (never committed)
+--   bookings (changed)        billing-owned triggers: an AFTER UPDATE row trigger records a booking that has a charge
+--                             when it moves, is cancelled or renamed, and a deferred constraint trigger prices it
+--                             again and refreshes its draft line (or marks an issued invoice out_of_sync) at commit,
+--                             invoices locked before charges; the scheduling code is not changed and never reads a
+--                             billing table
+--
+-- Review fixes (in place, before the first load; docs/SECURITY.md "Billing review fixes"): M1 the deferred sync and one
+-- lock order (booking, series or contract, then invoices by id, then charges by booking id) in every path; M2 masked
+-- long digit runs in booking lines and a job that runs each contract on its own; L1 the cursor never passes an empty
+-- month or closes the current month early, catch-up drafts, a booking drafted once (contract_drafted_at), the cap
+-- noted; L2 set_series_customer locks before it checks; L3 the charge lock of create_invoice_from_bookings filtered
+-- to its location; L4 1,000 bookings per attach call; L5 make_contract_invoices per location and
+-- billing_job_locations; L6 no billing write without a person (DETAIL no_person); L7 organization rows need billing on
+-- at one of the organization's locations.
 --
 -- Module (new key `billing`, sort 230; defaults staff / manager / admin = none / none / admin):
 --   view   customers, rate cards, invoices, payments, aging, contracts at the location (an organization-scope
---          grant sees every location); customers and settings: billing >= view anywhere in the organization
+--          grant sees every location); customers and settings: billing >= view anywhere in the organization, with
+--          billing switched on at at least one of its locations
 --   edit   also create and edit customers (billing >= edit anywhere in the organization), attach a customer to a
 --          booking or series, set a price by hand, make, edit and issue invoices, record and reverse payments,
 --          make, edit and activate contracts, attach bookings to them, make a contract invoice now
@@ -160,9 +173,16 @@ returns integer language sql immutable set search_path = '' as $$ select 200 $$;
 -- At most this many bookings in one create_invoice_from_bookings / attach_contract_bookings call.
 create function private.max_bookings_per_call()
 returns integer language sql immutable set search_path = '' as $$ select 400 $$;
+-- At most this many bookings changed (priced again) by one attach_contract_bookings call; the rest are left for
+-- the next call (review fix L4).
+create function private.max_attach_changes()
+returns integer language sql immutable set search_path = '' as $$ select 1000 $$;
 -- At most this many contract drafts per location per run of the job.
 create function private.max_contract_drafts_per_run()
 returns integer language sql immutable set search_path = '' as $$ select 200 $$;
+-- At most this many locations in one make_contract_invoices call without a location (review fix L5).
+create function private.max_job_locations_per_call()
+returns integer language sql immutable set search_path = '' as $$ select 50 $$;
 -- Payment methods.
 create function private.payment_methods()
 returns text[] language sql immutable set search_path = ''
@@ -197,7 +217,9 @@ revoke all on function
   private.max_invoice_lines(),
   private.max_payments_per_invoice(),
   private.max_bookings_per_call(),
+  private.max_attach_changes(),
   private.max_contract_drafts_per_run(),
+  private.max_job_locations_per_call(),
   private.payment_methods(),
   private.invoice_payment_status(bigint, bigint),
   private.tax_cents(bigint, integer),
@@ -362,10 +384,15 @@ create table public.booking_charges (
   amount_cents bigint check (amount_cents is null or amount_cents between 0 and 1000000000),   -- null: unpriced
   price_source text check (price_source is null or price_source in ('rate_card', 'contract', 'manual')),
   priced_at timestamptz,
+  -- When the contract job (or generate now) put this booking on a contract draft: it is never drafted again, so a
+  -- deleted draft is not made again, while a booking attached later to an invoiced or empty month still is
+  -- (review fix L1). Cleared when the contract changes.
+  contract_drafted_at timestamptz,
   created_by_person_id uuid,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   unique (booking_id),
+  constraint booking_charges_drafted check (contract_drafted_at is null or contract_id is not null),
   constraint booking_charges_priced check ((amount_cents is null) = (price_source is null)
                                            and (amount_cents is null) = (priced_at is null)),
   constraint booking_charges_rate_card check ((price_source = 'rate_card') = (rate_card_id is not null)),
@@ -389,6 +416,8 @@ create index booking_charges_rate_card_idx on public.booking_charges (rate_card_
 create index booking_charges_created_by_idx on public.booking_charges (created_by_person_id, organization_id)
   where created_by_person_id is not null;
 create index booking_charges_unpriced_idx on public.booking_charges (location_id) where amount_cents is null;
+create index booking_charges_undrafted_idx on public.booking_charges (contract_id)
+  where contract_id is not null and contract_drafted_at is null;
 
 -- booking_series_customers ------------------------------------------------------------
 create table public.booking_series_customers (
@@ -567,6 +596,7 @@ create table public.billing_job_runs (
   status text not null check (status in ('succeeded', 'skipped', 'failed')),
   contracts_seen integer not null default 0 check (contracts_seen between 0 and 100000),
   drafted_count integer not null default 0 check (drafted_count between 0 and 100000),
+  failed_count integer not null default 0 check (failed_count between 0 and 100000),   -- contracts that failed (review fix M2)
   note text check (note is null or (char_length(note) between 1 and 200 and note = btrim(note))),
   started_at timestamptz not null default now(),
   finished_at timestamptz,
@@ -587,6 +617,19 @@ create table private.invoice_number_counters (
   primary key (organization_id, year)
 );
 revoke all on table private.invoice_number_counters from public, anon, authenticated, service_role;
+
+-- private.billing_booking_changes ----------------------------------------------------
+-- Review fix M1: the bookings that changed in the running transaction (txid_current()), written by the row trigger
+-- bookings_billing and emptied at commit by the deferred bookings_billing_sync, which prices them again and syncs
+-- their lines with every lock taken in one order. A row is inserted and deleted by the same transaction, so no row
+-- is ever committed (a rolled-back transaction leaves nothing either) and no other transaction ever sees one.
+create table private.billing_booking_changes (
+  txid bigint not null,
+  booking_id uuid not null,
+  reprice boolean not null,                 -- true: space or times changed (price again); false: status or title
+  primary key (txid, booking_id)
+);
+revoke all on table private.billing_booking_changes from public, anon, authenticated, service_role;
 
 -- No timestamp or date column accepts +/-infinity (000600 rule).
 do $$
@@ -840,11 +883,41 @@ alter table public.invoice_lines enable row level security;
 alter table public.payments enable row level security;
 alter table public.billing_job_runs enable row level security;
 
--- Organization rows: billing >= view anywhere in the organization.
+-- Review fix L7: whether billing is switched on at at least one (not archived) location of an organization. An
+-- organization-scope grant (location null) is not touched by the per-location switch, so the organization rows
+-- (customers, settings) need this as well: with billing off at every location, nobody reads or writes them.
+create function private.billing_on_in_organization(p_organization_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (select 1 from public.locations l
+                 where l.organization_id = p_organization_id and l.archived_at is null
+                   and private.module_enabled_at(l.id, 'billing'))
+$$;
+-- billing >= p_level anywhere in the organization, and billing on at at least one of its locations.
+create function private.has_billing_anywhere(p_organization_id uuid, p_level public.permission_level)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select p_organization_id is not null and private.billing_on_in_organization(p_organization_id)
+         and coalesce(private.has_permission_anywhere(p_organization_id, 'billing', p_level), false)
+$$;
+revoke all on function private.billing_on_in_organization(uuid), private.has_billing_anywhere(uuid, public.permission_level)
+  from public, anon, authenticated;
+-- The two policies below call it as the reader.
+grant execute on function private.has_billing_anywhere(uuid, public.permission_level) to authenticated;
+
+-- Organization rows: billing >= view anywhere in the organization, with billing on at one of its locations.
 create policy billing_settings_select on public.billing_settings for select to authenticated
-  using (private.has_permission_anywhere(organization_id, 'billing', 'view'));
+  using (private.has_billing_anywhere(organization_id, 'view'));
 create policy customers_select on public.customers for select to authenticated
-  using (private.has_permission_anywhere(organization_id, 'billing', 'view'));
+  using (private.has_billing_anywhere(organization_id, 'view'));
 -- Location rows: billing >= view at the location (an organization-scope grant covers every location).
 create policy rate_cards_select on public.rate_cards for select to authenticated
   using (public.has_permission(organization_id, location_id, 'billing', 'view'));
@@ -891,7 +964,9 @@ begin
     raise exception 'not signed in' using errcode = 'insufficient_privilege';
   end if;
   if p_organization_id is null
-     or public.has_permission(p_organization_id, p_location_id, 'billing', p_level) is not true then
+     or public.has_permission(p_organization_id, p_location_id, 'billing', p_level) is not true
+     -- organization scope (L7): billing must be on at one of the organization's locations
+     or (p_location_id is null and not private.billing_on_in_organization(p_organization_id)) then
     raise exception 'not allowed' using errcode = 'insufficient_privilege';
   end if;
 end;
@@ -907,6 +982,27 @@ set search_path = ''
 as $$
   select p.id from public.people p
   where p.id = public.current_person_id(p_organization_id) and p.id in (select private.my_person_ids())
+$$;
+
+-- Review fix L6: the caller's person for a billing write. A platform admin without a person in the organization
+-- would write rows with no author and lose the same-person replay of submission ids, so every billing write refuses
+-- (42501, DETAIL no_person) instead.
+create function private.require_billing_me(p_organization_id uuid)
+returns uuid
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_me uuid := private.billing_me(p_organization_id);
+begin
+  if v_me is null then
+    raise exception 'Billing changes need a staff profile in this organization' using errcode = 'insufficient_privilege',
+      detail = 'no_person';
+  end if;
+  return v_me;
+end;
 $$;
 
 -- The organization's billing settings, or the defaults when none are saved.
@@ -974,7 +1070,42 @@ as $$
   where b.id = p_booking_id
 $$;
 
--- The line text of a booking: "<title>, <space>, Tue Jan 8, 10:00 AM to 11:00 AM" (300 characters at most).
+-- Review fix M2: a booking's title or space name with every run of 13 or more digits (spaces and dashes between them
+-- allowed, the private.no_card_number pattern) shown as '#' and its last 4 digits, so a title like "PO 1234567890123"
+-- never makes a line that invoice_lines' no_card_number check refuses (it would break scheduler edits, invoicing and
+-- the job). Bookings themselves are scheduling's and keep their title as typed.
+create function private.mask_long_numbers(p_text text)
+returns text
+language plpgsql
+immutable
+set search_path = ''
+as $$
+declare
+  v_out text := '';
+  v_rest text := p_text;
+  v_m text;
+  v_pos integer;
+  i integer := 0;
+begin
+  if p_text is null then
+    return null;
+  end if;
+  -- at most 100 runs (a title has at most 200 characters)
+  while i < 100 loop
+    i := i + 1;
+    v_m := substring(v_rest from '(?:[0-9][ -]?){13,}');
+    exit when v_m is null;
+    v_pos := strpos(v_rest, v_m);
+    v_out := v_out || left(v_rest, v_pos - 1) || '#' || right(regexp_replace(v_m, '[^0-9]', '', 'g'), 4)
+             || case when v_m ~ '[ -]$' then right(v_m, 1) else '' end;
+    v_rest := substr(v_rest, v_pos + char_length(v_m));
+  end loop;
+  return v_out || v_rest;
+end;
+$$;
+
+-- The line text of a booking: "<title>, <space>, Tue Jan 8, 10:00 AM to 11:00 AM" (300 characters at most), long
+-- digit runs masked (M2), so it always passes private.no_card_number.
 create function private.booking_line_text(p_booking_id uuid)
 returns text
 language sql
@@ -982,7 +1113,8 @@ stable
 security definer
 set search_path = ''
 as $$
-  select left(b.title || ', ' || b.space_name || ', ' || private.local_span(b.start_at, b.end_at, b.timezone), 300)
+  select left(private.mask_long_numbers(b.title) || ', ' || private.mask_long_numbers(b.space_name) || ', '
+              || private.local_span(b.start_at, b.end_at, b.timezone), 300)
   from private.billing_booking(p_booking_id) b
 $$;
 
@@ -1119,10 +1251,48 @@ begin
 end;
 $$;
 
+-- Review fix M1: the one lock order of billing. Every path that changes a booking's charge or its live line takes
+-- the invoices first (the invoices of the bookings' live lines, sorted by id), then the charges (sorted by booking
+-- id); booking rows, series rows and contracts, when a path locks them, come before both. A line added between the
+-- two steps (by a transaction that held a charge and has committed since) brings its invoice in afterwards: that
+-- invoice was not locked before, and nothing that holds it waits for these charges unless it also holds one of
+-- them, which the first step rules out for every invoice known then. A caller that already holds these locks pays
+-- two index lookups. At most p_booking_ids' length rows of each.
+create function private.lock_booking_billing(p_booking_ids uuid[])
+returns void
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_locked uuid[];
+  v_more uuid[];
+  i integer := 0;
+begin
+  if p_booking_ids is null or cardinality(p_booking_ids) = 0 then
+    return;
+  end if;
+  select coalesce(array_agg(distinct l.invoice_id), '{}') into v_locked
+  from public.invoice_lines l where l.booking_id = any (p_booking_ids) and l.live;
+  perform 1 from public.invoices i where i.id = any (v_locked) order by i.id for update;
+  perform 1 from public.booking_charges c where c.booking_id = any (p_booking_ids) order by c.booking_id for update;
+  while i < 10 loop
+    i := i + 1;
+    select array_agg(distinct l.invoice_id) into v_more
+    from public.invoice_lines l
+    where l.booking_id = any (p_booking_ids) and l.live and not (l.invoice_id = any (v_locked));
+    exit when v_more is null;
+    perform 1 from public.invoices i where i.id = any (v_more) order by i.id for update;
+    v_locked := v_locked || v_more;
+  end loop;
+end;
+$$;
+
 -- Bring a booking's live line in line with its charge: on a draft invoice the line is rewritten (or removed when the
 -- booking is cancelled, unpriced or no longer the invoice customer's); on an issued invoice the line is kept and the
 -- invoice is marked out_of_sync when anything differs.
-create function private.sync_booking_line(p_booking_id uuid)
+create function private.sync_booking_line(p_booking_id uuid, p_refresh boolean default true)
 returns void
 language plpgsql
 volatile
@@ -1136,6 +1306,8 @@ declare
   v_status text;
   v_text text;
 begin
+  -- invoice before charge (M1); a no-op when the caller holds them already
+  perform private.lock_booking_billing(array[p_booking_id]);
   select l.* into v_line from public.invoice_lines l where l.booking_id = p_booking_id and l.live;
   if not found then
     return;
@@ -1153,7 +1325,10 @@ begin
       where l.id = v_line.id
         and (l.description, l.quantity_milli, l.unit_cents) is distinct from (v_text, 1000, v_ch.amount_cents);
     end if;
-    perform private.refresh_invoice_totals(v_i.id);
+    -- p_refresh false: the caller works the totals out once per invoice afterwards
+    if p_refresh then
+      perform private.refresh_invoice_totals(v_i.id);
+    end if;
   elsif v_i.status <> 'void' and not v_i.out_of_sync
         and (v_status <> 'confirmed' or v_ch.id is null or v_ch.amount_cents is distinct from v_line.unit_cents
              or v_text is distinct from v_line.description) then
@@ -1163,7 +1338,7 @@ end;
 $$;
 
 -- Price a charge again (a manual price stays) and sync its live line.
-create function private.reprice_charge(p_booking_id uuid)
+create function private.reprice_charge(p_booking_id uuid, p_refresh boolean default true)
 returns public.booking_charges
 language plpgsql
 volatile
@@ -1174,6 +1349,8 @@ declare
   v_ch public.booking_charges%rowtype;
   v_q record;
 begin
+  -- invoice before charge (M1); a no-op when the caller holds them already
+  perform private.lock_booking_billing(array[p_booking_id]);
   select * into v_ch from public.booking_charges c where c.booking_id = p_booking_id for update;
   if not found then
     return null;
@@ -1190,7 +1367,7 @@ begin
       select * into v_ch from public.booking_charges c where c.booking_id = p_booking_id;
     end if;
   end if;
-  perform private.sync_booking_line(p_booking_id);
+  perform private.sync_booking_line(p_booking_id, p_refresh);
   return v_ch;
 end;
 $$;
@@ -1250,6 +1427,8 @@ declare
 begin
   perform private.require_billable(p_booking_id);
   select * into v_b from private.billing_booking(p_booking_id);
+  -- invoice before charge (M1): the upsert below locks the charge row
+  perform private.lock_booking_billing(array[p_booking_id]);
   insert into public.booking_charges as c (organization_id, location_id, booking_id, customer_id, contract_id,
                                            created_by_person_id)
   values (v_b.organization_id, v_b.location_id, v_b.id, p_customer_id, p_contract_id, p_me)
@@ -1260,7 +1439,9 @@ begin
         amount_cents = case when c.customer_id = excluded.customer_id and c.price_source = 'manual' then c.amount_cents end,
         price_source = case when c.customer_id = excluded.customer_id and c.price_source = 'manual' then 'manual' end,
         rate_card_id = null,
-        priced_at = case when c.customer_id = excluded.customer_id and c.price_source = 'manual' then c.priced_at end
+        priced_at = case when c.customer_id = excluded.customer_id and c.price_source = 'manual' then c.priced_at end,
+        contract_drafted_at = case when c.contract_id is not distinct from excluded.contract_id
+                                   then c.contract_drafted_at end
     where (c.customer_id, c.contract_id) is distinct from (excluded.customer_id, excluded.contract_id);
   return private.reprice_charge(p_booking_id);
 end;
@@ -1428,15 +1609,76 @@ begin
 end;
 $$;
 
--- Draft the monthly invoices of a (locked) active contract that are due on p_today (the location's local date): for
--- each month after the cursor (from the season's first month) whose bill day has come (with p_force, every month up
--- to p_today's month), a draft of the contract's priced, confirmed bookings with a local start date in that month and
--- in the season, not on a live invoice; a month with nothing to bill makes no invoice. Draft first, then the cursor.
--- A month that already has a live invoice is passed over. At most p_max drafts; at most 24 months a call. The
--- contract is completed once its last month is past and p_today is after its end. Emits contract.invoice_drafted
--- per draft. Returns how many were drafted and the last one.
+-- One contract draft (review fix L1): a new draft invoice of the contract's priced, confirmed bookings that start
+-- (local date) in the season and in one of p_months, are not on a live invoice and were never drafted by the job
+-- (contract_drafted_at), at most 500 by start time; each is marked drafted. p_period_month is the month of a monthly
+-- draft, or null for a catch-up draft. Nothing to bill: no invoice. more: bookings were left for the next run (the
+-- 500-line cap). Emits contract.invoice_drafted. The contract is locked by the caller.
+create function private.draft_contract_invoice(p_c public.season_contracts, p_tz text, p_period_month date,
+                                               p_months date[], out invoice_id uuid, out more boolean)
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_i public.invoices%rowtype;
+  v_bk record;
+  v_n integer := 0;
+begin
+  more := false;
+  for v_bk in
+    select c.booking_id
+    from public.booking_charges c
+    join public.bookings b on b.id = c.booking_id and b.organization_id = c.organization_id
+    where c.contract_id = p_c.id and c.contract_drafted_at is null and c.amount_cents is not null
+      and b.status = 'confirmed'
+      and (b.start_at at time zone p_tz)::date between p_c.starts_on and p_c.ends_on
+      and date_trunc('month', b.start_at at time zone p_tz)::date = any (p_months)
+      and not exists (select 1 from public.invoice_lines l where l.booking_id = c.booking_id and l.live)
+    order by b.start_at, b.id
+    limit private.max_invoice_lines() + 1
+  loop
+    if v_n >= private.max_invoice_lines() then
+      more := true;
+      exit;
+    end if;
+    if v_i.id is null then
+      v_i := private.write_invoice(p_c.organization_id, p_c.location_id, p_c.customer_id, p_c.id, p_period_month, null,
+                                   null, null);
+    end if;
+    v_n := v_n + 1;
+    perform private.add_booking_line(v_i, v_bk.booking_id, v_n * 10);
+    update public.booking_charges c set contract_drafted_at = now() where c.booking_id = v_bk.booking_id;
+  end loop;
+  if v_i.id is null then
+    return;
+  end if;
+  v_i := private.refresh_invoice_totals(v_i.id);
+  perform private.emit_event(
+    v_i.organization_id, v_i.location_id, 'contract.invoice_drafted', 'invoices', v_i.id,
+    jsonb_build_object('invoice_id', v_i.id, 'contract_id', p_c.id, 'location_id', v_i.location_id,
+                       'period_month', to_char(p_period_month, 'YYYY-MM-DD'), 'total_cents', v_i.total_cents,
+                       'anchor_at', now()));
+  invoice_id := v_i.id;
+end;
+$$;
+
+-- Draft the invoices of an active contract that are due on p_today (the location's local date), locking the
+-- contract. Review fix L1:
+--   * months: from the month after the cursor (or the season's first month) to the season's last, each month whose
+--     bill day has come (with p_force also the current month, early): a month without a live monthly draft gets one
+--     with its bookings (none to bill: none made). The cursor (last_invoiced_month) moves only over months that are
+--     due and have their live monthly invoice, and never past one that is empty, so a booking attached to an empty
+--     month later is drafted in that month's invoice; an early (forced) current month never moves it;
+--   * catch-up: then one draft (period_month null) of the contract's bookings never drafted in the months behind
+--     (a booking attached to a month that already has its invoice, or one the 500-line cap left);
+--   * a booking is drafted once (contract_drafted_at), so a deleted draft is not made again.
+-- At most p_max drafts and 24 months a call. The contract is completed once every month is behind, p_today is after
+-- its end and nothing is left to draft. more: something was left for the next call (a cap). Returns how many were
+-- drafted and the last one.
 create function private.draft_contract_invoices(p_contract_id uuid, p_today date, p_force boolean, p_max integer,
-                                                out drafted integer, out last_invoice_id uuid)
+                                                out drafted integer, out last_invoice_id uuid, out more boolean)
 language plpgsql
 volatile
 security definer
@@ -1447,57 +1689,79 @@ declare
   v_tz text;
   v_m date;
   v_last date;
-  v_i public.invoices%rowtype;
-  v_bk record;
-  v_n integer;
+  v_cur date;
+  v_cursor date;
+  v_due boolean;
+  v_has boolean;
+  v_hold boolean := false;
+  v_r record;
+  v_months date[];
   i integer := 0;
 begin
   drafted := 0;
+  more := false;
   select * into v_c from public.season_contracts c where c.id = p_contract_id for update;
   if not found or v_c.status <> 'active' then
     return;
   end if;
   select l.timezone into v_tz from public.locations l where l.id = v_c.location_id;
+  v_cur := date_trunc('month', p_today)::date;
+  v_cursor := v_c.last_invoiced_month;
   v_m := coalesce((v_c.last_invoiced_month + interval '1 month')::date, date_trunc('month', v_c.starts_on)::date);
   v_last := date_trunc('month', v_c.ends_on)::date;
-  while v_m <= v_last and drafted < p_max and i < 24 loop
+  while v_m <= v_last and i < 24 loop
     i := i + 1;
-    exit when v_m + (v_c.bill_day - 1) > p_today and not (p_force and v_m <= date_trunc('month', p_today)::date);
-    if not exists (select 1 from public.invoices x where x.contract_id = v_c.id and x.period_month = v_m and x.status <> 'void') then
-      v_i := null;
-      v_n := 0;
-      for v_bk in
-        select c.booking_id
-        from public.booking_charges c
-        join public.bookings b on b.id = c.booking_id and b.organization_id = c.organization_id
-        where c.contract_id = v_c.id and c.amount_cents is not null and b.status = 'confirmed'
-          and (b.start_at at time zone v_tz)::date between greatest(v_m, v_c.starts_on)
-                                                       and least((v_m + interval '1 month')::date - 1, v_c.ends_on)
-          and not exists (select 1 from public.invoice_lines l where l.booking_id = c.booking_id and l.live)
-        order by b.start_at, b.id
-        limit private.max_invoice_lines()
-      loop
-        if v_i.id is null then
-          v_i := private.write_invoice(v_c.organization_id, v_c.location_id, v_c.customer_id, v_c.id, v_m, null, null, null);
+    v_due := v_m + (v_c.bill_day - 1) <= p_today;
+    exit when not v_due and not (p_force and v_m <= v_cur);
+    v_has := exists (select 1 from public.invoices x where x.contract_id = v_c.id and x.period_month = v_m
+                                                     and x.status <> 'void');
+    if not v_has then
+      if drafted >= p_max then
+        more := true;
+      else
+        select * into v_r from private.draft_contract_invoice(v_c, v_tz, v_m, array[v_m]);
+        if v_r.invoice_id is not null then
+          drafted := drafted + 1;
+          last_invoice_id := v_r.invoice_id;
+          v_has := true;
+          more := more or v_r.more;
         end if;
-        v_n := v_n + 1;
-        perform private.add_booking_line(v_i, v_bk.booking_id, v_n * 10);
-      end loop;
-      if v_i.id is not null then
-        v_i := private.refresh_invoice_totals(v_i.id);
-        perform private.emit_event(
-          v_i.organization_id, v_i.location_id, 'contract.invoice_drafted', 'invoices', v_i.id,
-          jsonb_build_object('invoice_id', v_i.id, 'contract_id', v_c.id, 'location_id', v_i.location_id,
-                             'period_month', to_char(v_m, 'YYYY-MM-DD'), 'total_cents', v_i.total_cents,
-                             'anchor_at', now()));
-        drafted := drafted + 1;
-        last_invoice_id := v_i.id;
       end if;
     end if;
-    update public.season_contracts c set last_invoiced_month = v_m where c.id = v_c.id;
+    if v_due and v_has and not v_hold then
+      v_cursor := v_m;
+    elsif v_due then
+      v_hold := true;          -- an empty month stays open
+    end if;
     v_m := (v_m + interval '1 month')::date;
   end loop;
-  if v_m > v_last and p_today > v_c.ends_on then
+  -- Catch-up: the months the loop has passed (from the season's first). When a cap was hit, the rest wait for the
+  -- next call.
+  select coalesce(array_agg(m::date), '{}') into v_months
+  from generate_series(date_trunc('month', v_c.starts_on::timestamp), (v_m - interval '1 month')::timestamp,
+                       interval '1 month') m;
+  if cardinality(v_months) > 0 then
+    if more or drafted >= p_max then
+      more := more or exists (
+        select 1 from public.booking_charges c
+        join public.bookings b on b.id = c.booking_id and b.organization_id = c.organization_id
+        where c.contract_id = v_c.id and c.contract_drafted_at is null and c.amount_cents is not null
+          and b.status = 'confirmed' and (b.start_at at time zone v_tz)::date between v_c.starts_on and v_c.ends_on
+          and date_trunc('month', b.start_at at time zone v_tz)::date = any (v_months)
+          and not exists (select 1 from public.invoice_lines l where l.booking_id = c.booking_id and l.live));
+    else
+      select * into v_r from private.draft_contract_invoice(v_c, v_tz, null, v_months);
+      if v_r.invoice_id is not null then
+        drafted := drafted + 1;
+        last_invoice_id := v_r.invoice_id;
+        more := more or v_r.more;
+      end if;
+    end if;
+  end if;
+  if v_cursor is distinct from v_c.last_invoiced_month then
+    update public.season_contracts c set last_invoiced_month = v_cursor where c.id = v_c.id;
+  end if;
+  if v_m > v_last and p_today > v_c.ends_on and not more then
     update public.season_contracts c set status = 'completed' where c.id = v_c.id and c.status = 'active';
   end if;
 end;
@@ -1514,8 +1778,8 @@ revoke all on function
   private.price_booking(uuid, uuid),
   private.booking_live_line(uuid),
   private.refresh_invoice_totals(uuid),
-  private.sync_booking_line(uuid),
-  private.reprice_charge(uuid),
+  private.sync_booking_line(uuid, boolean),
+  private.reprice_charge(uuid, boolean),
   private.require_not_invoiced(uuid),
   private.require_active_customer(uuid, uuid),
   private.write_charge(uuid, uuid, uuid, uuid),
@@ -1525,36 +1789,117 @@ revoke all on function
   private.add_booking_line(public.invoices, uuid, integer),
   private.invoice_submission_replay(uuid, uuid, uuid, uuid),
   private.write_invoice(uuid, uuid, uuid, uuid, date, text, uuid, uuid),
-  private.draft_contract_invoices(uuid, date, boolean, integer)
+  private.draft_contract_invoice(public.season_contracts, text, date, date[]),
+  private.draft_contract_invoices(uuid, date, boolean, integer),
+  private.require_billing_me(uuid),
+  private.mask_long_numbers(text),
+  private.lock_booking_billing(uuid[])
 from public, anon, authenticated;
 
 -- ===========================================================================
--- The billing trigger on bookings: reprice on a move, sync the line on a cancel
+-- The billing triggers on bookings: record a change, reprice and sync at commit (review fix M1)
 -- ===========================================================================
--- Billing-owned (scheduling is not changed): a booking with a charge that moves (space or times) is priced again in
--- the same transaction (a manual price stays), and a cancelled one leaves its draft line; on an issued invoice the
--- line stays and the invoice is marked out_of_sync. A booking without a charge costs one index lookup.
+-- Billing-owned (scheduling is not changed). A booking with a charge that moves (space or times) is priced again (a
+-- manual price stays), and one that is cancelled or renamed has its line synced: a draft line follows (a cancelled
+-- booking leaves the draft), an issued invoice keeps the line and is marked out_of_sync.
+--
+-- The scheduler holds the booking rows it updates until it commits. Locking an invoice while holding them (as a
+-- row trigger would) deadlocks two schedulers moving bookings of the same draft in opposite orders. So the row
+-- trigger bookings_billing only records the booking in private.billing_booking_changes (a booking without a charge
+-- costs one index lookup and records nothing), and the deferred constraint trigger bookings_billing_sync does the
+-- work at commit, once for the whole transaction: invoices locked sorted by id, then charges sorted by booking id
+-- (private.lock_booking_billing), then each booking priced again or synced in booking id order. Its other firings
+-- in the same commit find the queue empty. cancel_booking_series of 400 bookings: 400 queue rows, one pass.
 create function private.tg_bookings_billing()
 returns trigger
 language plpgsql
 security definer
 set search_path = ''
 as $$
+declare
+  v_reprice boolean := (new.space_id, new.start_at, new.end_at) is distinct from (old.space_id, old.start_at, old.end_at);
 begin
+  if not v_reprice and (new.status, new.title) is not distinct from (old.status, old.title) then
+    return null;
+  end if;
   if not exists (select 1 from public.booking_charges c where c.booking_id = new.id) then
     return null;
   end if;
-  if (new.space_id, new.start_at, new.end_at) is distinct from (old.space_id, old.start_at, old.end_at) then
-    perform private.reprice_charge(new.id);
-  elsif new.status is distinct from old.status or new.title is distinct from old.title then
-    perform private.sync_booking_line(new.id);
-  end if;
+  insert into private.billing_booking_changes as q (txid, booking_id, reprice)
+  values (txid_current(), new.id, v_reprice)
+  on conflict (txid, booking_id) do update set reprice = q.reprice or excluded.reprice
+    where not q.reprice and excluded.reprice;
   return null;
 end;
 $$;
-revoke all on function private.tg_bookings_billing() from public, anon, authenticated;
+
+-- Price again and sync every booking this transaction recorded, with the locks in the one order. Bounded by the
+-- bookings the transaction changed.
+create function private.process_billing_booking_changes()
+returns integer
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_ids uuid[];
+  v_reprice boolean[];
+  v_invoices uuid[];
+  v_id uuid;
+  v_n integer;
+begin
+  with gone as (
+    delete from private.billing_booking_changes q where q.txid = txid_current()
+    returning q.booking_id, q.reprice
+  )
+  select array_agg(g.booking_id order by g.booking_id), array_agg(g.reprice order by g.booking_id)
+  into v_ids, v_reprice from gone g;
+  if v_ids is null then
+    return 0;
+  end if;
+  perform private.lock_booking_billing(v_ids);
+  -- the draft invoices touched get their totals worked out once each, after every line is done
+  select coalesce(array_agg(distinct l.invoice_id), '{}') into v_invoices
+  from public.invoice_lines l where l.booking_id = any (v_ids) and l.live;
+  v_n := cardinality(v_ids);
+  for k in 1 .. v_n loop
+    if v_reprice[k] then
+      perform private.reprice_charge(v_ids[k], false);
+    else
+      perform private.sync_booking_line(v_ids[k], false);
+    end if;
+  end loop;
+  foreach v_id in array v_invoices loop
+    if exists (select 1 from public.invoices i where i.id = v_id and i.status = 'draft') then
+      perform private.refresh_invoice_totals(v_id);
+    end if;
+  end loop;
+  return v_n;
+end;
+$$;
+
+create function private.tg_bookings_billing_sync()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  perform private.process_billing_booking_changes();
+  return null;
+end;
+$$;
+revoke all on function private.tg_bookings_billing(), private.process_billing_booking_changes(),
+  private.tg_bookings_billing_sync() from public, anon, authenticated;
 create trigger bookings_billing after update of space_id, start_at, end_at, status, title on public.bookings
   for each row execute function private.tg_bookings_billing();
+create constraint trigger bookings_billing_sync after update of space_id, start_at, end_at, status, title on public.bookings
+  deferrable initially deferred
+  for each row
+  when ((old.space_id, old.start_at, old.end_at, old.status, old.title)
+        is distinct from (new.space_id, new.start_at, new.end_at, new.status, new.title))
+  execute function private.tg_bookings_billing_sync();
 
 -- ===========================================================================
 -- Settings, customers, rate cards
@@ -1573,6 +1918,7 @@ set search_path = ''
 as $$
 begin
   perform private.require_billing(p_organization_id, null, 'admin');
+  perform private.require_billing_me(p_organization_id);
   perform private.enforce_write_limit('billing_config');
   if p_invoice_prefix is null or upper(btrim(p_invoice_prefix)) !~ '^[A-Z0-9]{1,10}$' then
     raise exception 'an invoice prefix is 1 to 10 letters or digits' using errcode = 'invalid_parameter_value';
@@ -1630,9 +1976,10 @@ begin
       raise exception 'not allowed' using errcode = 'insufficient_privilege';
     end if;
   end if;
-  if p_organization_id is null or private.has_permission_anywhere(p_organization_id, 'billing', 'edit') is not true then
+  if private.has_billing_anywhere(p_organization_id, 'edit') is not true then
     raise exception 'not allowed' using errcode = 'insufficient_privilege';
   end if;
+  perform private.require_billing_me(p_organization_id);
   perform private.enforce_write_limit('billing_config');
   if p_name is null or char_length(btrim(p_name)) not between 1 and 200 then
     raise exception 'a customer needs a name of 1 to 200 characters' using errcode = 'invalid_parameter_value';
@@ -1694,9 +2041,10 @@ begin
     raise exception 'not signed in' using errcode = 'insufficient_privilege';
   end if;
   select * into v_c from public.customers c where c.id = p_customer_id;
-  if not found or private.has_permission_anywhere(v_c.organization_id, 'billing', 'edit') is not true then
+  if not found or private.has_billing_anywhere(v_c.organization_id, 'edit') is not true then
     raise exception 'not allowed' using errcode = 'insufficient_privilege';
   end if;
+  perform private.require_billing_me(v_c.organization_id);
   perform private.enforce_write_limit('billing_config');
   if coalesce(p_archived, true) and exists (select 1 from public.season_contracts s
                                             where s.customer_id = v_c.id and s.status in ('draft', 'active')) then
@@ -1745,6 +2093,7 @@ begin
     raise exception 'not allowed' using errcode = 'insufficient_privilege';
   end if;
   perform private.require_billing(v_l.organization_id, v_l.id, 'admin');
+  perform private.require_billing_me(v_l.organization_id);
   perform private.enforce_write_limit('billing_config');
   if p_name is null or char_length(btrim(p_name)) not between 1 and 200 or not private.no_card_number(p_name) then
     raise exception 'a rate card needs a name of 1 to 200 characters' using errcode = 'invalid_parameter_value';
@@ -1829,6 +2178,7 @@ begin
     raise exception 'not allowed' using errcode = 'insufficient_privilege';
   end if;
   perform private.require_billing(v_r.organization_id, v_r.location_id, 'admin');
+  perform private.require_billing_me(v_r.organization_id);
   perform private.enforce_write_limit('billing_config');
   begin
     update public.rate_cards r set archived_at = case when coalesce(p_archived, true) then coalesce(r.archived_at, now()) end
@@ -1888,6 +2238,7 @@ as $$
 declare
   v_b record;
   v_ch public.booking_charges%rowtype;
+  v_me uuid;
 begin
   if (select auth.uid()) is null then
     raise exception 'not signed in' using errcode = 'insufficient_privilege';
@@ -1897,9 +2248,12 @@ begin
     raise exception 'not allowed' using errcode = 'insufficient_privilege';
   end if;
   perform private.require_billing(v_b.organization_id, v_b.location_id, 'edit');
+  v_me := private.require_billing_me(v_b.organization_id);
   perform private.enforce_write_limit('billing_config');
+  -- booking, then invoice, then charge (M1)
   perform 1 from public.bookings b where b.id = p_booking_id for update;
-  select * into v_ch from public.booking_charges c where c.booking_id = p_booking_id for update;
+  perform private.lock_booking_billing(array[p_booking_id]);
+  select * into v_ch from public.booking_charges c where c.booking_id = p_booking_id;
   if p_customer_id is null then
     if v_ch.id is not null then
       perform private.require_not_invoiced(p_booking_id);
@@ -1915,16 +2269,16 @@ begin
     perform private.require_not_invoiced(p_booking_id);
   end if;
   v_ch := private.write_charge(p_booking_id, p_customer_id,
-                               case when v_ch.customer_id = p_customer_id then v_ch.contract_id end,
-                               private.billing_me(v_b.organization_id));
+                               case when v_ch.customer_id = p_customer_id then v_ch.contract_id end, v_me);
   return query select v_ch.id, v_ch.amount_cents, v_ch.price_source, v_ch.rate_card_id, v_ch.contract_id;
 end;
 $$;
 
 -- Attach a customer to a booking series (or, with null, take it off) (billing >= edit at its location): each of its
 -- confirmed bookings that is not on a live invoice gets the customer and a price (bookings already on an invoice keep
--- theirs). Taking it off removes the charges of the series' bookings that are not on a live invoice. Returns how many
--- bookings changed.
+-- theirs). Taking it off removes the charges of the series' bookings that are not on a live invoice. The series, then
+-- the invoices and the charges of its bookings (sorted, M1 and L2) are locked before anything is checked, so a line
+-- added meanwhile cannot slip past the "no live line" test. Returns how many bookings changed.
 create function public.set_series_customer(p_series_id uuid, p_customer_id uuid)
 returns integer
 language plpgsql
@@ -1937,6 +2291,7 @@ declare
   v_sc public.booking_series_customers%rowtype;
   v_bk record;
   v_me uuid;
+  v_ids uuid[];
   v_n integer := 0;
 begin
   if (select auth.uid()) is null then
@@ -1947,19 +2302,24 @@ begin
     raise exception 'not allowed' using errcode = 'insufficient_privilege';
   end if;
   perform private.require_billing(v_s.organization_id, v_s.location_id, 'edit');
+  v_me := private.require_billing_me(v_s.organization_id);
   perform private.enforce_write_limit('billing_config');
-  v_me := private.billing_me(v_s.organization_id);
   perform 1 from public.booking_series s where s.id = p_series_id for update;
   select * into v_sc from public.booking_series_customers x where x.series_id = p_series_id for update;
+  -- The series' bookings (a series holds at most private.max_bookings_per_series()).
+  select coalesce(array_agg(b.id order by b.id), '{}') into v_ids
+  from (select b.id from public.bookings b
+        where b.series_id = p_series_id and b.organization_id = v_s.organization_id and b.location_id = v_s.location_id
+        order by b.id limit 5000) b;
+  perform private.lock_booking_billing(v_ids);
   if p_customer_id is null then
     delete from public.booking_series_customers x where x.series_id = p_series_id;
     for v_bk in
       select c.id, c.booking_id from public.booking_charges c
-      join public.bookings b on b.id = c.booking_id and b.organization_id = c.organization_id
-      where b.series_id = p_series_id
+      where c.booking_id = any (v_ids)
         and not exists (select 1 from public.invoice_lines l where l.booking_id = c.booking_id and l.live)
-      order by b.start_at, b.id
-      limit 1000
+      order by c.booking_id
+      limit 5000
     loop
       delete from public.booking_charges c where c.id = v_bk.id;
       v_n := v_n + 1;
@@ -1979,12 +2339,12 @@ begin
   end if;
   for v_bk in
     select b.id from public.bookings b
-    where b.series_id = p_series_id and b.status = 'confirmed'
+    where b.id = any (v_ids) and b.status = 'confirmed'
       and not exists (select 1 from public.invoice_lines l where l.booking_id = b.id and l.live)
       and not exists (select 1 from public.booking_charges c where c.booking_id = b.id and c.customer_id = p_customer_id
                         and c.contract_id is not distinct from v_sc.contract_id)
-    order by b.start_at, b.id
-    limit 1000
+    order by b.id
+    limit 5000
   loop
     perform private.write_charge(v_bk.id, p_customer_id, v_sc.contract_id, v_me);
     v_n := v_n + 1;
@@ -2016,7 +2376,10 @@ begin
     raise exception 'not allowed' using errcode = 'insufficient_privilege';
   end if;
   perform private.require_billing(v_b.organization_id, v_b.location_id, 'edit');
+  perform private.require_billing_me(v_b.organization_id);
   perform private.enforce_write_limit('billing_config');
+  -- invoice, then charge (M1)
+  perform private.lock_booking_billing(array[p_booking_id]);
   select * into v_ch from public.booking_charges c where c.booking_id = p_booking_id for update;
   if not found then
     raise exception 'attach a customer to this booking first' using errcode = 'invalid_parameter_value',
@@ -2073,7 +2436,7 @@ begin
   if p_client_submission_id is null then
     raise exception 'an invoice needs a submission id' using errcode = 'invalid_parameter_value';
   end if;
-  v_me := private.billing_me(v_l.organization_id);
+  v_me := private.require_billing_me(v_l.organization_id);
   v_prev := private.invoice_submission_replay(v_me, p_client_submission_id, v_l.id, p_customer_id);
   if v_prev is not null then
     return v_prev;
@@ -2086,8 +2449,11 @@ begin
   end if;
   perform private.require_active_customer(v_l.organization_id, p_customer_id);
   v_i := private.write_invoice(v_l.organization_id, v_l.id, p_customer_id, null, null, null, v_me, p_client_submission_id);
-  -- Lock the charges in one order (booking id), then add lines by start time.
-  perform 1 from public.booking_charges c where c.booking_id = any (p_booking_ids) order by c.booking_id for update;
+  -- The new invoice is this transaction's own; lock the charges in one order (booking id), only this location's
+  -- (L3), then add lines by start time.
+  perform 1 from public.booking_charges c
+  where c.booking_id = any (p_booking_ids) and c.organization_id = v_l.organization_id and c.location_id = v_l.id
+  order by c.booking_id for update;
   for v_bk in
     select x.id from unnest(p_booking_ids) x (id)
     left join public.bookings b on b.id = x.id
@@ -2127,7 +2493,7 @@ begin
   if p_client_submission_id is null then
     raise exception 'an invoice needs a submission id' using errcode = 'invalid_parameter_value';
   end if;
-  v_me := private.billing_me(v_l.organization_id);
+  v_me := private.require_billing_me(v_l.organization_id);
   v_prev := private.invoice_submission_replay(v_me, p_client_submission_id, v_l.id, p_customer_id);
   if v_prev is not null then
     return v_prev;
@@ -2159,6 +2525,7 @@ declare
   v_id uuid;
 begin
   v_i := private.lock_invoice(p_invoice_id, 'edit');
+  perform private.require_billing_me(v_i.organization_id);
   perform private.enforce_write_limit('invoice_edit');
   perform private.require_draft(v_i);
   if (select count(*) from public.invoice_lines l where l.invoice_id = v_i.id) >= private.max_invoice_lines() then
@@ -2202,6 +2569,7 @@ begin
     raise exception 'not allowed' using errcode = 'insufficient_privilege';
   end if;
   v_i := private.lock_invoice(v_line.invoice_id, 'edit');
+  perform private.require_billing_me(v_i.organization_id);
   perform private.enforce_write_limit('invoice_edit');
   perform private.require_draft(v_i);
   if v_line.line_type = 'booking' then
@@ -2238,6 +2606,7 @@ begin
     raise exception 'not allowed' using errcode = 'insufficient_privilege';
   end if;
   v_i := private.lock_invoice(v_line.invoice_id, 'edit');
+  perform private.require_billing_me(v_i.organization_id);
   perform private.enforce_write_limit('invoice_edit');
   perform private.require_draft(v_i);
   delete from public.invoice_lines l where l.id = v_line.id;
@@ -2257,6 +2626,7 @@ declare
   v_i public.invoices%rowtype;
 begin
   v_i := private.lock_invoice(p_invoice_id, 'edit');
+  perform private.require_billing_me(v_i.organization_id);
   perform private.enforce_write_limit('invoice_edit');
   perform private.require_draft(v_i);
   if char_length(btrim(p_notes)) > 1000 or not private.no_card_number(p_notes) then
@@ -2287,6 +2657,7 @@ declare
   v_number text;
 begin
   v_i := private.lock_invoice(p_invoice_id, 'edit');
+  perform private.require_billing_me(v_i.organization_id);
   perform private.enforce_write_limit('invoice_issue');
   perform private.require_draft(v_i);
   if not exists (select 1 from public.invoice_lines l where l.invoice_id = v_i.id) then
@@ -2335,6 +2706,7 @@ declare
   v_i public.invoices%rowtype;
 begin
   v_i := private.lock_invoice(p_invoice_id, 'admin');
+  perform private.require_billing_me(v_i.organization_id);
   perform private.enforce_write_limit('invoice_issue');
   if v_i.status = 'void' then
     raise exception 'this invoice is already void' using errcode = 'invalid_parameter_value', detail = 'void';
@@ -2375,6 +2747,7 @@ declare
   v_i public.invoices%rowtype;
 begin
   v_i := private.lock_invoice(p_invoice_id, 'edit');
+  perform private.require_billing_me(v_i.organization_id);
   perform private.enforce_write_limit('invoice_edit');
   perform private.require_draft(v_i);
   delete from public.invoice_lines l where l.invoice_id = v_i.id;
@@ -2406,6 +2779,7 @@ declare
   v_p public.payments%rowtype;
 begin
   v_i := private.lock_invoice(p_invoice_id, 'edit');
+  perform private.require_billing_me(v_i.organization_id);
   if p_client_payment_key is null then
     raise exception 'a payment needs a payment key' using errcode = 'invalid_parameter_value';
   end if;
@@ -2493,6 +2867,7 @@ begin
     raise exception 'not allowed' using errcode = 'insufficient_privilege';
   end if;
   v_i := private.lock_invoice(v_p.invoice_id, 'edit');
+  perform private.require_billing_me(v_i.organization_id);
   select * into v_r from public.payments p where p.reverses_payment_id = v_p.id;
   if found then
     return v_r.id;
@@ -2547,8 +2922,8 @@ as $$
 declare
   v_l public.locations%rowtype;
   v_c public.season_contracts%rowtype;
-  v_bk record;
-  i integer := 0;
+  v_ids uuid[];
+  v_id uuid;
 begin
   if (select auth.uid()) is null then
     raise exception 'not signed in' using errcode = 'insufficient_privilege';
@@ -2564,6 +2939,7 @@ begin
     raise exception 'not allowed' using errcode = 'insufficient_privilege';
   end if;
   perform private.require_billing(v_l.organization_id, v_l.id, 'edit');
+  perform private.require_billing_me(v_l.organization_id);
   perform private.enforce_write_limit('billing_config');
   if p_name is null or char_length(btrim(p_name)) not between 1 and 200 or not private.no_card_number(p_name) then
     raise exception 'a contract needs a name of 1 to 200 characters' using errcode = 'invalid_parameter_value';
@@ -2618,10 +2994,13 @@ begin
       detail = 'customer_in_use';
   end;
   if p_hourly_cents is distinct from v_c.hourly_cents then
-    for v_bk in select c.booking_id from public.booking_charges c where c.contract_id = v_c.id order by c.booking_id loop
-      i := i + 1;
-      exit when i > 5000;
-      perform private.reprice_charge(v_bk.booking_id);
+    -- contract, then the invoices, then the charges (M1)
+    select coalesce(array_agg(x.booking_id order by x.booking_id), '{}') into v_ids
+    from (select c.booking_id from public.booking_charges c where c.contract_id = v_c.id
+          order by c.booking_id limit 5000) x;
+    perform private.lock_booking_billing(v_ids);
+    foreach v_id in array v_ids loop
+      perform private.reprice_charge(v_id);
     end loop;
   end if;
   return v_c.id;
@@ -2647,6 +3026,7 @@ begin
     raise exception 'not allowed' using errcode = 'insufficient_privilege';
   end if;
   perform private.require_billing(v_c.organization_id, v_c.location_id, 'edit');
+  perform private.require_billing_me(v_c.organization_id);
   perform private.enforce_write_limit('billing_config');
   select * into v_c from public.season_contracts c where c.id = p_contract_id for update;
   if v_c.status = 'active' then
@@ -2679,6 +3059,7 @@ begin
     raise exception 'not allowed' using errcode = 'insufficient_privilege';
   end if;
   perform private.require_billing(v_c.organization_id, v_c.location_id, 'admin');
+  perform private.require_billing_me(v_c.organization_id);
   perform private.enforce_write_limit('billing_config');
   select * into v_c from public.season_contracts c where c.id = p_contract_id for update;
   if v_c.status = 'cancelled' then
@@ -2694,23 +3075,31 @@ $$;
 -- Put bookings and series on a draft or active contract (billing >= edit at its location): each booking must already
 -- be the contract's customer's, at its location, confirmed, start (local date) within the season and not be on a live
 -- invoice; each series must have the contract's customer (its bookings in the season that are not on a live invoice
--- follow). They are priced at the contract's rate. Nothing is written when one is refused. Returns how many bookings
--- were put on the contract.
+-- follow). They are priced at the contract's rate. Nothing is written when one is refused. At most 1,000 bookings
+-- are priced again per call (review fix L4): the listed bookings first, then the series' bookings by start time;
+-- calling again with the same series carries on. Returns how many bookings were put on the contract and how many of
+-- the series' bookings are left for another call.
 create function public.attach_contract_bookings(
   p_contract_id uuid, p_booking_ids uuid[] default '{}', p_series_ids uuid[] default '{}')
-returns integer
+returns table (attached integer, remaining integer)
 language plpgsql
 volatile
 security definer
 set search_path = ''
 as $$
+#variable_conflict use_column
 declare
   v_c public.season_contracts%rowtype;
   v_tz text;
   v_me uuid;
   v_b record;
   v_id uuid;
+  v_explicit uuid[] := '{}';
+  v_series uuid[] := '{}';
+  v_all uuid[];
+  v_room integer;
   v_n integer := 0;
+  v_left integer := 0;
 begin
   if (select auth.uid()) is null then
     raise exception 'not signed in' using errcode = 'insufficient_privilege';
@@ -2720,6 +3109,7 @@ begin
     raise exception 'not allowed' using errcode = 'insufficient_privilege';
   end if;
   perform private.require_billing(v_c.organization_id, v_c.location_id, 'edit');
+  v_me := private.require_billing_me(v_c.organization_id);
   perform private.enforce_write_limit('billing_config');
   select * into v_c from public.season_contracts c where c.id = p_contract_id for update;
   if v_c.status not in ('draft', 'active') then
@@ -2730,28 +3120,13 @@ begin
     raise exception 'choose 1 to 400 bookings or series' using errcode = 'invalid_parameter_value';
   end if;
   select l.timezone into v_tz from public.locations l where l.id = v_c.location_id;
-  v_me := private.billing_me(v_c.organization_id);
+  -- Check everything first.
   foreach v_id in array coalesce(p_series_ids, '{}'::uuid[]) loop
     if not exists (select 1 from public.booking_series_customers x
                    where x.series_id = v_id and x.location_id = v_c.location_id and x.customer_id = v_c.customer_id) then
       raise exception 'a series is not booked for this contract''s customer' using errcode = 'invalid_parameter_value',
         detail = 'not_customer';
     end if;
-    update public.booking_series_customers x set contract_id = v_c.id
-    where x.series_id = v_id and x.contract_id is distinct from v_c.id;
-    for v_b in
-      select b.id from public.bookings b
-      join public.booking_charges ch on ch.booking_id = b.id and ch.customer_id = v_c.customer_id
-      where b.series_id = v_id and b.status = 'confirmed'
-        and (b.start_at at time zone v_tz)::date between v_c.starts_on and v_c.ends_on
-        and ch.contract_id is distinct from v_c.id
-        and not exists (select 1 from public.invoice_lines l where l.booking_id = b.id and l.live)
-      order by b.start_at, b.id
-      limit 1000
-    loop
-      perform private.write_charge(v_b.id, v_c.customer_id, v_c.id, v_me);
-      v_n := v_n + 1;
-    end loop;
   end loop;
   foreach v_id in array coalesce(p_booking_ids, '{}'::uuid[]) loop
     select * into v_b from private.billing_booking(v_id);
@@ -2772,16 +3147,56 @@ begin
       continue;
     end if;
     perform private.require_not_invoiced(v_id);
+    if not (v_id = any (v_explicit)) then
+      v_explicit := v_explicit || v_id;
+    end if;
+  end loop;
+  -- The series' bookings to change, within the room left (at most 1,000 in all).
+  v_room := greatest(private.max_attach_changes() - cardinality(v_explicit), 0);
+  if coalesce(cardinality(p_series_ids), 0) > 0 then
+    select coalesce(array_agg(x.id order by x.start_at, x.id), '{}') into v_series
+    from (select b.id, b.start_at from public.bookings b
+          join public.booking_charges ch on ch.booking_id = b.id and ch.customer_id = v_c.customer_id
+          where b.series_id = any (p_series_ids) and b.organization_id = v_c.organization_id
+            and b.location_id = v_c.location_id and b.status = 'confirmed'
+            and (b.start_at at time zone v_tz)::date between v_c.starts_on and v_c.ends_on
+            and ch.contract_id is distinct from v_c.id
+            and not (b.id = any (v_explicit))
+            and not exists (select 1 from public.invoice_lines l where l.booking_id = b.id and l.live)
+          order by b.start_at, b.id
+          limit v_room + 1) x;
+    if cardinality(v_series) > v_room then
+      v_series := v_series[1:v_room];
+    end if;
+  end if;
+  -- Contract, then the invoices, then the charges (M1); then write.
+  select coalesce(array_agg(x order by x), '{}') into v_all from unnest(v_explicit || v_series) x;
+  perform private.lock_booking_billing(v_all);
+  update public.booking_series_customers x set contract_id = v_c.id
+  where x.series_id = any (coalesce(p_series_ids, '{}'::uuid[])) and x.contract_id is distinct from v_c.id;
+  foreach v_id in array v_explicit || v_series loop
     perform private.write_charge(v_id, v_c.customer_id, v_c.id, v_me);
     v_n := v_n + 1;
   end loop;
-  return v_n;
+  if coalesce(cardinality(p_series_ids), 0) > 0 then
+    select count(*)::integer into v_left
+    from public.bookings b
+    join public.booking_charges ch on ch.booking_id = b.id and ch.customer_id = v_c.customer_id
+    where b.series_id = any (p_series_ids) and b.organization_id = v_c.organization_id
+      and b.location_id = v_c.location_id and b.status = 'confirmed'
+      and (b.start_at at time zone v_tz)::date between v_c.starts_on and v_c.ends_on
+      and ch.contract_id is distinct from v_c.id
+      and not exists (select 1 from public.invoice_lines l where l.booking_id = b.id and l.live);
+  end if;
+  return query select v_n, v_left;
 end;
 $$;
 
 -- Draft a contract's due monthly invoices now, the current month included even before its bill day (billing >= edit
--- at its location; the contract must be active). Returns the current month's live invoice, or the last one drafted;
--- refuses when there is nothing to bill. Emits contract.invoice_drafted per draft.
+-- at its location; the contract must be active), and a catch-up draft of bookings attached to months that already
+-- have their invoice (private.draft_contract_invoices). The current month is not closed early: the job still drafts
+-- bookings attached to it later. Returns the last invoice drafted, or the current month's live invoice; refuses when
+-- there is nothing to bill. Emits contract.invoice_drafted per draft.
 create function public.generate_contract_invoice_now(p_contract_id uuid)
 returns uuid
 language plpgsql
@@ -2803,6 +3218,7 @@ begin
     raise exception 'not allowed' using errcode = 'insufficient_privilege';
   end if;
   perform private.require_billing(v_c.organization_id, v_c.location_id, 'edit');
+  perform private.require_billing_me(v_c.organization_id);
   perform private.enforce_write_limit('invoice_edit');
   if v_c.status <> 'active' then
     raise exception 'activate the contract first' using errcode = 'invalid_parameter_value', detail = 'not_active';
@@ -2811,7 +3227,7 @@ begin
   select * into v_r from private.draft_contract_invoices(v_c.id, v_today, true, 24);
   select x.id into v_id from public.invoices x
   where x.contract_id = v_c.id and x.period_month = date_trunc('month', v_today)::date and x.status <> 'void';
-  v_id := coalesce(v_id, v_r.last_invoice_id);
+  v_id := coalesce(v_r.last_invoice_id, v_id);
   if v_id is null then
     raise exception 'there is nothing to bill on this contract yet' using errcode = 'invalid_parameter_value',
       detail = 'nothing_to_bill';
@@ -3032,13 +3448,45 @@ to authenticated;
 -- The job (service_role only; refuses a JWT with a sub)
 -- ===========================================================================
 
--- The contract-invoice run (/api/cron/billing, daily). For every location (not archived) where billing is on and an
--- active contract exists: one billing_job_runs row; the location's date today (or p_today) decides which months are
--- due (private.draft_contract_invoices); at most 200 drafts per location per run (the rest the next run). A location
--- another run is working on is skipped; a location that fails is rolled back alone and recorded as failed (the
--- SQLSTATE only). Running again on the same local day drafts nothing new (the cursor and the one-live-invoice-per-month
--- index). Runs older than 180 days are deleted. Returns the number of invoices drafted.
-create function public.make_contract_invoices(p_today date default null)
+-- The locations the contract-invoice run has to visit (review fix L5): not archived, billing on, an active contract;
+-- the ones whose last finished run is oldest come first (never run: first of all). /api/cron/billing reads this list
+-- and calls make_contract_invoices once per location, so each location commits on its own. At most p_limit (1 to
+-- 10,000) ids.
+create function public.billing_job_locations(p_limit integer default 1000)
+returns setof uuid
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  perform private.assert_service_caller();
+  if p_limit is null or p_limit not between 1 and 10000 then
+    raise exception 'a limit is 1 to 10,000' using errcode = 'invalid_parameter_value';
+  end if;
+  return query
+  select l.id from public.locations l
+  where l.archived_at is null and private.module_enabled_at(l.id, 'billing')
+    and exists (select 1 from public.season_contracts c where c.location_id = l.id and c.status = 'active')
+  order by (select max(r.finished_at) from public.billing_job_runs r where r.location_id = l.id) asc nulls first, l.id
+  limit p_limit;
+end;
+$$;
+revoke all on function public.billing_job_locations(integer) from public, anon, authenticated;
+grant execute on function public.billing_job_locations(integer) to service_role;
+
+-- The contract-invoice run (/api/cron/billing, daily). With p_location_id: that location alone (when it is not
+-- archived, billing is on there and it has an active contract). Without: at most 50 such locations, the ones whose
+-- last finished run is oldest first (L5; the route calls it per location instead). For each location: one
+-- billing_job_runs row; the location's date today (or p_today) decides which months are due
+-- (private.draft_contract_invoices); at most 200 drafts per location per run (the rest the next run, and the note
+-- says so, as it does when the 500-line cap leaves bookings behind). A location another run is working on is
+-- skipped. Each contract runs on its own (M2): one that fails is rolled back alone and counted in failed_count, with
+-- its SQLSTATE in the note (never a name), and the location's other contracts carry on; the run is 'failed' only
+-- when every contract it tried failed. Running again on the same local day drafts nothing new (the one live invoice
+-- per contract and month, and contract_drafted_at). Runs older than 180 days are deleted. Returns the number of
+-- invoices drafted.
+create function public.make_contract_invoices(p_today date default null, p_location_id uuid default null)
 returns integer
 language plpgsql
 volatile
@@ -3053,8 +3501,11 @@ declare
   v_r record;
   v_drafted integer;
   v_seen integer;
+  v_failed integer;
+  v_more boolean;
   v_total integer := 0;
   v_state text;
+  v_first_state text;
 begin
   perform private.assert_service_caller();
   if p_today is not null and not isfinite(p_today) then
@@ -3064,9 +3515,10 @@ begin
   for v_l in
     select l.id, l.organization_id, l.timezone from public.locations l
     where l.archived_at is null and private.module_enabled_at(l.id, 'billing')
+      and (p_location_id is null or l.id = p_location_id)
       and exists (select 1 from public.season_contracts c where c.location_id = l.id and c.status = 'active')
-    order by l.id
-    limit 10000
+    order by (select max(r.finished_at) from public.billing_job_runs r where r.location_id = l.id) asc nulls first, l.id
+    limit private.max_job_locations_per_call()
   loop
     v_today := coalesce(p_today, (now() at time zone v_l.timezone)::date);
     insert into public.billing_job_runs (organization_id, location_id, run_on, status)
@@ -3080,38 +3532,46 @@ begin
     end if;
     v_drafted := 0;
     v_seen := 0;
-    begin
-      for v_c in
-        select c.id from public.season_contracts c
-        where c.location_id = v_l.id and c.status = 'active'
-        order by c.starts_on, c.id
-        limit 2000
-      loop
-        v_seen := v_seen + 1;
-        exit when v_drafted >= private.max_contract_drafts_per_run();
+    v_failed := 0;
+    v_more := false;
+    v_first_state := null;
+    for v_c in
+      select c.id from public.season_contracts c
+      where c.location_id = v_l.id and c.status = 'active'
+      order by c.starts_on, c.id
+      limit 2000
+    loop
+      if v_drafted >= private.max_contract_drafts_per_run() then
+        v_more := true;
+        exit;
+      end if;
+      v_seen := v_seen + 1;
+      begin
         select * into v_r from private.draft_contract_invoices(v_c.id, v_today, false,
                                                                private.max_contract_drafts_per_run() - v_drafted);
         v_drafted := v_drafted + coalesce(v_r.drafted, 0);
-      end loop;
-      update public.billing_job_runs r
-      set contracts_seen = v_seen, drafted_count = v_drafted, finished_at = clock_timestamp(),
-          note = case when v_drafted >= private.max_contract_drafts_per_run()
-                      then 'stopped at 200 drafts; the rest come on the next run' end
-      where r.id = v_run.id;
-      v_total := v_total + v_drafted;
-    exception when others then
-      get stacked diagnostics v_state = returned_sqlstate;
-      update public.billing_job_runs r
-      set status = 'failed', contracts_seen = v_seen, drafted_count = 0, finished_at = clock_timestamp(),
-          note = 'failed with SQLSTATE ' || v_state
-      where r.id = v_run.id;
-    end;
+        v_more := v_more or coalesce(v_r.more, false);
+      exception when others then
+        get stacked diagnostics v_state = returned_sqlstate;
+        v_failed := v_failed + 1;
+        v_first_state := coalesce(v_first_state, v_state);
+      end;
+    end loop;
+    update public.billing_job_runs r
+    set status = case when v_failed > 0 and v_failed = v_seen then 'failed' else 'succeeded' end,
+        contracts_seen = v_seen, drafted_count = v_drafted, failed_count = v_failed, finished_at = clock_timestamp(),
+        note = nullif(concat_ws('; ',
+                 case when v_failed > 0 then v_failed || ' contract' || case when v_failed = 1 then '' else 's' end
+                                             || ' failed (SQLSTATE ' || v_first_state || ')' end,
+                 case when v_more then 'some bookings or contracts were left for the next run' end), '')
+    where r.id = v_run.id;
+    v_total := v_total + v_drafted;
   end loop;
   return v_total;
 end;
 $$;
-revoke all on function public.make_contract_invoices(date) from public, anon, authenticated;
-grant execute on function public.make_contract_invoices(date) to service_role;
+revoke all on function public.make_contract_invoices(date, uuid) from public, anon, authenticated;
+grant execute on function public.make_contract_invoices(date, uuid) to service_role;
 
 -- ===========================================================================
 -- Admin home: admin_attention gains two billing counts (new columns, so drop and create)

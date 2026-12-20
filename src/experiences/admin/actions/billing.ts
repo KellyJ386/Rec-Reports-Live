@@ -48,6 +48,7 @@ import {
   customerSaveSchema,
   deleteDraftInvoice,
   generateContractInvoiceNow,
+  getBookingCharge,
   getContract,
   getInvoice,
   invoiceFromBookingsSchema,
@@ -609,7 +610,29 @@ export async function setBookingPriceAction(
   if (amount === null) return bad(formData, BAD_MONEY);
   const parsed = bookingPriceSchema.safeParse({ booking_id: booking.id, amount_cents: amount });
   if (!parsed.success) return zodProblem(formData, parsed.error);
+  // The field shows the price as it is, so saving it unchanged must not turn an automatic price
+  // into one set by hand (20261223000100 L8): the database is called only for a new value.
+  const charge = await getBookingCharge(orgId, booking.id);
+  if (!charge.ok) return bad(formData, charge.message);
+  if (charge.data && charge.data.amount_cents === parsed.data.amount_cents) {
+    return { ok: true, message: 'The price did not change.' };
+  }
   const result = await setBookingPrice(parsed.data);
   if (result.ok) refreshBooking(booking.id);
   return fromResult(formData, result, 'Price saved.');
+}
+
+/** "Use the automatic price": the price set by hand goes, the contract or rate cards price it. */
+export async function automaticBookingPriceAction(
+  _previous: AdminFormState,
+  formData: FormData,
+): Promise<AdminFormState> {
+  const orgId = await activeOrgId();
+  const booking = await bookingScope(orgId, formData);
+  if (!booking) return bad(formData, BAD_ID);
+  const parsed = bookingPriceSchema.safeParse({ booking_id: booking.id, amount_cents: null });
+  if (!parsed.success) return zodProblem(formData, parsed.error);
+  const result = await setBookingPrice(parsed.data);
+  if (result.ok) refreshBooking(booking.id);
+  return fromResult(formData, result, 'The automatic price is used again.');
 }
