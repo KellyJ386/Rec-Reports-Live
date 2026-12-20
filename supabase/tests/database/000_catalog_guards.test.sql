@@ -365,7 +365,12 @@ select is((select coalesce(string_agg(sig, ', ' order by sig), '') from gf
                                  -- open_incident_photo audits every accident photo; record_incident_export audits
                                  'begin_incident_photo', 'finish_incident_photo', 'open_incident_photo', 'remove_incident_photo',
                                  'record_incident_export', 'begin_work_order_photo', 'finish_work_order_photo',
-                                 'open_work_order_photo', 'remove_work_order_photo')),
+                                 'open_work_order_photo', 'remove_work_order_photo',
+                                 -- Slice 7a (retention and legal hold, 20261222000100): each checks sign-in and audit_log
+                                 -- admin (organization scope; holds: or at the location) in its body; downloads also check
+                                 -- the record type's module (accidents: accidents admin) and write an audit view row
+                                 'set_retention_setting', 'retention_overview', 'list_retention_archives', 'download_retention_archive',
+                                 'approve_audit_destruction', 'cancel_audit_destruction', 'place_legal_hold', 'release_legal_hold')),
   '', 'only the reviewed SECURITY DEFINER functions in public are callable by authenticated through /rpc (add new ones here on purpose)');
 
 select is((select coalesce(string_agg(x, ', '), '') from unnest(array[
@@ -419,7 +424,10 @@ select is((select coalesce(string_agg(x, ', '), '') from unnest(array[
              -- Slice 4d (20261214000100)
              'begin_incident_photo', 'finish_incident_photo', 'open_incident_photo', 'remove_incident_photo',
              'record_incident_export', 'begin_work_order_photo', 'finish_work_order_photo',
-             'open_work_order_photo', 'remove_work_order_photo']) x
+             'open_work_order_photo', 'remove_work_order_photo',
+             -- Slice 7a (20261222000100)
+             'set_retention_setting', 'retention_overview', 'list_retention_archives', 'download_retention_archive',
+             'approve_audit_destruction', 'cancel_audit_destruction', 'place_legal_hold', 'release_legal_hold']) x
            where not exists (select 1 from gf where gf.nspname = 'public' and gf.proname = x and gf.prosecdef)),
   '', 'the /rpc allowlist has no stale entries');
 
@@ -477,7 +485,9 @@ insert into svc_only values
   -- Phase 5b review fixes (20261212000200): the recovery of checklist work orders a cap held back
   ('public', 'open_missed_checklist_work_orders'),
   -- Phase 5c (20261213000100): the time clock sweep and the notification lookups (ids, place and times only)
-  ('public', 'flag_time_clock_exceptions'), ('public', 'worker_time_clock_for_event'), ('public', 'worker_time_clock_recipients');
+  ('public', 'flag_time_clock_exceptions'), ('public', 'worker_time_clock_for_event'), ('public', 'worker_time_clock_recipients'),
+  -- Slice 7a (20261222000100): the retention job (archive, purge, propose audit log destructions)
+  ('public', 'worker_run_retention');
 
 select is((select coalesce(string_agg(g.sig, ', ' order by g.sig), '') from gf g
            join svc_only s on s.schema_name = g.nspname and s.proname = g.proname

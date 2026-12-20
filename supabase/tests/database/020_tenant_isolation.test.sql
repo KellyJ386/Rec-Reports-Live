@@ -442,6 +442,26 @@ select pg_temp.id('wph_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.
 from (values ('a', 'org_a', 'loc_a1', 'p_staff_a1'), ('b', 'org_b', 'loc_b1', 'p_staff_b1')) v (k, org, loc, person);
 -- END PHASE 4D ROWS
 
+-- BEGIN PHASE 7A ROWS: byte-identical in every file that uses it (020, 050, 090, 100).
+-- Slice 7a rows: in each organization one retention setting (tasks), one date-range legal hold on days long past (it holds
+-- nothing the other files use) and one pending audit log destruction, written with the owner's rights (the API roles cannot
+-- write these tables), and one archive of each organization's tasks.
+insert into public.retention_settings (organization_id, record_type, keep_days, auto_purge)
+select pg_temp.id(v.org), 'tasks', 365, false from (values ('org_a'), ('org_b')) v (org);
+insert into public.legal_holds (organization_id, scope, from_date, until_date, covers_from, covers_until, reason, placed_by_person_id)
+select pg_temp.id(v.org), 'range', date '2001-01-01', date '2001-01-02', timestamptz '2001-01-01 00:00+00', timestamptz '2001-01-03 00:00+00',
+       'Fixture hold ' || v.k, pg_temp.id(v.admin)
+from (values ('a', 'org_a', 'p_orgadmin_a'), ('b', 'org_b', 'p_orgadmin_b')) v (k, org, admin);
+insert into public.audit_destructions (organization_id, covers_from, covers_until, row_count, archive_ids)
+select pg_temp.id(v.org), timestamptz '2001-01-01 00:00+00', timestamptz '2001-01-31 00:00+00', 1, '{}'::uuid[]
+from (values ('org_a'), ('org_b')) v (org);
+insert into private.retention_archives (organization_id, record_type, access, month, covers_from, covers_until, row_count, byte_size,
+                                        sha256, csv)
+select pg_temp.id(v.org), 'tasks', 'module', date '2001-01-01', timestamptz '2001-01-01 00:00+00', timestamptz '2001-01-02 00:00+00', 1,
+       octet_length(c.csv), encode(sha256(convert_to(c.csv, 'UTF8')), 'hex'), c.csv
+from (values ('org_a'), ('org_b')) v (org), (select private.retention_csv_header() || E'\r\n' as csv) c;
+-- END PHASE 7A ROWS
+
 -- Tables that are private by design: only the person they belong to (sender/recipient/owner) reads them.
 -- No role of the organization (not even an organization admin) and no platform admin can.
 create temp view private_tt as

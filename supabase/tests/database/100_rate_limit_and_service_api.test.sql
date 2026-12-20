@@ -5,7 +5,7 @@
 begin;
 -- Needed by `supabase test db` (a no-op if pgTAP is already there, as in scripts/db/test-local.sh).
 create extension if not exists pgtap with schema extensions;
-select plan(438);
+select plan(443);
 
 -- Independent of supabase/seed.sql: clear the mock Phase 2 business rows a seeded database may hold, so counts below see only this file's rows.
 -- Triggers are skipped (replica role) so neither the audit log nor the append-only guards see the cleanup; children go first.
@@ -469,6 +469,26 @@ select pg_temp.id('wph_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.
 from (values ('a', 'org_a', 'loc_a1', 'p_staff_a1'), ('b', 'org_b', 'loc_b1', 'p_staff_b1')) v (k, org, loc, person);
 -- END PHASE 4D ROWS
 
+-- BEGIN PHASE 7A ROWS: byte-identical in every file that uses it (020, 050, 090, 100).
+-- Slice 7a rows: in each organization one retention setting (tasks), one date-range legal hold on days long past (it holds
+-- nothing the other files use) and one pending audit log destruction, written with the owner's rights (the API roles cannot
+-- write these tables), and one archive of each organization's tasks.
+insert into public.retention_settings (organization_id, record_type, keep_days, auto_purge)
+select pg_temp.id(v.org), 'tasks', 365, false from (values ('org_a'), ('org_b')) v (org);
+insert into public.legal_holds (organization_id, scope, from_date, until_date, covers_from, covers_until, reason, placed_by_person_id)
+select pg_temp.id(v.org), 'range', date '2001-01-01', date '2001-01-02', timestamptz '2001-01-01 00:00+00', timestamptz '2001-01-03 00:00+00',
+       'Fixture hold ' || v.k, pg_temp.id(v.admin)
+from (values ('a', 'org_a', 'p_orgadmin_a'), ('b', 'org_b', 'p_orgadmin_b')) v (k, org, admin);
+insert into public.audit_destructions (organization_id, covers_from, covers_until, row_count, archive_ids)
+select pg_temp.id(v.org), timestamptz '2001-01-01 00:00+00', timestamptz '2001-01-31 00:00+00', 1, '{}'::uuid[]
+from (values ('org_a'), ('org_b')) v (org);
+insert into private.retention_archives (organization_id, record_type, access, month, covers_from, covers_until, row_count, byte_size,
+                                        sha256, csv)
+select pg_temp.id(v.org), 'tasks', 'module', date '2001-01-01', timestamptz '2001-01-01 00:00+00', timestamptz '2001-01-02 00:00+00', 1,
+       octet_length(c.csv), encode(sha256(convert_to(c.csv, 'UTF8')), 'hex'), c.csv
+from (values ('org_a'), ('org_b')) v (org), (select private.retention_csv_header() || E'\r\n' as csv) c;
+-- END PHASE 7A ROWS
+
 
 create function pg_temp.val(p_expr text) returns text language plpgsql as $$
 declare v text;
@@ -765,7 +785,9 @@ insert into svc_calls values
   -- 20261213000100 (time clock): the sweep and the worker reads
   (51, 'flag_time_clock_exceptions',    $$public.flag_time_clock_exceptions(1)$$, false),
   (52, 'worker_time_clock_for_event',   $$(select count(*) from public.worker_time_clock_for_event(pg_temp.id('ev_tp')))$$, true),
-  (53, 'worker_time_clock_recipients',  $$(select count(*) from public.worker_time_clock_recipients(pg_temp.id('ev_tp')))$$, true);
+  (53, 'worker_time_clock_recipients',  $$(select count(*) from public.worker_time_clock_recipients(pg_temp.id('ev_tp')))$$, true),
+  -- 20261222000100 (retention and legal hold): the retention job
+  (54, 'worker_run_retention',          $$(select count(*) from public.worker_run_retention(1, 1))$$, false);
 -- every one of them is in the call list (the catalog list minus the two grant-only ones)
 select is((select coalesce(string_agg(p.proname, ', ' order by p.proname), '') from pg_proc p
            where p.pronamespace = 'public'::regnamespace and has_function_privilege('service_role', p.oid, 'execute')

@@ -5,7 +5,7 @@
 begin;
 -- Needed by `supabase test db` (a no-op if pgTAP is already there, as in scripts/db/test-local.sh).
 create extension if not exists pgtap with schema extensions;
-select plan(344 + 18 * (select count(*)::int from pg_class c
+select plan(360 + 18 * (select count(*)::int from pg_class c
   where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p') and (c.relname = 'organizations'
     or exists (select 1 from pg_attribute a where a.attrelid = c.oid and a.attname = 'organization_id' and not a.attisdropped))));
 
@@ -439,6 +439,26 @@ select pg_temp.id('wph_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.
        pg_temp.id(v.person), pg_temp.id('wph_csid_' || v.k), 'ready', 1000, now()
 from (values ('a', 'org_a', 'loc_a1', 'p_staff_a1'), ('b', 'org_b', 'loc_b1', 'p_staff_b1')) v (k, org, loc, person);
 -- END PHASE 4D ROWS
+
+-- BEGIN PHASE 7A ROWS: byte-identical in every file that uses it (020, 050, 090, 100).
+-- Slice 7a rows: in each organization one retention setting (tasks), one date-range legal hold on days long past (it holds
+-- nothing the other files use) and one pending audit log destruction, written with the owner's rights (the API roles cannot
+-- write these tables), and one archive of each organization's tasks.
+insert into public.retention_settings (organization_id, record_type, keep_days, auto_purge)
+select pg_temp.id(v.org), 'tasks', 365, false from (values ('org_a'), ('org_b')) v (org);
+insert into public.legal_holds (organization_id, scope, from_date, until_date, covers_from, covers_until, reason, placed_by_person_id)
+select pg_temp.id(v.org), 'range', date '2001-01-01', date '2001-01-02', timestamptz '2001-01-01 00:00+00', timestamptz '2001-01-03 00:00+00',
+       'Fixture hold ' || v.k, pg_temp.id(v.admin)
+from (values ('a', 'org_a', 'p_orgadmin_a'), ('b', 'org_b', 'p_orgadmin_b')) v (k, org, admin);
+insert into public.audit_destructions (organization_id, covers_from, covers_until, row_count, archive_ids)
+select pg_temp.id(v.org), timestamptz '2001-01-01 00:00+00', timestamptz '2001-01-31 00:00+00', 1, '{}'::uuid[]
+from (values ('org_a'), ('org_b')) v (org);
+insert into private.retention_archives (organization_id, record_type, access, month, covers_from, covers_until, row_count, byte_size,
+                                        sha256, csv)
+select pg_temp.id(v.org), 'tasks', 'module', date '2001-01-01', timestamptz '2001-01-01 00:00+00', timestamptz '2001-01-02 00:00+00', 1,
+       octet_length(c.csv), encode(sha256(convert_to(c.csv, 'UTF8')), 'hex'), c.csv
+from (values ('org_a'), ('org_b')) v (org), (select private.retention_csv_header() || E'\r\n' as csv) c;
+-- END PHASE 7A ROWS
 
 
 -- BEGIN GENERIC HELPERS: byte-identical in every file that uses them (020, 090).
@@ -907,7 +927,17 @@ insert into cases values
   (136, 'begin_work_order_photo',      $$(select photo_id from public.begin_work_order_photo(pg_temp.id('wo_a'), gen_random_uuid()))$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
   (137, 'finish_work_order_photo',     $$public.finish_work_order_photo((select p.id from public.work_order_photos p where p.status = 'pending' and p.uploaded_by_person_id = pg_temp.id('p_orgadmin_a') limit 1))$$, '^ERR 42501$', '^ERR 22023$'),
   (138, 'open_work_order_photo',       $$public.open_work_order_photo(pg_temp.id('wph_a'))$$, '^ERR 42501$', '^ERR 22023$'),
-  (139, 'remove_work_order_photo',     $$public.remove_work_order_photo(pg_temp.id('wph_a'))$$, '^ERR 42501$', '^[0-9a-f-]{36}/[0-9a-f-]{36}/[0-9a-f-]{36}\.jpg$');
+  (139, 'remove_work_order_photo',     $$public.remove_work_order_photo(pg_temp.id('wph_a'))$$, '^ERR 42501$', '^[0-9a-f-]{36}/[0-9a-f-]{36}/[0-9a-f-]{36}\.jpg$'),
+  -- Slice 7a (20261222000100): retention and legal hold (the org admin is an audit_log and accidents admin at organization
+  -- scope; the Phase 7A rows: one tasks archive and one pending audit destruction in org A). At aal1 the lookups read nothing.
+  (140, 'set_retention_setting',       $$public.set_retention_setting(pg_temp.id('org_a'), null, 'headcounts', 400, false)$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
+  (141, 'retention_overview',          $$(select count(*) from public.retention_overview(pg_temp.id('org_a')))$$, '^ERR 42501$', '^[1-9][0-9]*$'),
+  (142, 'list_retention_archives',     $$(select count(*) from public.list_retention_archives(pg_temp.id('org_a')))$$, '^ERR 42501$', '^[1-9][0-9]*$'),
+  (143, 'download_retention_archive',  $$(select d.sha256 from public.download_retention_archive((select a.id from public.list_retention_archives(pg_temp.id('org_a')) a limit 1)) d)$$, '^ERR 42501$', '^[0-9a-f]{64}$'),
+  (144, 'approve_audit_destruction',   $$public.approve_audit_destruction((select d.id from public.audit_destructions d where d.organization_id = pg_temp.id('org_a') and d.status = 'pending'))$$, '^ERR 42501$', '^approved$'),
+  (145, 'cancel_audit_destruction',    $$public.cancel_audit_destruction((select d.id from public.audit_destructions d where d.organization_id = pg_temp.id('org_a') and d.status = 'pending'))$$, '^ERR 42501$', '^$'),
+  (146, 'place_legal_hold',            $$public.place_legal_hold(pg_temp.id('org_a'), null, null, null, date '2002-01-01', date '2002-01-02', 'Matrix hold')$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
+  (147, 'release_legal_hold',          $$public.release_legal_hold((select h.id from public.legal_holds h where h.reason = 'Matrix hold'), 'Matrix release')$$, '^ERR 42501$', '^$');
 insert into public.time_punches (id, organization_id, location_id, person_id, clock_in_at, source, client_submission_id)
 values (pg_temp.id('tp_oa_open'), pg_temp.id('org_a'), pg_temp.id('loc_a1'), pg_temp.id('p_orgadmin_a'), now() - interval '1 hour', 'app', gen_random_uuid());
 
