@@ -337,6 +337,26 @@
     border-radius: 0;
     padding: 0.125rem 0;
   }
+  /* A plain list of links in a <nav>: a row of pills. */
+  .content :where(nav ul:not([class])) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+  .content :where(nav ul:not([class]) > li) {
+    padding: 0;
+    border-radius: 999px;
+    box-shadow: none;
+  }
+  .content :where(nav ul:not([class]) > li > a) {
+    display: flex;
+    align-items: center;
+    min-height: 2.5rem;
+    padding: 0 1rem;
+    font-size: 0.875rem;
+    text-decoration: none;
+    color: var(--ink);
+  }
   .content :where(li > p:first-child) {
     margin-top: 0;
   }

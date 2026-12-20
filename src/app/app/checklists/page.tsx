@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { Chip, type ChipTone } from '@/experiences/ui/chip';
 import { notFound } from 'next/navigation';
 import { ErrorMessage, Pager } from '@/experiences/admin/ui';
 import { requireStaffArea } from '@/experiences/employee/access';
@@ -23,6 +24,23 @@ import {
 
 export const metadata = { title: 'Checklists | Rec Reports' };
 
+const TIMING_LABEL: Record<string, string> = {
+  open: 'Open',
+  late: 'Late',
+  past_due: 'Past due',
+  upcoming: 'Later',
+  done: 'Done',
+  missed: 'Missed',
+};
+const TIMING_TONE: Record<string, ChipTone> = {
+  open: 'brand',
+  late: 'warn',
+  past_due: 'danger',
+  upcoming: 'neutral',
+  done: 'ok',
+  missed: 'danger',
+};
+
 function RunLine({
   run,
   lookups,
@@ -37,36 +55,43 @@ function RunLine({
   const space = run.space_id ? lookups.spaces.get(run.space_id) : null;
   const timing = runTiming(run, new Date());
   return (
-    <li>
-      <p>
-        <strong>{version?.template_name ?? 'Checklist'}</strong>
-        <br />
-        {placeName(lookups, run.location_id)}
-        {space ? `, ${space}` : ''}
-        <br />
-        {timing === 'done'
-          ? `${run.completed_late ? 'Late. Done' : 'Done'} ${formatRunTime(run.completed_at, zone)}`
-          : timing === 'late'
-            ? `Late. It was due ${formatRunTime(run.due_at, zone)}`
-            : timing === 'missed'
-              ? `Missed. It was due ${formatRunTime(run.due_at, zone)}`
-              : timing === 'upcoming'
-                ? `Opens ${formatRunTime(run.opens_at, zone)}, due ${formatRunTime(run.due_at, zone)}`
-                : timing === 'past_due'
-                  ? `Past due. It was due ${formatRunTime(run.due_at, zone)}`
-                  : `Due ${formatRunTime(run.due_at, zone)}`}
-        {run.failed_keys.length > 0
-          ? `. ${run.failed_keys.length} ${run.failed_keys.length === 1 ? 'item' : 'items'} failed`
-          : ''}
-      </p>
+    <li className="card flex items-center gap-3 p-4">
+      <div className="min-w-0 flex-1">
+        <p className="flex flex-wrap items-center gap-2">
+          <strong>{version?.template_name ?? 'Checklist'}</strong>
+          <Chip tone={TIMING_TONE[timing] ?? 'neutral'}>{TIMING_LABEL[timing] ?? 'Open'}</Chip>
+          {run.failed_keys.length > 0 ? (
+            <Chip tone="danger">
+              {run.failed_keys.length} {run.failed_keys.length === 1 ? 'item' : 'items'} failed
+            </Chip>
+          ) : null}
+        </p>
+        <p className="mt-1 text-sm text-muted">
+          {placeName(lookups, run.location_id)}
+          {space ? `, ${space}` : ''}
+        </p>
+        <p className="text-sm text-muted">
+          {timing === 'done'
+            ? `${run.completed_late ? 'Late. Done' : 'Done'} ${formatRunTime(run.completed_at, zone)}`
+            : timing === 'late'
+              ? `Late. It was due ${formatRunTime(run.due_at, zone)}`
+              : timing === 'missed'
+                ? `Missed. It was due ${formatRunTime(run.due_at, zone)}`
+                : timing === 'upcoming'
+                  ? `Opens ${formatRunTime(run.opens_at, zone)}, due ${formatRunTime(run.due_at, zone)}`
+                  : timing === 'past_due'
+                    ? `Past due. It was due ${formatRunTime(run.due_at, zone)}`
+                    : `Due ${formatRunTime(run.due_at, zone)}`}
+        </p>
+      </div>
       {canFillIn(timing) && canStart ? (
-        <p>
-          <Link href={`/app/checklists/${run.id}`}>Start</Link>
-        </p>
+        <Link href={`/app/checklists/${run.id}`} className="btn btn-primary shrink-0">
+          Start
+        </Link>
       ) : timing === 'done' || timing === 'missed' ? (
-        <p>
-          <Link href={`/app/checklists/${run.id}`}>Look</Link>
-        </p>
+        <Link href={`/app/checklists/${run.id}`} className="btn btn-secondary shrink-0">
+          Look
+        </Link>
       ) : null}
     </li>
   );
@@ -102,7 +127,9 @@ export default async function ChecklistsPage({
       <QueuePanel owner={userId} />
       {access.checklistsEdit ? (
         <p>
-          <Link href="/app/checklists/now">Do a checklist now</Link>
+          <Link href="/app/checklists/now" className="btn btn-primary">
+            Do a checklist now
+          </Link>
         </p>
       ) : null}
       {!open.ok ? <ErrorMessage message={open.message} /> : null}

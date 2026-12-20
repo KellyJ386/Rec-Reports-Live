@@ -10,7 +10,13 @@ const TONES: Record<ChipTone, string> = {
   danger: 'bg-danger-soft text-danger',
 };
 
-export function Chip({ tone = 'neutral', children }: { tone?: ChipTone; children: React.ReactNode }) {
+export function Chip({
+  tone = 'neutral',
+  children,
+}: {
+  tone?: ChipTone;
+  children: React.ReactNode;
+}) {
   return (
     <span
       className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ${TONES[tone]}`}

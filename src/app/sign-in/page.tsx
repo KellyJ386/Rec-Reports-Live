@@ -1,3 +1,4 @@
+import { AuthFrame } from '@/experiences/ui/auth-frame';
 import Link from 'next/link';
 import { safeNextPath } from '@/lib/auth/redirect';
 import { IDLE_NOTE } from '@/lib/auth/activity';
@@ -14,16 +15,18 @@ export default async function SignInPage({
 }) {
   const { next, error, reason } = await searchParams;
   return (
-    <main>
-      <h1>Sign in</h1>
-      <SignInReset />
-      {error === 'link' ? <p role="alert">{LINK_ERROR}</p> : null}
-      {error === 'limit' ? <p role="alert">{RATE_LIMITED_MESSAGE}</p> : null}
-      {reason === 'idle' ? <p role="status">{IDLE_NOTE}</p> : null}
-      <SignInForm next={safeNextPath(next)} />
-      <p>
-        <Link href="/forgot-password">Forgot password?</Link>
-      </p>
-    </main>
+    <AuthFrame>
+      <main>
+        <h1>Sign in</h1>
+        <SignInReset />
+        {error === 'link' ? <p role="alert">{LINK_ERROR}</p> : null}
+        {error === 'limit' ? <p role="alert">{RATE_LIMITED_MESSAGE}</p> : null}
+        {reason === 'idle' ? <p role="status">{IDLE_NOTE}</p> : null}
+        <SignInForm next={safeNextPath(next)} />
+        <p>
+          <Link href="/forgot-password">Forgot password?</Link>
+        </p>
+      </main>
+    </AuthFrame>
   );
 }
