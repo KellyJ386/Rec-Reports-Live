@@ -155,8 +155,12 @@ export function KioskPad({
 
   if (lockedUntil && step === 'names') {
     return (
-      <p role="alert" className="rounded-xl bg-danger-soft px-4 py-3 text-lg font-semibold text-danger">
-        This kiosk is locked after too many wrong PINs. Ask a manager to unlock it, or try again later.
+      <p
+        role="alert"
+        className="rounded-xl bg-danger-soft px-4 py-3 text-lg font-semibold text-danger"
+      >
+        This kiosk is locked after too many wrong PINs. Ask a manager to unlock it, or try again
+        later.
       </p>
     );
   }
@@ -179,9 +183,7 @@ export function KioskPad({
         <h2 className="mb-1 text-2xl font-bold">{person.name}</h2>
         {banner}
         {open && !here ? (
-          <p className="mb-4">
-            You are clocked in at {open.where}. Clock out there.
-          </p>
+          <p className="mb-4">You are clocked in at {open.where}. Clock out there.</p>
         ) : open ? (
           <>
             <p className="mb-4 text-muted">Clocked in since {open.since}</p>
@@ -239,7 +241,12 @@ export function KioskPad({
         </p>
         <div className="grid grid-cols-3 gap-3">
           {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((d) => (
-            <button key={d} type="button" className="btn btn-secondary btn-lg" onClick={() => digit(d)}>
+            <button
+              key={d}
+              type="button"
+              className="btn btn-secondary btn-lg"
+              onClick={() => digit(d)}
+            >
               {d}
             </button>
           ))}

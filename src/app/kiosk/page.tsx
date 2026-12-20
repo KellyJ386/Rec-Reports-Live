@@ -50,7 +50,9 @@ export default async function KioskPage() {
       <KioskPad
         people={people.map((p) => ({ id: p.person_id, name: p.display_name }))}
         zone={location_timezone}
-        lockedUntil={locked_until && Date.parse(locked_until) > currentTimeMs() ? locked_until : null}
+        lockedUntil={
+          locked_until && Date.parse(locked_until) > currentTimeMs() ? locked_until : null
+        }
       />
     </Shell>
   );

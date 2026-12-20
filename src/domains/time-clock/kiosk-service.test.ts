@@ -27,7 +27,10 @@ beforeEach(() => {
 
 describe('kiosk calls', () => {
   it('sends the token and the PIN to the kiosk functions only', async () => {
-    reply = { data: [{ result: 'ok', punch_id: ID, clock_in_at: '2026-06-10T13:00:00Z' }], error: null };
+    reply = {
+      data: [{ result: 'ok', punch_id: ID, clock_in_at: '2026-06-10T13:00:00Z' }],
+      error: null,
+    };
     const r = await kioskClockIn(TOKEN, { person_id: ID, pin: '4821', client_submission_id: ID2 });
     expect(r).toEqual({
       ok: true,
@@ -48,7 +51,10 @@ describe('kiosk calls', () => {
   });
 
   it('passes the punch and the break to a clock-out', async () => {
-    reply = { data: { result: 'ok', clock_out_at: '2026-06-10T21:00:00Z', worked_minutes: 450 }, error: null };
+    reply = {
+      data: { result: 'ok', clock_out_at: '2026-06-10T21:00:00Z', worked_minutes: 450 },
+      error: null,
+    };
     const r = await kioskClockOut(TOKEN, {
       person_id: ID,
       pin: '4821',
@@ -74,8 +80,22 @@ describe('kiosk calls', () => {
   it('builds the roster from rows with the kiosk columns repeated', async () => {
     reply = {
       data: [
-        { kiosk_name: 'Front desk', location_name: 'Main Rink', location_timezone: 'America/Chicago', locked_until: null, person_id: ID, display_name: 'Annie D.' },
-        { kiosk_name: 'Front desk', location_name: 'Main Rink', location_timezone: 'America/Chicago', locked_until: null, person_id: ID2, display_name: 'Bo K.' },
+        {
+          kiosk_name: 'Front desk',
+          location_name: 'Main Rink',
+          location_timezone: 'America/Chicago',
+          locked_until: null,
+          person_id: ID,
+          display_name: 'Annie D.',
+        },
+        {
+          kiosk_name: 'Front desk',
+          location_name: 'Main Rink',
+          location_timezone: 'America/Chicago',
+          locked_until: null,
+          person_id: ID2,
+          display_name: 'Bo K.',
+        },
       ],
       error: null,
     };

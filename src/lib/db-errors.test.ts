@@ -828,10 +828,12 @@ describe('slice 5e: timesheets, kiosk and the location check', () => {
     expect(
       mapDbError({ code: '42501', message: 'you can only approve the hours of people below you' }),
     ).toMatch(/below your level/);
-    expect(mapDbError({ code: '22023', message: 'this timesheet is approved; reopen it first' })).toMatch(
-      /Reopen it first/,
+    expect(
+      mapDbError({ code: '22023', message: 'this timesheet is approved; reopen it first' }),
+    ).toMatch(/Reopen it first/);
+    expect(mapDbError({ code: '22023', message: 'this pay period has not ended' })).toMatch(
+      /not ended/,
     );
-    expect(mapDbError({ code: '22023', message: 'this pay period has not ended' })).toMatch(/not ended/);
     expect(mapDbError({ code: '22023', message: 'clock out the open punch first' })).toMatch(
       /still clocked in/,
     );
@@ -848,10 +850,12 @@ describe('slice 5e: timesheets, kiosk and the location check', () => {
     expect(mapDbError({ code: '22023', message: 'you need to be at Main Rink to clock in' })).toBe(
       'You need to be at Main Rink to clock in.',
     );
-    expect(mapDbError({ code: '22023', message: 'you are clocked in at North Arena; clock out there' })).toBe(
-      'You are clocked in at North Arena. Clock out there.',
+    expect(
+      mapDbError({ code: '22023', message: 'you are clocked in at North Arena; clock out there' }),
+    ).toBe('You are clocked in at North Arena. Clock out there.');
+    expect(mapDbError({ code: '42501', message: 'this kiosk is not set up' })).toMatch(
+      /not set up/,
     );
-    expect(mapDbError({ code: '42501', message: 'this kiosk is not set up' })).toMatch(/not set up/);
   });
 
   it('maps the settings and PIN refusals to plain words', () => {

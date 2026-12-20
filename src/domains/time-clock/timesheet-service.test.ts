@@ -33,18 +33,35 @@ beforeEach(() => {
 describe('slice 5e services', () => {
   it('approves many with one call and returns each answer', async () => {
     reply = { data: [{ person_id: ID2, result: 'approved' }], error: null };
-    const r = await approveTimesheets({ location_id: ID, period_start: '2026-12-06', person_ids: [ID2] });
+    const r = await approveTimesheets({
+      location_id: ID,
+      period_start: '2026-12-06',
+      person_ids: [ID2],
+    });
     expect(r).toEqual({ ok: true, data: [{ person_id: ID2, result: 'approved' }] });
     expect(calls).toEqual([
-      { name: 'approve_timesheets', args: { p_location_id: ID, p_period_start: '2026-12-06', p_person_ids: [ID2] } },
+      {
+        name: 'approve_timesheets',
+        args: { p_location_id: ID, p_period_start: '2026-12-06', p_person_ids: [ID2] },
+      },
     ]);
   });
 
   it('sends the trimmed reopen reason and maps a refusal to plain words', async () => {
-    await reopenTimesheet({ location_id: ID, person_id: ID2, period_start: '2026-12-06', reason: '  Wrong break ' });
+    await reopenTimesheet({
+      location_id: ID,
+      person_id: ID2,
+      period_start: '2026-12-06',
+      reason: '  Wrong break ',
+    });
     expect(calls[0]?.args).toMatchObject({ p_reason: 'Wrong break' });
     reply = { data: null, error: { code: '42501', message: 'you cannot approve your own hours' } };
-    const r = await reopenTimesheet({ location_id: ID, person_id: ID2, period_start: '2026-12-06', reason: 'x' });
+    const r = await reopenTimesheet({
+      location_id: ID,
+      person_id: ID2,
+      period_start: '2026-12-06',
+      reason: 'x',
+    });
     expect(r).toEqual({ ok: false, message: expect.stringMatching(/own hours/) });
   });
 

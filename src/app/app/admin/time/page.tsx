@@ -62,13 +62,17 @@ export default async function AdminTimePage({
       <nav aria-label="Time clock screens">
         <ul>
           <li>
-            <Link href={buildHref(`${PATH}/timesheets`, { location: location.id })}>Timesheets</Link>
+            <Link href={buildHref(`${PATH}/timesheets`, { location: location.id })}>
+              Timesheets
+            </Link>
           </li>
           <li>
             <Link href={buildHref(`${PATH}/payroll`, { location: location.id })}>Payroll</Link>
           </li>
           <li>
-            <Link href={buildHref(`${PATH}/kiosks`, { location: location.id })}>Kiosks and PINs</Link>
+            <Link href={buildHref(`${PATH}/kiosks`, { location: location.id })}>
+              Kiosks and PINs
+            </Link>
           </li>
           <li>
             <Link href={buildHref(`${PATH}/settings`, { location: location.id })}>Settings</Link>

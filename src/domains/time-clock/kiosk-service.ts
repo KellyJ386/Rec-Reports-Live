@@ -81,7 +81,8 @@ export async function getKioskRoster(
   if (!t) return { ok: false, message: 'This kiosk is not set up.', notSetUp: true };
   const r = await callRpc(createAnonClient(), 'kiosk_roster', { p_token: t });
   if (r.error) {
-    if (isNotSetUp(r.error)) return { ok: false, message: 'This kiosk is not set up.', notSetUp: true };
+    if (isNotSetUp(r.error))
+      return { ok: false, message: 'This kiosk is not set up.', notSetUp: true };
     return failure(r.error);
   }
   const rows = rowsOf<RosterRow>(r.data);
@@ -110,7 +111,8 @@ export async function kioskCheck(
     p_pin: input.pin,
   });
   if (r.error) {
-    if (isNotSetUp(r.error)) return { ok: false, message: 'This kiosk is not set up.', notSetUp: true };
+    if (isNotSetUp(r.error))
+      return { ok: false, message: 'This kiosk is not set up.', notSetUp: true };
     return failure(r.error);
   }
   const row = firstOf<Partial<KioskCheck>>(r.data);
@@ -140,7 +142,8 @@ export async function kioskClockIn(
     p_client_submission_id: input.client_submission_id,
   });
   if (r.error) {
-    if (isNotSetUp(r.error)) return { ok: false, message: 'This kiosk is not set up.', notSetUp: true };
+    if (isNotSetUp(r.error))
+      return { ok: false, message: 'This kiosk is not set up.', notSetUp: true };
     return failure(r.error);
   }
   const row = firstOf<Partial<KioskIn>>(r.data);
@@ -169,7 +172,8 @@ export async function kioskClockOut(
     p_client_submission_id: input.client_submission_id,
   });
   if (r.error) {
-    if (isNotSetUp(r.error)) return { ok: false, message: 'This kiosk is not set up.', notSetUp: true };
+    if (isNotSetUp(r.error))
+      return { ok: false, message: 'This kiosk is not set up.', notSetUp: true };
     return failure(r.error);
   }
   const row = firstOf<Partial<KioskOut>>(r.data);

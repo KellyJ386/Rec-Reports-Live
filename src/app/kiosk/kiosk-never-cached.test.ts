@@ -13,7 +13,11 @@ describe('/kiosk is never cached', () => {
     const rules = await mod.headers!();
     const kiosk = rules.find((r) => r.source === '/kiosk/:path*');
     expect(kiosk?.headers).toContainEqual({ key: 'Cache-Control', value: 'no-store, max-age=0' });
-    expect(rules.filter((r) => r.headers.some((h) => h.key === 'X-Offline-Cache')).every((r) => !r.source.includes('kiosk'))).toBe(true);
+    expect(
+      rules
+        .filter((r) => r.headers.some((h) => h.key === 'X-Offline-Cache'))
+        .every((r) => !r.source.includes('kiosk')),
+    ).toBe(true);
   });
 
   it('the service worker never names /kiosk, and keeps only /app pages', () => {

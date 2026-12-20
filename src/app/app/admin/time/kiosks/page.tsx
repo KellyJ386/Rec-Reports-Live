@@ -45,7 +45,9 @@ export default async function KiosksPage({
     <main>
       <h1>Kiosks and PINs</h1>
       <p>
-        <Link href={buildHref('/app/admin/time', { location: location.id })}>Back to the time clock</Link>
+        <Link href={buildHref('/app/admin/time', { location: location.id })}>
+          Back to the time clock
+        </Link>
       </p>
       <LocationLinks places={places} currentId={location.id} path={PATH} />
 
@@ -66,11 +68,14 @@ export default async function KiosksPage({
                   <p className="text-sm text-muted">
                     Set up {dayClockText(k.created_at, zone)}
                     {k.created_by_name ? ` by ${k.created_by_name}` : ''}.{' '}
-                    {k.last_used_at ? `Last used ${dayClockText(k.last_used_at, zone)}.` : 'Not used yet.'}
+                    {k.last_used_at
+                      ? `Last used ${dayClockText(k.last_used_at, zone)}.`
+                      : 'Not used yet.'}
                   </p>
                   {locked ? (
                     <p role="status">
-                      Locked after too many wrong PINs. Opens again in {waitText(k.locked_until, now)}.
+                      Locked after too many wrong PINs. Opens again in{' '}
+                      {waitText(k.locked_until, now)}.
                     </p>
                   ) : null}
                   {k.revoked_at ? null : (
@@ -83,7 +88,10 @@ export default async function KiosksPage({
                       ) : null}
                       <details>
                         <summary>Switch this kiosk off</summary>
-                        <p>It stops working for good. To use that tablet again, make it a kiosk again.</p>
+                        <p>
+                          It stops working for good. To use that tablet again, make it a kiosk
+                          again.
+                        </p>
                         <ActionForm action={revokeKioskAction} submitLabel="Switch off for good">
                           <input type="hidden" name="location_id" value={location.id} />
                           <input type="hidden" name="kiosk_id" value={k.id} />
@@ -104,7 +112,9 @@ export default async function KiosksPage({
           Open this page on the tablet that stays at the front desk. It becomes a kiosk for{' '}
           {location.name}, and you are signed out on it. Staff clock in there with a name and a PIN.
         </p>
-        <p>If you use this tablet yourself, sign out first so your alerts and saved items leave it.</p>
+        <p>
+          If you use this tablet yourself, sign out first so your alerts and saved items leave it.
+        </p>
         <ActionForm action={setUpKioskAction} submitLabel="Make this device a kiosk">
           <input type="hidden" name="location_id" value={location.id} />
           <p>
@@ -123,7 +133,9 @@ export default async function KiosksPage({
           forgotten or locked.
         </p>
         {!people.ok ? <ErrorMessage message={people.message} /> : null}
-        {people.ok && people.data.length === 0 ? <p>Nobody can use the time clock here yet.</p> : null}
+        {people.ok && people.data.length === 0 ? (
+          <p>Nobody can use the time clock here yet.</p>
+        ) : null}
         {people.ok && people.data.length > 0 ? (
           <ul>
             {people.data.map((p) => {

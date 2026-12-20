@@ -48,8 +48,12 @@ describe('pay period labels', () => {
     expect(timesheetStatusLabel('weird')).toBe('Open');
   });
   it('names a person from the summary row', () => {
-    expect(personLabel({ first_name: 'Ana', last_name: 'Diaz', preferred_name: 'Annie' })).toBe('Annie Diaz');
-    expect(personLabel({ first_name: null, last_name: null, preferred_name: null })).toBe('A team member');
+    expect(personLabel({ first_name: 'Ana', last_name: 'Diaz', preferred_name: 'Annie' })).toBe(
+      'Annie Diaz',
+    );
+    expect(personLabel({ first_name: null, last_name: null, preferred_name: null })).toBe(
+      'A team member',
+    );
   });
 });
 
@@ -58,7 +62,9 @@ describe('geo badges', () => {
     expect(geoBadges({ clock_in_geo: 'inside' })).toEqual([]);
     expect(geoBadges({ clock_in_geo: 'outside' })).toEqual(['Outside']);
     expect(geoBadges({ off_site: true })).toEqual(['Outside']);
-    expect(geoBadges({ clock_in_geo: 'kiosk', kiosk_name: 'Front desk' })).toEqual(['Kiosk: Front desk']);
+    expect(geoBadges({ clock_in_geo: 'kiosk', kiosk_name: 'Front desk' })).toEqual([
+      'Kiosk: Front desk',
+    ]);
     expect(geoBadges({ source: 'kiosk' })).toEqual(['Kiosk']);
   });
 });

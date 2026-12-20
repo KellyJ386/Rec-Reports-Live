@@ -88,7 +88,13 @@ export const GEO_MODE_LABEL = {
 
 // ---- Kiosk ------------------------------------------------------------------------------------
 
-export const KIOSK_RESULTS = ['ok', 'wrong_pin', 'person_locked', 'pin_turned_off', 'kiosk_locked'] as const;
+export const KIOSK_RESULTS = [
+  'ok',
+  'wrong_pin',
+  'person_locked',
+  'pin_turned_off',
+  'kiosk_locked',
+] as const;
 export type KioskResult = (typeof KIOSK_RESULTS)[number];
 
 export function isKioskResult(value: unknown): value is KioskResult {
@@ -155,9 +161,7 @@ export const KIOSK_COOKIE = 'rr_kiosk';
 export const KIOSK_COOKIE_MAX_AGE_SECONDS = 400 * 24 * 60 * 60;
 
 /** httpOnly, Secure (in production), SameSite=Strict, only sent under /kiosk, 400 days. */
-export function kioskCookieOptions(
-  isProduction: boolean = process.env.NODE_ENV === 'production',
-) {
+export function kioskCookieOptions(isProduction: boolean = process.env.NODE_ENV === 'production') {
   return {
     httpOnly: true,
     secure: isProduction,

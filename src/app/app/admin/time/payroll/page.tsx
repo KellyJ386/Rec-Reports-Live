@@ -33,7 +33,12 @@ export default async function PayrollPage({
   // "All locations" is for organization-scope time clock admins; the database checks it again.
   const orgWide = await hasPermission(orgId, null, 'time_clock', 'admin');
   const wantsAll = orgWide && firstParam(sp.location) === 'all';
-  const choice = await choosePlace(orgId, 'time_clock', 'admin', wantsAll ? undefined : firstParam(sp.location));
+  const choice = await choosePlace(
+    orgId,
+    'time_clock',
+    'admin',
+    wantsAll ? undefined : firstParam(sp.location),
+  );
   if (!choice.ok) return <ErrorMessage message={choice.message} />;
   if (choice.none) return <p>You do not manage the time clock at any location.</p>;
   const { location, places } = choice;
@@ -62,7 +67,12 @@ export default async function PayrollPage({
       <div className="no-print">
         <h1>Payroll report</h1>
         <p>
-          <Link href={buildHref('/app/admin/time/timesheets', { location: location.id, period: selected.starts_on })}>
+          <Link
+            href={buildHref('/app/admin/time/timesheets', {
+              location: location.id,
+              period: selected.starts_on,
+            })}
+          >
             Timesheets
           </Link>
         </p>
@@ -90,7 +100,12 @@ export default async function PayrollPage({
           </ul>
         </nav>
         <div className="no-print">
-          <PeriodLinks periods={periods} selected={selected.starts_on} path={PATH} params={{ location: current }} />
+          <PeriodLinks
+            periods={periods}
+            selected={selected.starts_on}
+            path={PATH}
+            params={{ location: current }}
+          />
         </div>
         <PrintButton />
       </div>
@@ -121,10 +136,18 @@ export default async function PayrollPage({
                   {wantsAll ? <th scope="col">Location</th> : null}
                   <th scope="col">Person</th>
                   <th scope="col">Emp #</th>
-                  <th scope="col" className="num">Regular (h)</th>
-                  <th scope="col" className="num">Overtime (h)</th>
-                  <th scope="col" className="num">Breaks (h)</th>
-                  <th scope="col" className="num">Worked (h)</th>
+                  <th scope="col" className="num">
+                    Regular (h)
+                  </th>
+                  <th scope="col" className="num">
+                    Overtime (h)
+                  </th>
+                  <th scope="col" className="num">
+                    Breaks (h)
+                  </th>
+                  <th scope="col" className="num">
+                    Worked (h)
+                  </th>
                   <th scope="col">Status</th>
                 </tr>
               </thead>

@@ -76,7 +76,8 @@ export default async function PersonTimesheetPage({
           Worked <strong>{formatMinutes(header.data.worked_minutes)}</strong> (
           {decimalHours(header.data.worked_minutes)} h). Regular{' '}
           {formatMinutes(header.data.regular_minutes)}, overtime{' '}
-          {formatMinutes(header.data.overtime_minutes)}, breaks {formatMinutes(header.data.break_minutes)}.
+          {formatMinutes(header.data.overtime_minutes)}, breaks{' '}
+          {formatMinutes(header.data.break_minutes)}.
           {header.data.open_punches > 0 ? ' Still clocked in: clock them out first.' : ''}
           {header.data.approved_at && header.data.approved_by_name
             ? ` Approved by ${header.data.approved_by_name}.`
@@ -141,7 +142,8 @@ export default async function PersonTimesheetPage({
             <input type="hidden" name="period_start" value={selected.starts_on} />
             <p>
               <label>
-                Why (required) <input name="reason" required maxLength={MAX_REASON} autoComplete="off" />
+                Why (required){' '}
+                <input name="reason" required maxLength={MAX_REASON} autoComplete="off" />
               </label>
             </p>
           </ActionForm>

@@ -44,13 +44,18 @@ export async function getPayPeriodsNear(orgId: string, date: string): Promise<Re
   return done(r.error, rowsOf<PayPeriod>(r.data));
 }
 
-export async function getPayPeriodFor(orgId: string, date: string): Promise<Result<PayPeriod | null>> {
+export async function getPayPeriodFor(
+  orgId: string,
+  date: string,
+): Promise<Result<PayPeriod | null>> {
   const supabase = await createClient();
   const r = await callRpc(supabase, 'pay_period_for', { p_organization_id: orgId, p_date: date });
   return done(r.error, firstOf<PayPeriod>(r.data));
 }
 
-export async function getTimeClockSettings(orgId: string): Promise<Result<TimeClockSettings | null>> {
+export async function getTimeClockSettings(
+  orgId: string,
+): Promise<Result<TimeClockSettings | null>> {
   const supabase = await createClient();
   const r = await callRpc(supabase, 'time_clock_settings_get', { p_organization_id: orgId });
   return done(r.error, firstOf<TimeClockSettings>(r.data));
@@ -76,11 +81,15 @@ export async function getLocationClockSettings(
   locationId: string,
 ): Promise<Result<LocationClockSettings | null>> {
   const supabase = await createClient();
-  const r = await callRpc(supabase, 'time_clock_location_settings_get', { p_location_id: locationId });
+  const r = await callRpc(supabase, 'time_clock_location_settings_get', {
+    p_location_id: locationId,
+  });
   return done(r.error, firstOf<LocationClockSettings>(r.data));
 }
 
-export async function setLocationClockSettings(input: LocationSettingsInput): Promise<Result<null>> {
+export async function setLocationClockSettings(
+  input: LocationSettingsInput,
+): Promise<Result<null>> {
   const supabase = await createClient();
   const r = await callRpc(supabase, 'set_time_clock_location_settings', {
     p_location_id: input.location_id,
@@ -188,7 +197,10 @@ export async function getPayrollReport(
 
 export async function setMyPin(orgId: string, pin: string): Promise<Result<null>> {
   const supabase = await createClient();
-  const r = await callRpc(supabase, 'set_my_time_clock_pin', { p_organization_id: orgId, p_pin: pin });
+  const r = await callRpc(supabase, 'set_my_time_clock_pin', {
+    p_organization_id: orgId,
+    p_pin: pin,
+  });
   return done(r.error, null);
 }
 

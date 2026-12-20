@@ -4,11 +4,7 @@
 // reason is free text; a PIN is a secret).
 import { z } from 'zod';
 import { btrim, charLength } from '@/domains/forms';
-import {
-  breakMinutesSchema,
-  dateOnlySchema,
-  idSchema,
-} from './schemas';
+import { breakMinutesSchema, dateOnlySchema, idSchema } from './schemas';
 
 export const PAY_PERIOD_KINDS = ['weekly', 'biweekly', 'semimonthly', 'monthly'] as const;
 export type PayPeriodKind = (typeof PAY_PERIOD_KINDS)[number];
@@ -85,7 +81,10 @@ export const timeClockSettingsSchema = z
       .nullable(),
   })
   .superRefine((v, ctx) => {
-    if ((v.pay_period_kind === 'weekly' || v.pay_period_kind === 'biweekly') && !v.pay_period_anchor) {
+    if (
+      (v.pay_period_kind === 'weekly' || v.pay_period_kind === 'biweekly') &&
+      !v.pay_period_anchor
+    ) {
       ctx.addIssue({ code: 'custom', message: 'Choose the first day of a pay period' });
     }
   });
@@ -95,7 +94,11 @@ export const locationSettingsSchema = z
   .strictObject({
     location_id: idSchema,
     geo_mode: z.enum(GEO_MODES, 'Choose off, record or require'),
-    latitude: z.number('Enter the latitude').min(-90, 'Latitude is -90 to 90').max(90, 'Latitude is -90 to 90').nullable(),
+    latitude: z
+      .number('Enter the latitude')
+      .min(-90, 'Latitude is -90 to 90')
+      .max(90, 'Latitude is -90 to 90')
+      .nullable(),
     longitude: z
       .number('Enter the longitude')
       .min(-180, 'Longitude is -180 to 180')
@@ -153,7 +156,10 @@ export const createKioskSchema = z.strictObject({
   name: z
     .string('Name the kiosk (1 to 100 characters)')
     .transform((v) => btrim(v))
-    .refine((v) => charLength(v) >= 1 && charLength(v) <= KIOSK_NAME_MAX, 'Name the kiosk (1 to 100 characters)'),
+    .refine(
+      (v) => charLength(v) >= 1 && charLength(v) <= KIOSK_NAME_MAX,
+      'Name the kiosk (1 to 100 characters)',
+    ),
 });
 export type CreateKiosk = z.infer<typeof createKioskSchema>;
 
@@ -178,5 +184,7 @@ export const kioskClockOutSchema = z.strictObject({
 
 /** A typed PIN at the kiosk: digits only, 4 to 8 (the weak-PIN rule applies only when setting one). */
 function pinInput() {
-  return z.string('Enter your PIN').regex(new RegExp(`^\\d{${PIN_MIN},${PIN_MAX}}$`), 'A PIN is 4 to 8 digits');
+  return z
+    .string('Enter your PIN')
+    .regex(new RegExp(`^\\d{${PIN_MIN},${PIN_MAX}}$`), 'A PIN is 4 to 8 digits');
 }

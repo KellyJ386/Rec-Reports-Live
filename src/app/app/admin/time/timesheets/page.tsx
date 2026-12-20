@@ -47,7 +47,9 @@ export default async function TimesheetsPage({
     <main>
       <h1>Timesheets</h1>
       <p>
-        <Link href={buildHref('/app/admin/time', { location: location.id })}>Back to the time clock</Link>{' '}
+        <Link href={buildHref('/app/admin/time', { location: location.id })}>
+          Back to the time clock
+        </Link>{' '}
         |{' '}
         <Link
           href={buildHref('/app/admin/time/payroll', {
@@ -58,7 +60,12 @@ export default async function TimesheetsPage({
           Payroll report
         </Link>
       </p>
-      <LocationLinks places={places} currentId={location.id} path={PATH} params={{ period: selected.starts_on }} />
+      <LocationLinks
+        places={places}
+        currentId={location.id}
+        path={PATH}
+        params={{ period: selected.starts_on }}
+      />
       <PeriodLinks
         periods={periods}
         selected={selected.starts_on}
@@ -117,11 +124,20 @@ export default async function TimesheetsPage({
                       {r.employee_number ? <small> #{r.employee_number}</small> : null}
                     </td>
                     <td>
-                      {formatMinutes(r.worked_minutes)} <small>({decimalHours(r.worked_minutes)})</small>
+                      {formatMinutes(r.worked_minutes)}{' '}
+                      <small>({decimalHours(r.worked_minutes)})</small>
                     </td>
                     <td>{r.overtime_minutes > 0 ? formatMinutes(r.overtime_minutes) : 'None'}</td>
                     <td>
-                      <Chip tone={r.status === 'approved' ? 'ok' : r.status === 'confirmed' ? 'brand' : 'neutral'}>
+                      <Chip
+                        tone={
+                          r.status === 'approved'
+                            ? 'ok'
+                            : r.status === 'confirmed'
+                              ? 'brand'
+                              : 'neutral'
+                        }
+                      >
                         {timesheetStatusLabel(r.status)}
                       </Chip>
                     </td>

@@ -50,7 +50,11 @@ export async function TimesheetSection({
             <div key={s.location_id} className="card my-3 p-4">
               <p className="flex flex-wrap items-baseline justify-between gap-2">
                 <strong>{s.location_name}</strong>
-                <Chip tone={s.status === 'approved' ? 'ok' : s.status === 'confirmed' ? 'brand' : 'neutral'}>
+                <Chip
+                  tone={
+                    s.status === 'approved' ? 'ok' : s.status === 'confirmed' ? 'brand' : 'neutral'
+                  }
+                >
                   {timesheetStatusLabel(s.status)}
                 </Chip>
               </p>
@@ -86,7 +90,10 @@ function DayTotals({ rows }: { rows: MyPunchRow[] }) {
   const days = new Map<string, number>();
   for (const r of rows) {
     const day = localDateOf(Date.parse(r.clock_in_at), r.location_timezone) ?? r.clock_in_at;
-    days.set(day, (days.get(day) ?? 0) + (workedMinutes(r.clock_in_at, r.clock_out_at, r.break_minutes) ?? 0));
+    days.set(
+      day,
+      (days.get(day) ?? 0) + (workedMinutes(r.clock_in_at, r.clock_out_at, r.break_minutes) ?? 0),
+    );
   }
   return (
     <ul aria-label="Hours by day">

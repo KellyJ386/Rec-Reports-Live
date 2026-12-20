@@ -51,14 +51,19 @@ export default async function TimeClockSettingsPage({
     <main>
       <h1>Time clock settings</h1>
       <p>
-        <Link href={buildHref('/app/admin/time', { location: location.id })}>Back to the time clock</Link>
+        <Link href={buildHref('/app/admin/time', { location: location.id })}>
+          Back to the time clock
+        </Link>
       </p>
 
       <section aria-labelledby="pay-period">
         <h2 id="pay-period">Pay period and overtime</h2>
         {!org.ok ? <ErrorMessage message={org.message} /> : null}
         {o?.is_default ? (
-          <p>Using the standard setup (every two weeks, overtime after 40 hours). Save to set your own.</p>
+          <p>
+            Using the standard setup (every two weeks, overtime after 40 hours). Save to set your
+            own.
+          </p>
         ) : null}
         {orgAdmin && o ? (
           <ActionForm action={saveSettingsAction} submitLabel="Save pay period">
@@ -77,7 +82,11 @@ export default async function TimeClockSettingsPage({
             <p>
               <label>
                 First day of any one pay period (every week or every two weeks)
-                <input type="date" name="pay_period_anchor" defaultValue={o.pay_period_anchor ?? ''} />
+                <input
+                  type="date"
+                  name="pay_period_anchor"
+                  defaultValue={o.pay_period_anchor ?? ''}
+                />
               </label>
             </p>
             <p>
@@ -105,7 +114,8 @@ export default async function TimeClockSettingsPage({
               </label>
             </p>
             <p className="text-sm text-muted">
-              Overtime is counted for each person across all locations, by work week. Minutes are exact.
+              Overtime is counted for each person across all locations, by work week. Minutes are
+              exact.
             </p>
           </ActionForm>
         ) : (
@@ -118,17 +128,26 @@ export default async function TimeClockSettingsPage({
         <LocationLinks places={places} currentId={location.id} path={PATH} />
         {!here.ok ? <ErrorMessage message={here.message} /> : null}
         <p>
-          The phone is asked where it is once, when someone taps Clock in. Only whether it was inside
-          the circle and how far away it was are kept, never the position. A phone can fake its
-          location, so this is a deterrent. The kiosk is the real on-site control.
+          The phone is asked where it is once, when someone taps Clock in. Only whether it was
+          inside the circle and how far away it was are kept, never the position. A phone can fake
+          its location, so this is a deterrent. The kiosk is the real on-site control.
         </p>
         <ActionForm action={saveLocationSettingsAction} submitLabel="Save location">
           <input type="hidden" name="location_id" value={location.id} />
-          <MapPointFields key={location.id} latitude={l?.latitude ?? null} longitude={l?.longitude ?? null} />
+          <MapPointFields
+            key={location.id}
+            latitude={l?.latitude ?? null}
+            longitude={l?.longitude ?? null}
+          />
           <p>
             <label>
               Radius (metres, {MIN_RADIUS_M} to {MAX_RADIUS_M})
-              <input name="radius_m" inputMode="numeric" size={6} defaultValue={String(l?.radius_m ?? 150)} />
+              <input
+                name="radius_m"
+                inputMode="numeric"
+                size={6}
+                defaultValue={String(l?.radius_m ?? 150)}
+              />
             </label>
           </p>
           <p>
@@ -145,12 +164,18 @@ export default async function TimeClockSettingsPage({
           </p>
           <p>
             <label className="flex items-center gap-2">
-              <input type="checkbox" name="phone_clock_in" value="yes" defaultChecked={l?.phone_clock_in !== false} />
+              <input
+                type="checkbox"
+                name="phone_clock_in"
+                value="yes"
+                defaultChecked={l?.phone_clock_in !== false}
+              />
               Phones can clock in here
             </label>
           </p>
           <p className="text-sm text-muted">
-            Turn that off to make people clock in at the kiosk. Clocking out from a phone still works.
+            Turn that off to make people clock in at the kiosk. Clocking out from a phone still
+            works.
           </p>
         </ActionForm>
       </section>

@@ -76,7 +76,9 @@ export async function approveSelectedAction(
   const result = await approveTimesheets(parsed.data);
   if (!result.ok) return bad(formData, result.message);
   refresh();
-  const approved = result.data.filter((r) => r.result === 'approved' || r.result === 'already_approved');
+  const approved = result.data.filter(
+    (r) => r.result === 'approved' || r.result === 'already_approved',
+  );
   const refused = result.data.length - approved.length;
   if (refused === 0) return good(`Approved ${approved.length}.`);
   // The refusal sentences are plain words from the database (no names in them).
@@ -165,7 +167,8 @@ export async function saveLocationSettingsAction(
   await requireModulePermission(orgId, locationId, 'time_clock', 'admin');
   const lat = readNumber(formData, 'latitude');
   const lng = readNumber(formData, 'longitude');
-  if (Number.isNaN(lat) || Number.isNaN(lng)) return bad(formData, 'The map point must be numbers.');
+  if (Number.isNaN(lat) || Number.isNaN(lng))
+    return bad(formData, 'The map point must be numbers.');
   const parsed = locationSettingsSchema.safeParse({
     location_id: locationId,
     geo_mode: str(formData, 'geo_mode'),

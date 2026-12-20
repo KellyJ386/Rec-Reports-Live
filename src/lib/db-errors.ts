@@ -564,7 +564,10 @@ const TRIGGER_MESSAGES: ReadonlyArray<readonly [string, string]> = [
     'You can only approve the hours of people below your level. Ask someone above them.',
   ],
   ['this kiosk is not set up', 'This device is not set up as a kiosk. Ask a manager.'],
-  ['clock in at the kiosk here', 'At this location you clock in at the kiosk. Clock-out works here.'],
+  [
+    'clock in at the kiosk here',
+    'At this location you clock in at the kiosk. Clock-out works here.',
+  ],
   [
     'turn on location to clock in here',
     'Turn on location for this website, then try again. This place checks where you are.',
@@ -572,16 +575,28 @@ const TRIGGER_MESSAGES: ReadonlyArray<readonly [string, string]> = [
   ['choose a pay period', 'Choose a pay period.'],
   ['choose the first day of a pay period', 'Choose the first day of a pay period.'],
   ['choose a week start', 'Choose the day the work week starts.'],
-  ['overtime is 1 to 168 hours a week, or none', 'Overtime is 1 to 168 hours a week, or leave it blank for none.'],
+  [
+    'overtime is 1 to 168 hours a week, or none',
+    'Overtime is 1 to 168 hours a week, or leave it blank for none.',
+  ],
   ["set the location's map point first", "Set the location's map point first."],
   ['the circle is 25 to 5000 metres', 'The circle is 25 to 5000 metres wide.'],
-  ['that is not the start of a pay period', 'That is not the start of a pay period. Pick one from the list.'],
+  [
+    'that is not the start of a pay period',
+    'That is not the start of a pay period. Pick one from the list.',
+  ],
   ['this timesheet is already approved', 'This timesheet is already approved.'],
-  ['this timesheet is approved; reopen it first', 'This timesheet is approved. Reopen it first, then fix the punch.'],
+  [
+    'this timesheet is approved; reopen it first',
+    'This timesheet is approved. Reopen it first, then fix the punch.',
+  ],
   ['this pay period has not ended', 'This pay period has not ended yet.'],
   ['clock out the open punch first', 'Someone is still clocked in. Clock them out first.'],
   ['a pin is 4 to 8 digits', 'A PIN is 4 to 8 digits.'],
-  ['choose a harder pin', 'Choose a harder PIN. Not the same digit over and over, and not a run like 1234.'],
+  [
+    'choose a harder pin',
+    'Choose a harder PIN. Not the same digit over and over, and not a run like 1234.',
+  ],
   // Slice 4d (20261214000100): photos and the report PDF.
   ['a submission id is required', 'Reload the page and try again.'],
   ['this report has 10 photos already', 'This report has 10 photos already.'],

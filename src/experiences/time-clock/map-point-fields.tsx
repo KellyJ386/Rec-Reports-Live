@@ -33,7 +33,9 @@ export function MapPointFields({
         setBusy(false);
       },
       () => {
-        setNote('Could not get the location. Allow location for this website, or type the numbers.');
+        setNote(
+          'Could not get the location. Allow location for this website, or type the numbers.',
+        );
         setBusy(false);
       },
       { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 },
