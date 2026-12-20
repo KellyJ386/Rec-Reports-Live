@@ -64,7 +64,7 @@
 -- Limits and constants
 -- ===========================================================================
 
--- Same signature as 20261214000100, every earlier row kept, billing rows added.
+-- Same signature as 20261221000200, every earlier row kept, billing rows added.
 create or replace function private.write_limits()
 returns table (action text, max_hits integer, window_seconds integer)
 language sql
@@ -132,6 +132,9 @@ as $$
     ('photo_add',       30,   600),   -- begin_incident_photo, begin_work_order_photo (a replay is free): 30 per 10 minutes
     ('photo_remove',    30,   600),   -- remove_incident_photo, remove_work_order_photo: 30 per 10 minutes
     ('report_export',   30,   600),   -- record_incident_export (a PDF): 30 per 10 minutes
+    -- Function review fixes (20261221000200)
+    ('profile_edit',    30,   600),   -- update_own_profile: 30 per 10 minutes
+    ('person_create',   60,   600),   -- create_person_with_assignment: 60 per 10 minutes
     -- Billing (20261223000100)
     ('billing_config',  120,  600),   -- settings, customers, rate cards, booking and series customers, prices, contracts: 120 per 10 minutes
     ('invoice_edit',    300,  600),   -- make, edit and delete draft invoices and their lines, contract invoice now (a replay is free): 300 per 10 minutes

@@ -12,6 +12,10 @@ import { markReadAction, postEntryAction } from '@/experiences/employee/actions/
 import { hasPermission } from '@/experiences/admin/access';
 import { newSubmissionId } from '@/experiences/checklists/ids';
 import { FillForm } from '@/experiences/checklists/fill-form';
+import { OfflineFillForm } from '@/experiences/offline/offline-fill-form';
+import { OfflineSetup } from '@/experiences/offline/offline-setup';
+import { QueuePanel } from '@/experiences/offline/queue-panel';
+import { getSessionContext } from '@/lib/auth';
 import { loadNames, nameOf } from '@/experiences/schedule/lookups';
 import {
   canCorrectEntry,
@@ -37,6 +41,7 @@ export default async function LogPage({
 }) {
   const { orgId, personId, access } = await requireStaffArea();
   if (!access.log) notFound();
+  const { userId } = await getSessionContext();
   const sp = await searchParams;
   const choice = await chooseStaffPlace(orgId, 'daily_log', firstParam(sp.location));
   return (
@@ -46,6 +51,7 @@ export default async function LogPage({
       {choice.ok && choice.none ? <p>You cannot see the log at any location.</p> : null}
       {choice.ok && !choice.none ? (
         <LogBody
+          userId={userId}
           orgId={orgId}
           personId={personId}
           choice={choice}
@@ -59,6 +65,7 @@ export default async function LogPage({
 }
 
 async function LogBody({
+  userId,
   orgId,
   personId,
   choice,
@@ -66,6 +73,8 @@ async function LogBody({
   added,
   correct,
 }: {
+  /** The signed-in account: an entry kept on this phone while offline is tagged with it. */
+  userId: string;
   orgId: string;
   personId: string | null;
   choice: Extract<Awaited<ReturnType<typeof chooseStaffPlace>>, { none: false }>;
@@ -118,9 +127,63 @@ async function LogBody({
       ? target.data
       : null;
   const active = categories.ok ? categories.data.filter((c) => !c.archived_at) : [];
+  const fields = (
+    <>
+      <input type="hidden" name="location_id" value={location.id} />
+      <input type="hidden" name="client_submission_id" value={newSubmissionId()} />
+      {correcting ? <input type="hidden" name="corrects_entry_id" value={correcting.id} /> : null}
+      <p>
+        <label>
+          Category{' '}
+          <select name="category_id" required defaultValue={correcting?.category_id ?? ''}>
+            <option value="" disabled>
+              Choose one
+            </option>
+            {active.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.label}
+              </option>
+            ))}
+          </select>
+        </label>
+      </p>
+      <p>
+        <label>
+          Space (optional){' '}
+          <select name="space_id" defaultValue={correcting?.space_id ?? ''}>
+            <option value="">Not a particular space</option>
+            {(spaces.ok ? spaces.data.filter((s) => !s.archived_at) : []).map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      </p>
+      <p>
+        <label>
+          What happened <textarea name="body" required maxLength={2000} rows={4} />
+        </label>
+      </p>
+      <p>
+        <label>
+          <input type="checkbox" name="is_handoff" value="yes" /> This is a handoff for the next
+          shift
+        </label>
+      </p>
+      <p className="text-sm text-muted">
+        Do not write injury or medical details here. Use an accident report.
+      </p>
+    </>
+  );
 
   return (
     <>
+      <OfflineSetup owner={userId} />
+      <QueuePanel
+        owner={userId}
+        offlineText="Offline. New log entries will send when you're back online."
+      />
       <LocationLinks places={places} currentId={location.id} path="/app/log" />
       <p className="-mt-2 mb-4 text-sm text-muted">Today, {today}</p>
       {added ? <p role="status">Added to the log.</p> : null}
@@ -134,55 +197,24 @@ async function LogBody({
               <Link href={buildHref('/app/log', { location: location.id })}>Cancel</Link>
             </p>
           ) : null}
-          <FillForm action={postEntryAction} submitLabel="Add to log">
-            <input type="hidden" name="location_id" value={location.id} />
-            <input type="hidden" name="client_submission_id" value={newSubmissionId()} />
-            {correcting ? (
-              <input type="hidden" name="corrects_entry_id" value={correcting.id} />
-            ) : null}
-            <p>
-              <label>
-                Category{' '}
-                <select name="category_id" required defaultValue={correcting?.category_id ?? ''}>
-                  <option value="" disabled>
-                    Choose one
-                  </option>
-                  {active.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </p>
-            <p>
-              <label>
-                Space (optional){' '}
-                <select name="space_id" defaultValue={correcting?.space_id ?? ''}>
-                  <option value="">Not a particular space</option>
-                  {(spaces.ok ? spaces.data.filter((s) => !s.archived_at) : []).map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </p>
-            <p>
-              <label>
-                What happened <textarea name="body" required maxLength={2000} rows={4} />
-              </label>
-            </p>
-            <p>
-              <label>
-                <input type="checkbox" name="is_handoff" value="yes" /> This is a handoff for the
-                next shift
-              </label>
-            </p>
-            <p className="text-sm text-muted">
-              Do not write injury or medical details here. Use an accident report.
-            </p>
-          </FillForm>
+          {correcting ? (
+            // A correction names an entry as it is now: online only, never kept on the phone.
+            <FillForm action={postEntryAction} submitLabel="Add to log">
+              {fields}
+            </FillForm>
+          ) : (
+            // A new entry or handoff is kept on this phone when there is no connection (Phase 14).
+            <OfflineFillForm
+              action={postEntryAction}
+              submitLabel="Add to log"
+              owner={userId}
+              orgId={orgId}
+              kind="log_entry"
+              freshAfterQueue
+            >
+              {fields}
+            </OfflineFillForm>
+          )}
         </section>
       ) : null}
 

@@ -497,6 +497,8 @@ insert into svc_only values
   ('public', 'open_missed_checklist_work_orders'),
   -- Phase 5c (20261213000100): the time clock sweep and the notification lookups (ids, place and times only)
   ('public', 'flag_time_clock_exceptions'), ('public', 'worker_time_clock_for_event'), ('public', 'worker_time_clock_recipients'),
+  -- Service-role lockdown (20261221000100): mock logins for scripts/seed-users.mjs (@example.com people only)
+  ('public', 'worker_seed_login_candidates'),
   -- Billing (20261223000100): the contract-invoice job (drafts only; ids and amounts in its events)
   ('public', 'make_contract_invoices');
 

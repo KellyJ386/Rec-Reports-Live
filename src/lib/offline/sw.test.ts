@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createContext, runInContext } from 'node:vm';
+import { QUEUE_KINDS, syncBody, type QueueItem } from './queue-logic';
 
 const A = '11111111-1111-4111-8111-111111111111';
 const B = '22222222-2222-4222-8222-222222222222';
@@ -259,5 +260,52 @@ describe('which pages the worker serves', () => {
     await w.message({ type: 'set-owner', owner: 'not-an-id' });
     expect(w.kept()).toHaveLength(1);
     expect(w.state.owner).toBe(A);
+  });
+});
+
+describe('Background Sync sends what the page sends (Phase 14 kinds)', () => {
+  const ORG = '44444444-4444-4444-8444-444444444444';
+  const RUN = '55555555-5555-4555-8555-555555555555';
+  const queued = (id: string, kind: QueueItem['kind'], extra: Partial<QueueItem> = {}) =>
+    ({
+      clientSubmissionId: id,
+      owner: A,
+      orgId: ORG,
+      kind,
+      runId: kind === 'checklist' ? RUN : null,
+      label: 'x',
+      answers: [['location_id', ORG]],
+      savedAt: Date.parse('2026-12-20T10:00:00.000Z') + id.length,
+      status: 'waiting',
+      message: null,
+      ...extra,
+    }) as QueueItem;
+  const all = QUEUE_KINDS.map((kind, n) => queued(`id-${'x'.repeat(n)}`, kind));
+
+  it('bodyFor matches syncBody for every kind', () => {
+    const bodyFor = w.sandbox.bodyFor as (owner: string, batch: QueueItem[]) => unknown;
+    expect(JSON.parse(JSON.stringify(bodyFor(A, all)))).toEqual(
+      JSON.parse(JSON.stringify(syncBody(A, all))),
+    );
+  });
+
+  it("sends only the current owner's waiting items of a known kind", async () => {
+    const sent: unknown[] = [];
+    w.sandbox.readQueue = async () => ({
+      owner: A,
+      items: [
+        ...all,
+        queued('other', 'log_entry', { owner: B }),
+        queued('refused', 'headcount', { status: 'refused' }),
+        queued('unknown', 'accident' as QueueItem['kind']),
+      ],
+    });
+    w.sandbox.writeResults = async () => undefined;
+    w.sandbox.fetch = async (_url: string, init: { body: string }) => {
+      sent.push(JSON.parse(init.body));
+      return { ok: true, json: async () => ({ results: [] }) };
+    };
+    await (w.sandbox.sendQueue as () => Promise<void>)();
+    expect(sent).toEqual([JSON.parse(JSON.stringify(syncBody(A, all)))]);
   });
 });

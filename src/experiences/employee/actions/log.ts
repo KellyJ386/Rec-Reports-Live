@@ -7,45 +7,36 @@ import { redirect } from 'next/navigation';
 import { notFound } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { requireModulePermission } from '@/lib/auth';
-import { firstIssue } from '@/lib/auth/schemas';
 import {
   BAD_ID,
   activeOrgId,
   bad,
   guid,
-  optionalGuid,
-  str,
   type AdminFormState,
 } from '@/experiences/admin/actions/helpers';
-import { entryPostSchema, getEntry, markHandoffRead, postEntry } from '@/domains/daily-log';
+import { logEntryFromForm } from '@/experiences/employee/log-input';
+import { getEntry, markHandoffRead, postEntry } from '@/domains/daily-log';
 
 function refresh() {
   revalidatePath('/app/log');
   revalidatePath('/app');
 }
 
-/** Add to the log. A repeat with the same submission id returns the first entry. */
+/**
+ * Add to the log. A repeat with the same submission id returns the first entry. The form is read
+ * by logEntryFromForm, which the offline sync uses too (corrections stay online only there).
+ */
 export async function postEntryAction(
   _previous: AdminFormState,
   formData: FormData,
 ): Promise<AdminFormState> {
   const orgId = await activeOrgId();
   const locationId = guid(formData, 'location_id');
-  const spaceId = optionalGuid(formData, 'space_id');
-  const corrects = optionalGuid(formData, 'corrects_entry_id');
-  if (!locationId || spaceId === undefined || corrects === undefined) return bad(formData, BAD_ID);
+  if (!locationId) return bad(formData, BAD_ID);
   await requireModulePermission(orgId, locationId, 'daily_log', 'edit');
-  const parsed = entryPostSchema.safeParse({
-    location_id: locationId,
-    category_id: str(formData, 'category_id').trim(),
-    body: str(formData, 'body'),
-    client_submission_id: str(formData, 'client_submission_id').trim(),
-    space_id: spaceId,
-    is_handoff: formData.get('is_handoff') === 'yes',
-    corrects_entry_id: corrects,
-  });
-  if (!parsed.success) return bad(formData, firstIssue(parsed.error));
-  const result = await postEntry(parsed.data);
+  const parsed = logEntryFromForm(formData, { locationId, allowCorrection: true });
+  if (!parsed.ok) return bad(formData, parsed.message);
+  const result = await postEntry(parsed.value);
   if (!result.ok) return bad(formData, result.message);
   refresh();
   redirect(`/app/log?location=${locationId}&added=1`);

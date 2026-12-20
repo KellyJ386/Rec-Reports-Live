@@ -7047,6 +7047,10 @@ export type Database = {
         Args: { p_event_id: string }
         Returns: { person_id: string; reason: string }[]
       }
+      worker_seed_login_candidates: {
+        Args: never
+        Returns: { id: string; organization_id: string; email: string }[]
+      }
       save_billing_settings: {
         Args: { p_organization_id: string; p_invoice_prefix: string; p_payment_terms_days: number; p_tax_rate_bp: number; p_tax_label?: string | null; p_remit_to?: string | null; p_footer_note?: string | null }
         Returns: undefined
