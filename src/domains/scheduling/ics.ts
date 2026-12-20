@@ -67,9 +67,10 @@ export function buildIcs(schedule: PublicSchedule): string {
     'REFRESH-INTERVAL;VALUE=DURATION:PT1H',
     'X-PUBLISHED-TTL:PT1H',
   ];
-  const sorted = [...schedule.bookings].sort(
-    (a, b) => Date.parse(a.start_at) - Date.parse(b.start_at) || a.uid.localeCompare(b.uid),
-  );
+  // One event per booking: a held space's row (never in a feed answer today) is left out.
+  const sorted = schedule.bookings
+    .filter((b) => !b.held_by)
+    .sort((a, b) => Date.parse(a.start_at) - Date.parse(b.start_at) || a.uid.localeCompare(b.uid));
   for (const b of sorted) {
     lines.push(
       'BEGIN:VEVENT',

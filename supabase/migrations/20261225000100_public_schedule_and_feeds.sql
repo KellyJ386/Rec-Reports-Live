@@ -18,16 +18,25 @@
 --   * a wrong, rotated or turned-off token, a token of another kind of link, an archived location,
 --     the facility_schedule module switched off at the location, or a space filter that is not an
 --     active space of that location all answer null, the same null, so nothing tells them apart;
---   * each token is rate-limited: at most private.public_link_rate() answers (300 a minute) per
---     token, shared by everyone who holds it, then PT429 'slow down' until the minute ends. Only a
---     token that matches a link is counted (an unknown token costs one index lookup and writes
---     nothing, so random guesses cannot fill the counter table; a 256-bit token cannot be guessed);
+--   * each token is rate-limited: at most private.public_link_rate() answers (1,200 a minute) per
+--     token, shared by everyone who holds it, then PT429 'slow down' until the minute ends. This is
+--     only a backstop: the app serves every answer from a short shared server cache (30 s, at most
+--     60 s old; src/domains/scheduling/public-cache.ts), so cached traffic never comes near it.
+--     Only an answer for a link that works is counted: an unknown token, a link at an archived
+--     location or with the module off, and a space filter that is not the location's cost a few
+--     index lookups and write nothing (so random guesses cannot fill the counter table, and a link
+--     holder cannot spend the link's budget with made-up space ids; a 256-bit token cannot be
+--     guessed);
 --   * the token is compared by its SHA-256 through a unique index. That comparison is not
 --     constant-time, and need not be: the caller chooses the input and only learns about the hash of
 --     a 256-bit random value, which gives nothing toward a token (the same model as API keys stored
 --     hashed). The raw token is never stored or logged;
 --   * an imported booking (the imports lane's bookings.source = 'imported') always shows "Booked",
---     read through to_jsonb so this migration does not need that column to exist yet.
+--     read through to_jsonb so this migration does not need that column to exist yet;
+--   * without a space filter (schedule and board links), a space held by its booked parent
+--     (ADR-0006, booking_space_holds) gets a row of its own with held_by = the parent's space name,
+--     so the board never shows it as free. The whole-location feed lists each booking once (its
+--     own space only); a per-space feed already lists the parent's booking that holds it.
 --
 --   bookings.public_title, booking_series.public_title (new)
 --                       Optional name shown on the public views (1 to 80 characters, no card
@@ -76,7 +85,7 @@ returns integer language sql immutable set search_path = '' as $$ select 1000 $$
 -- Per token: at most this many answers of public_facility_schedule in this many seconds.
 create function private.public_link_rate()
 returns table (max_hits integer, window_seconds integer) language sql immutable set search_path = ''
-as $$ values (300, 60) $$;
+as $$ values (1200, 60) $$;
 -- A public title has at most this many characters.
 create function private.max_public_title()
 returns integer language sql immutable set search_path = '' as $$ select 80 $$;
@@ -118,7 +127,7 @@ create table public.facility_public_links (
   kind text not null check (kind = any (private.public_link_kinds())),
   turned_on boolean not null default false,
   token_hash bytea check (token_hash is null or octet_length(token_hash) = 32),   -- sha256 of the token
-  show_public_titles boolean not null default true,
+  show_public_titles boolean not null default false,   -- an admin opts in to public names
   days_ahead integer not null default 14 check (days_ahead between 1 and 31),     -- the schedule link only
   issued_at timestamptz,                    -- the last time a token was made (turned on or rotated)
   issued_by_person_id uuid,
@@ -424,9 +433,11 @@ $$;
 --   {"location": name, "time_zone": tz, "kind": kind, "from": ts, "to": ts, "generated_at": ts,
 --    "truncated": bool, "spaces": [{"key": n, "name": text}],
 --    "bookings": [{"uid": hex, "space_key": n or null, "space": name, "start_at": ts, "end_at": ts,
---                  "title": public title or "Booked"}]}
+--                  "title": public title or "Booked", "held_by": null or the parent space's name}]}
 -- space_key is a number local to this answer (no id leaves); uid is the hex SHA-256 of a fixed
--- prefix and the booking id: stable for a booking, and it does not give the id away.
+-- prefix and the booking id (for a held space's row: the booking id, ':' and the held space id):
+-- stable for a booking, and it does not give the id away. held_by is set only on the row of a space
+-- held by its booked parent (schedule and board links, no space filter; ADR-0006).
 create function public.public_facility_schedule(p_token text, p_kind text, p_space_id uuid default null)
 returns jsonb
 language plpgsql
@@ -455,13 +466,6 @@ begin
   if not found then
     return null;
   end if;
-  -- Counted per token (its hash, so a rotate starts afresh), before anything else is read.
-  select * into v_rate from private.public_link_rate();
-  if not public.consume_rate_limit('public_link', encode(v_link.token_hash, 'hex'), v_rate.max_hits,
-                                   v_rate.window_seconds) then
-    raise exception 'slow down' using errcode = 'PT429',
-      hint = 'Too many requests for this link. Wait a minute and try again.';
-  end if;
   select * into v_l from public.locations l
   where l.id = v_link.location_id and l.organization_id = v_link.organization_id and l.archived_at is null;
   if not found or not private.module_enabled_at(v_l.id, 'facility_schedule') then
@@ -472,6 +476,15 @@ begin
        where s.id = p_space_id and s.organization_id = v_l.organization_id and s.location_id = v_l.id
          and s.archived_at is null)) then
     return null;
+  end if;
+  -- Counted per token (its hash, so a rotate starts afresh), once the link is known to work and
+  -- before any booking is read. Every null above is uncounted, so a made-up space id costs the
+  -- link's budget nothing.
+  select * into v_rate from private.public_link_rate();
+  if not public.consume_rate_limit('public_link', encode(v_link.token_hash, 'hex'), v_rate.max_hits,
+                                   v_rate.window_seconds) then
+    raise exception 'slow down' using errcode = 'PT429',
+      hint = 'Too many requests for this link. Wait a minute and try again.';
   end if;
 
   v_today := (now() at time zone v_l.timezone)::date;
@@ -494,30 +507,50 @@ begin
   ),
   bk as (
     -- TODO(imports 20261224000100): once bookings.source exists, this can read b.source directly.
-    select b.id, b.start_at, b.end_at,
-           case when (to_jsonb(b) ->> 'source') is distinct from 'imported' then b.public_title end as public_title,
-           s.name as space_name, sp.k
-    from public.bookings b
-    join public.spaces s on s.id = b.space_id and s.organization_id = b.organization_id and s.location_id = b.location_id
-    left join sp on sp.id = b.space_id
-    where b.organization_id = v_l.organization_id and b.location_id = v_l.id and b.status = 'confirmed'
-      and b.start_at < v_to and b.end_at > v_from
-      and (p_space_id is null or b.space_id = p_space_id
-           or exists (select 1 from public.booking_space_holds h
-                      where h.booking_id = b.id and h.space_id = p_space_id and h.active))
-    order by b.start_at, s.name, b.id
+    -- u_key: the booking id, or for a held space the booking id and the held space id (the uid is its hash).
+    select u.* from (
+      select b.id::text as u_key, b.id, b.start_at, b.end_at,
+             case when (to_jsonb(b) ->> 'source') is distinct from 'imported' then b.public_title end as public_title,
+             s.name as space_name, sp.k, null::text as held_by
+      from public.bookings b
+      join public.spaces s on s.id = b.space_id and s.organization_id = b.organization_id and s.location_id = b.location_id
+      left join sp on sp.id = b.space_id
+      where b.organization_id = v_l.organization_id and b.location_id = v_l.id and b.status = 'confirmed'
+        and b.start_at < v_to and b.end_at > v_from
+        and (p_space_id is null or b.space_id = p_space_id
+             or exists (select 1 from public.booking_space_holds h
+                        where h.booking_id = b.id and h.space_id = p_space_id and h.active))
+      union all
+      -- ADR-0006: with no space filter (schedule and board links), each active space held by a
+      -- booked parent gets its own row, so it never shows as free. Not in the feed (one event per
+      -- booking there; a per-space feed already lists the parent's booking above).
+      select b.id::text || ':' || hs.id::text, b.id, b.start_at, b.end_at,
+             case when (to_jsonb(b) ->> 'source') is distinct from 'imported' then b.public_title end,
+             hs.name, sp.k, s.name
+      from public.booking_space_holds h
+      join public.bookings b on b.id = h.booking_id and b.organization_id = h.organization_id and b.location_id = h.location_id
+      join public.spaces s on s.id = b.space_id and s.organization_id = b.organization_id and s.location_id = b.location_id
+      join public.spaces hs on hs.id = h.space_id and hs.organization_id = h.organization_id and hs.location_id = h.location_id
+                           and hs.archived_at is null
+      left join sp on sp.id = h.space_id
+      where p_space_id is null and p_kind <> 'feed'
+        and h.organization_id = v_l.organization_id and h.location_id = v_l.id and h.active and h.space_id <> b.space_id
+        and b.status = 'confirmed' and b.start_at < v_to and b.end_at > v_from
+    ) u
+    order by u.start_at, u.space_name, u.u_key
     limit v_max + 1
   )
   select
     (select coalesce(jsonb_agg(jsonb_build_object('key', sp.k, 'name', sp.name) order by sp.k), '[]'::jsonb) from sp),
     coalesce(jsonb_agg(jsonb_build_object(
-      'uid', encode(pg_catalog.sha256(convert_to('rec-reports-booking:' || x.id::text, 'UTF8')), 'hex'),
+      'uid', encode(pg_catalog.sha256(convert_to('rec-reports-booking:' || x.u_key, 'UTF8')), 'hex'),
       'space_key', x.k, 'space', x.space_name, 'start_at', x.start_at, 'end_at', x.end_at,
-      'title', case when v_link.show_public_titles and x.public_title is not null then x.public_title else 'Booked' end)
-      order by x.start_at, x.space_name, x.id) filter (where x.rn <= v_max), '[]'::jsonb),
-    count(x.id)::integer
+      'title', case when v_link.show_public_titles and x.public_title is not null then x.public_title else 'Booked' end,
+      'held_by', x.held_by)
+      order by x.start_at, x.space_name, x.u_key) filter (where x.rn <= v_max), '[]'::jsonb),
+    count(x.u_key)::integer
   into v_spaces, v_rows, v_count
-  from (select bk.*, row_number() over (order by bk.start_at, bk.space_name, bk.id) as rn from bk) x;
+  from (select bk.*, row_number() over (order by bk.start_at, bk.space_name, bk.u_key) as rn from bk) x;
 
   return jsonb_build_object(
     'location', v_l.name, 'time_zone', v_l.timezone, 'kind', p_kind, 'from', v_from, 'to', v_to,

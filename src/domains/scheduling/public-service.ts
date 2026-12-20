@@ -1,32 +1,31 @@
 // The public views' one read: public_facility_schedule, called as anon (no session) with the link
-// token. Never logs the token or the answer. A wrong, rotated or turned-off token, a token of
-// another kind, an archived location, the module switched off and a space filter that is not the
-// location's all come back as `not_found`, so a page cannot tell them apart either.
+// token, behind the short server cache in ./public-cache (review fix M1: database calls per link
+// are bounded whatever the traffic; a turned-off or replaced link stops within 60 s). Never logs
+// the token or the answer. A wrong, rotated or turned-off token, a token of another kind, an
+// archived location, the module switched off and a space filter that is not the location's all
+// come back as `not_found`, so a page cannot tell them apart either.
+import { unstable_cache } from 'next/cache';
 import { createAnonClient } from '@/lib/supabase/anon';
+import { isTokenShape, parsePublicSchedule, type PublicLinkKind } from './public-links';
 import {
-  isTokenShape,
-  parsePublicSchedule,
-  type PublicLinkKind,
-  type PublicSchedule,
-} from './public-links';
+  createPublicReadCache,
+  PUBLIC_CACHE_SECONDS,
+  tokenCacheKey,
+  UncachedRead,
+  type PublicCacheKey,
+  type PublicRead,
+  type StampedRead,
+} from './public-cache';
 
-export type PublicRead =
-  | { status: 'ok'; data: PublicSchedule }
-  | { status: 'not_found' }
-  | { status: 'slow_down' }
-  | { status: 'error' };
+export type { PublicRead } from './public-cache';
 
-export async function getPublicSchedule(
-  token: string,
-  kind: PublicLinkKind,
-  spaceId: string | null = null,
-): Promise<PublicRead> {
-  if (!isTokenShape(token)) return { status: 'not_found' };
+/** The database itself, every time. */
+async function readDatabase(key: PublicCacheKey): Promise<PublicRead> {
   const supabase = createAnonClient();
   const { data, error, status } = await supabase.rpc('public_facility_schedule', {
-    p_token: token,
-    p_kind: kind,
-    p_space_id: spaceId,
+    p_token: key.token,
+    p_kind: key.kind,
+    p_space_id: key.spaceId,
   });
   if (error) {
     if (error.code === 'PT429' || status === 429) return { status: 'slow_down' };
@@ -40,4 +39,39 @@ export async function getPublicSchedule(
     return { status: 'error' };
   }
   return { status: 'ok', data: parsed };
+}
+
+/**
+ * The shared server cache (Next.js data cache; Vercel's Runtime / Data cache, on every plan). One
+ * entry per (token key, kind, space): the token itself is not in the key, only tokenCacheKey of
+ * it. "Slow down" and errors are thrown so they are never stored.
+ */
+function readShared(key: PublicCacheKey): Promise<StampedRead> {
+  const cached = unstable_cache(
+    async (): Promise<StampedRead> => {
+      const at = Date.now();
+      const read = await readDatabase(key);
+      if (read.status === 'slow_down' || read.status === 'error')
+        throw new UncachedRead(read.status);
+      return { at, read };
+    },
+    ['public-facility-schedule', 'v1', tokenCacheKey(key.token), key.kind, key.spaceId ?? ''],
+    { revalidate: PUBLIC_CACHE_SECONDS },
+  );
+  return cached();
+}
+
+const cache = createPublicReadCache({
+  now: () => Date.now(),
+  readShared,
+  readDirect: readDatabase,
+});
+
+export async function getPublicSchedule(
+  token: string,
+  kind: PublicLinkKind,
+  spaceId: string | null = null,
+): Promise<PublicRead> {
+  if (!isTokenShape(token)) return { status: 'not_found' };
+  return cache.read({ token, kind, spaceId });
 }

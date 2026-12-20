@@ -11,6 +11,7 @@ import {
   isTokenShape,
   localDateOf,
   formatDateLong,
+  heldLabel,
 } from '@/domains/scheduling';
 import {
   PublicError,
@@ -19,6 +20,7 @@ import {
   PublicSlowDown,
 } from '@/experiences/public/frame';
 import { publicMetadata } from '@/experiences/public/metadata';
+import { currentTimeMs } from '@/experiences/employee/clock';
 
 export const metadata = publicMetadata('Display board');
 export const dynamic = 'force-dynamic';
@@ -57,7 +59,8 @@ export default async function BoardPage({ params }: { params: Promise<{ token: s
     );
   const schedule = read.data;
   const zone = schedule.time_zone;
-  const now = Date.parse(schedule.generated_at);
+  // The answer may come from the short server cache (up to a minute old): "now" is this render.
+  const now = currentTimeMs();
   const rows = boardRows(schedule, now);
   return (
     <PublicFrame wide>
@@ -78,7 +81,7 @@ export default async function BoardPage({ params }: { params: Promise<{ token: s
                 <span className="font-semibold text-muted">Now: </span>
                 {row.now ? (
                   <>
-                    {row.now.title}, until {clockNow(Date.parse(row.now.end_at), zone)}
+                    {heldLabel(row.now)}, until {clockNow(Date.parse(row.now.end_at), zone)}
                   </>
                 ) : (
                   'Free'
@@ -88,7 +91,8 @@ export default async function BoardPage({ params }: { params: Promise<{ token: s
                 <span className="font-semibold text-muted">Next: </span>
                 {row.next ? (
                   <>
-                    {row.next.title}, {formatTimeSpan(row.next.start_at, row.next.end_at, zone)}
+                    {heldLabel(row.next)},{' '}
+                    {formatTimeSpan(row.next.start_at, row.next.end_at, zone)}
                     {localDateOf(Date.parse(row.next.start_at), zone) !== localDateOf(now, zone)
                       ? ` (${formatDateLong(localDateOf(Date.parse(row.next.start_at), zone))})`
                       : null}
@@ -101,7 +105,7 @@ export default async function BoardPage({ params }: { params: Promise<{ token: s
                 <ul className="mt-2 text-xl">
                   {row.laterToday.map((b) => (
                     <li key={b.uid}>
-                      {formatTimeSpan(b.start_at, b.end_at, zone)}: {b.title}
+                      {formatTimeSpan(b.start_at, b.end_at, zone)}: {heldLabel(b)}
                     </li>
                   ))}
                 </ul>

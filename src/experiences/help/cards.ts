@@ -467,7 +467,7 @@ export const HELP_CARDS: readonly HelpCard[] = [
       'Leave it blank to show "Booked".',
       'Tap "Book" or "Save changes".',
     ],
-    note: 'The title, the contact name and the note are never shown in public.',
+    note: 'The title, the contact name and the note are never shown in public. It shows only on the links where an admin turned public names on.',
   },
   {
     slug: 'ask-for-a-space',
@@ -805,9 +805,10 @@ export const HELP_CARDS: readonly HelpCard[] = [
       'Under "Schedule link", "Calendar feed" or "Display board", tap "Turn on".',
       'Tap "Copy" and share the address. It is shown only once.',
       'Lost it, or shared it with the wrong people? Tick the box and tap "Make a new link". The old address stops working.',
-      'Tap "Turn off" to stop it. Untick "Show public names" to show "Booked" for everything.',
+      'Public names are off at first. Tick "Show public names" and tap "Save" to show each booking\'s "Public name".',
+      'Tap "Turn off" to stop it. Changes show on the public pages within a minute.',
     ],
-    note: 'Only the space, the time and the public name show. Never the title or the contact.',
+    note: 'Only the space, the time and the public name show. Never the title or the contact. Anyone who can edit bookings can set a public name.',
   },
   {
     slug: 'space-requests',

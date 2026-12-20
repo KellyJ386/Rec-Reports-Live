@@ -4,8 +4,8 @@
 //
 // What a visitor may see is decided by public.public_facility_schedule in the database: the
 // location name and time zone, active space names, and per confirmed booking an opaque uid, the
-// space, the start and end and the public name or "Booked". Never a private title, a contact, a
-// kind or an id. The answer schema below strips any other key, so a page can only ever render
+// space, the start and end and the public name or "Booked" (and, for a space held by its booked
+// parent, the parent space's name: ADR-0006). Never a private title, a contact, a kind or an id. The answer schema below strips any other key, so a page can only ever render
 // those fields even if the database answer grew.
 import { z } from 'zod';
 import { btrim, charLength } from '@/domains/forms';
@@ -104,6 +104,11 @@ export const publicBookingSchema = z.object({
   start_at: instant,
   end_at: instant,
   title: z.string(),
+  /**
+   * Set only on the row of a space held by its booked parent (schedule and board links, no space
+   * filter; ADR-0006): the parent space's name. The booking itself is the parent's row.
+   */
+  held_by: z.string().nullable().default(null),
 });
 export type PublicBooking = z.infer<typeof publicBookingSchema>;
 
@@ -154,12 +159,36 @@ export function feedTokenOf(file: string): string | null {
 
 // ---- grouping ----
 
-export type PublicDay = { date: string; bookings: PublicBooking[] };
+/** A booking on the schedule link, with the spaces it also holds (a gym booking holds its courts). */
+export type PublicDayBooking = PublicBooking & { holds: string[] };
+export type PublicDay = { date: string; bookings: PublicDayBooking[] };
 
-/** Bookings by the local date they start on, in time order (days without bookings left out). */
+/** The text a held space shows on the board: "In use (Full gym)", or the public name and the parent. */
+export function heldLabel(b: PublicBooking): string {
+  if (!b.held_by) return b.title;
+  return b.title === BOOKED ? `In use (${b.held_by})` : `${b.title} (${b.held_by})`;
+}
+
+/**
+ * Bookings by the local date they start on, in time order (days without bookings left out). The
+ * rows of held spaces are not listed on their own: their names go in the `holds` of the parent's
+ * booking (same start, end and parent space), so a gym booking reads "Gym (also Court A, Court B)".
+ */
 export function groupPublicByDay(schedule: PublicSchedule): PublicDay[] {
-  const days = new Map<string, PublicBooking[]>();
-  const sorted = [...schedule.bookings].sort(
+  const days = new Map<string, PublicDayBooking[]>();
+  const own: PublicDayBooking[] = schedule.bookings
+    .filter((b) => !b.held_by)
+    .map((b) => ({ ...b, holds: [] }));
+  for (const h of schedule.bookings) {
+    if (!h.held_by) continue;
+    const parent = own.find(
+      (b) => b.space === h.held_by && b.start_at === h.start_at && b.end_at === h.end_at,
+    );
+    if (parent) parent.holds.push(h.space);
+    else own.push({ ...h, title: heldLabel(h), holds: [] });
+  }
+  for (const b of own) b.holds.sort((x, y) => x.localeCompare(y));
+  const sorted = [...own].sort(
     (a, b) => Date.parse(a.start_at) - Date.parse(b.start_at) || a.space.localeCompare(b.space),
   );
   for (const b of sorted) {
@@ -188,7 +217,9 @@ export type BoardRow = {
 
 /**
  * One row per active space (in the database's order), with what is on now, what is next, and the
- * rest of today. A booking of a space that is not listed (archived since) gets its own row.
+ * rest of today. A booking of a space that is not listed (archived since) gets its own row. A space
+ * held by its booked parent (ADR-0006) has that booking in its row too (`held_by` set), so it never
+ * shows "Free" while the parent is booked; show it with heldLabel.
  */
 export function boardRows(schedule: PublicSchedule, nowMs: number): BoardRow[] {
   const zone = schedule.time_zone;

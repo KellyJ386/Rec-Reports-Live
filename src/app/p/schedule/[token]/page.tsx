@@ -46,7 +46,8 @@ export default async function PublicSchedulePage({
               {day.bookings.map((b) => (
                 <li key={b.uid}>
                   <strong>{formatTimeSpan(b.start_at, b.end_at, schedule.time_zone)}</strong>{' '}
-                  {b.space}: {b.title}
+                  {b.space}
+                  {b.holds.length > 0 ? ` (also ${b.holds.join(', ')})` : null}: {b.title}
                 </li>
               ))}
             </ul>

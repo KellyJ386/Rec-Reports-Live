@@ -20,6 +20,7 @@ const schedule: PublicSchedule = {
       start_at: '2026-12-22T03:00:00+00:00',
       end_at: '2026-12-22T04:00:00+00:00',
       title: 'Booked',
+      held_by: null,
     },
     {
       uid: UID,
@@ -28,6 +29,7 @@ const schedule: PublicSchedule = {
       start_at: '2026-12-21T23:00:00+00:00',
       end_at: '2026-12-22T00:00:00+00:00',
       title: 'Open gym, all ages\\fun\nnew line',
+      held_by: null,
     },
   ],
 };
@@ -101,5 +103,20 @@ describe('buildIcs', () => {
   });
   it('has no event for an empty answer', () => {
     expect(buildIcs({ ...schedule, bookings: [] })).not.toContain('VEVENT');
+  });
+});
+
+describe('buildIcs and held spaces', () => {
+  it('one event per booking: a held space row is left out', () => {
+    const b = schedule.bookings[0]!;
+    const out = buildIcs({
+      ...schedule,
+      bookings: [
+        { ...b, held_by: null },
+        { ...b, uid: 'e'.repeat(64), space: 'Court A', held_by: 'Gym' },
+      ],
+    });
+    expect(out.match(/BEGIN:VEVENT/g)).toHaveLength(1);
+    expect(out).not.toContain('Court A');
   });
 });

@@ -4,6 +4,7 @@ import {
   bookingPublicTitleSchema,
   feedTokenOf,
   groupPublicByDay,
+  heldLabel,
   isTokenShape,
   parsePublicSchedule,
   publicLinkOptionsSchema,
@@ -148,5 +149,52 @@ describe('grouping', () => {
   it('board: a booking of a space no longer listed still shows', () => {
     const rows = boardRows({ ...schedule, spaces: [] }, Date.parse(schedule.generated_at));
     expect(rows.map((r) => r.space).sort()).toEqual(['Gym', 'Pool']);
+  });
+});
+
+describe('held spaces (ADR-0006, review fix M2)', () => {
+  const start = '2026-12-20T17:00:00+00:00';
+  const end = '2026-12-20T18:00:00+00:00';
+  const held = parsePublicSchedule({
+    ...answer,
+    spaces: [
+      { key: 1, name: 'Full gym' },
+      { key: 2, name: 'Court A' },
+      { key: 3, name: 'Court B' },
+    ],
+    bookings: [
+      { ...booking('a', 'Full gym', start, end, 'Open gym'), held_by: null },
+      { ...booking('b', 'Court A', start, end, 'Open gym'), held_by: 'Full gym' },
+      { ...booking('c', 'Court B', start, end, 'Booked'), held_by: 'Full gym' },
+    ],
+  }) as PublicSchedule;
+  const now = Date.parse('2026-12-20T17:30:00+00:00');
+
+  it('a held court is in use on the board, never Free', () => {
+    const rows = boardRows(held, now);
+    expect(rows.map((r) => r.space)).toEqual(['Full gym', 'Court A', 'Court B']);
+    expect(rows.every((r) => r.now !== null)).toBe(true);
+    expect(rows.map((r) => (r.now ? heldLabel(r.now) : 'Free'))).toEqual([
+      'Open gym',
+      'Open gym (Full gym)',
+      'In use (Full gym)',
+    ]);
+  });
+  it('the schedule link lists the booking once, with the spaces it holds', () => {
+    const days = groupPublicByDay(held);
+    expect(days[0]?.bookings).toHaveLength(1);
+    expect(days[0]?.bookings[0]?.space).toBe('Full gym');
+    expect(days[0]?.bookings[0]?.holds).toEqual(['Court A', 'Court B']);
+  });
+  it('a held row without its parent row still shows, labelled', () => {
+    const only = { ...held, bookings: held.bookings.filter((b) => b.held_by !== null) };
+    const days = groupPublicByDay(only);
+    expect(days[0]?.bookings.map((b) => b.title)).toEqual([
+      'Open gym (Full gym)',
+      'In use (Full gym)',
+    ]);
+  });
+  it('an answer without held_by reads as not held', () => {
+    expect(parsePublicSchedule(answer)?.bookings.every((b) => b.held_by === null)).toBe(true);
   });
 });

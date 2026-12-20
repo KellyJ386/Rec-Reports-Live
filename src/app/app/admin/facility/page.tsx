@@ -368,6 +368,11 @@ export default async function AdminFacilityPage({
           space, the time and the public name, or &quot;Booked&quot;. Never the title, the contact
           or the note.
         </p>
+        <p>
+          Public names are off until you turn them on for a link. A public name is the
+          booking&apos;s &quot;Public name&quot;, which anyone who can edit bookings can fill in.
+          Changes show on the public pages within a minute.
+        </p>
         {!links.ok ? <ErrorMessage message={links.message} /> : null}
         {PUBLIC_LINK_KINDS.map((kind) => (
           <PublicLinkSection
@@ -444,9 +449,10 @@ function PublicLinkSection({
               type="checkbox"
               name="show_public_titles"
               value="yes"
-              defaultChecked={row?.show_public_titles ?? true}
+              defaultChecked={row?.show_public_titles ?? false}
             />{' '}
-            Show public names (otherwise every booking shows &quot;Booked&quot;)
+            Show public names (each booking&apos;s &quot;Public name&quot;; when off, every booking
+            shows &quot;Booked&quot;)
           </label>
         </p>
         {kind === 'schedule' ? (

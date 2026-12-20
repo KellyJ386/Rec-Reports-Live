@@ -6,7 +6,7 @@
 begin;
 -- Needed by `supabase test db` (a no-op if pgTAP is already there, as in scripts/db/test-local.sh).
 create extension if not exists pgtap with schema extensions;
-select plan(76);
+select plan(92);
 
 
 -- Independent of supabase/seed.sql: clear the mock Phase 2 business rows a seeded database may hold, so counts below see only this file's rows.
@@ -361,6 +361,17 @@ select pg_temp.v(format('public.set_booking_public_title(%L::uuid, %L)', pg_temp
 select pg_temp.issue('sched_a1', 'loc_a1', 'schedule');
 select pg_temp.issue('feed_a1', 'loc_a1', 'feed');
 select pg_temp.issue('board_a1', 'loc_a1', 'board');
+-- Public names are off until an admin turns them on (20261225000100 review fix L2).
+select pg_temp.act_as('postgres');
+select is((select string_agg(l.kind || '=' || l.show_public_titles, ', ' order by l.kind) from public.facility_public_links l
+           where l.location_id = pg_temp.id('loc_a1')),
+  'board=false, feed=false, schedule=false', 'a new link hides public names by default');
+select pg_temp.act_as('anon');
+select is((select string_agg(distinct e ->> 'title', ', ') from jsonb_array_elements(pg_temp.pubj(pg_temp.tok('feed_a1'), 'feed') -> 'bookings') e),
+  'Booked', 'so the booking with a public name still shows as Booked');
+select pg_temp.act_as('u_manager_a1');
+select pg_temp.v(format('public.set_public_link_options(%L::uuid, %L, true, 14)', pg_temp.id('loc_a1'), k))
+from unnest(array['schedule', 'feed', 'board']) k;
 select pg_temp.act_as('u_orgadmin_a');
 select pg_temp.v(pg_temp.bkc('loc_a2', 'hall_a2', 'Private A2 party', 28, 29, 'Kim Other'));
 select pg_temp.issue('sched_a2', 'loc_a2', 'schedule');
@@ -378,11 +389,11 @@ select pg_temp.act_as('anon');
 select is(pg_temp.pubj(pg_temp.tok('sched_a1'), 'schedule') ->> 'location', 'A1 Arena', 'the schedule link names its location');
 select is(pg_temp.pubj(pg_temp.tok('sched_a1'), 'schedule') ->> 'time_zone', 'America/New_York', 'and its time zone');
 select is((select string_agg(e ->> 'space' || ': ' || (e ->> 'title'), ', ' order by e ->> 'start_at')
-           from jsonb_array_elements(pg_temp.pubj(pg_temp.tok('sched_a1'), 'schedule') -> 'bookings') e),
+           from jsonb_array_elements(pg_temp.pubj(pg_temp.tok('sched_a1'), 'schedule') -> 'bookings') e where e ->> 'held_by' is null),
   'Gym: Open gym, Court A: Booked', 'the confirmed bookings: the public name, or Booked; the cancelled one is not there');
 select is((select string_agg(k, ',' order by k) from jsonb_array_elements(pg_temp.pubj(pg_temp.tok('sched_a1'), 'schedule') -> 'bookings') e,
                   jsonb_object_keys(e) k group by e ->> 'uid' limit 1),
-  'end_at,space,space_key,start_at,title,uid', 'each booking has exactly: uid, space, space_key, start, end, title');
+  'end_at,held_by,space,space_key,start_at,title,uid', 'each booking has exactly: uid, space, space_key, start, end, title, held_by');
 select is((select string_agg(k, ',' order by k) from jsonb_object_keys(pg_temp.pubj(pg_temp.tok('sched_a1'), 'schedule')) k),
   'bookings,from,generated_at,kind,location,spaces,time_zone,to,truncated', 'and the answer has exactly these keys');
 select is((select string_agg(e ->> 'name', ', ' order by (e ->> 'key')::int) from jsonb_array_elements(pg_temp.pubj(pg_temp.tok('sched_a1'), 'schedule') -> 'spaces') e
@@ -409,12 +420,67 @@ select is((select string_agg(o.k, ', ') from outs o where o.body like '%' || pg_
   'no answer holds a space, location or organization id');
 select is((select string_agg(k, ', ') from outs where body ~* '(A2 Hall|B Hall|B1 Pool|A2 Centre)'), null,
   'no answer holds a space or location of another location or organization');
-select is((select count(distinct e ->> 'uid') from outs o, jsonb_array_elements(o.body::jsonb -> 'bookings') e where o.k in ('schedule', 'feed')), 2::bigint,
+select is((select count(distinct e ->> 'uid') from outs o, jsonb_array_elements(o.body::jsonb -> 'bookings') e
+           where o.k in ('schedule', 'feed') and e ->> 'held_by' is null), 2::bigint,
   'the uid of a booking is the same in the schedule and the feed');
 select matches((select e ->> 'uid' from jsonb_array_elements(pg_temp.pubj(pg_temp.tok('feed_a1'), 'feed') -> 'bookings') e limit 1),
   '^[0-9a-f]{64}$', 'a uid is 64 hex characters');
 select is((select e ->> 'uid' from jsonb_array_elements(pg_temp.pubj(pg_temp.tok('feed_a1'), 'feed') -> 'bookings') e where e ->> 'title' = 'Open gym'),
   encode(sha256(convert_to('rec-reports-booking:' || pg_temp.bid('Private Alpha')::text, 'UTF8')), 'hex'), 'the uid is the hash of the booking id (stable)');
+
+-- ADR-0006 holds without a space filter (review fix M2): the courts held by the gym booking are in use, not free.
+select pg_temp.act_as('anon');
+select is((select string_agg(e ->> 'space' || ': ' || (e ->> 'title') || ' (' || (e ->> 'held_by') || ')', ', ' order by e ->> 'space')
+           from jsonb_array_elements(pg_temp.pubj(pg_temp.tok('board_a1'), 'board') -> 'bookings') e where e ->> 'held_by' is not null),
+  'Court A: Open gym (Gym), Court B: Open gym (Gym)', 'the board: each court the gym booking holds has its own row, held by Gym');
+select is((select string_agg(e ->> 'space', ', ' order by e ->> 'space')
+           from jsonb_array_elements(pg_temp.pubj(pg_temp.tok('sched_a1'), 'schedule') -> 'bookings') e where e ->> 'held_by' = 'Gym'),
+  'Court A, Court B', 'the schedule link too');
+select is((select count(*) from jsonb_array_elements(pg_temp.pubj(pg_temp.tok('board_a1'), 'board') -> 'bookings') e
+           where e ->> 'held_by' is not null and e ->> 'start_at' <> to_jsonb((pg_temp.b('Private Alpha')).start_at) #>> '{}'), 0::bigint,
+  'a held row has the parent booking''s times');
+select is((select e ->> 'uid' from jsonb_array_elements(pg_temp.pubj(pg_temp.tok('board_a1'), 'board') -> 'bookings') e where e ->> 'space' = 'Court B'),
+  encode(sha256(convert_to('rec-reports-booking:' || pg_temp.bid('Private Alpha')::text || ':' || pg_temp.id('court_b')::text, 'UTF8')), 'hex'),
+  'a held row''s uid is the hash of the booking id and the held space id (no id leaves)');
+select is((select (e -> 'space_key') is not null and jsonb_typeof(e -> 'space_key') = 'number'
+           from jsonb_array_elements(pg_temp.pubj(pg_temp.tok('board_a1'), 'board') -> 'bookings') e
+           where e ->> 'space' = 'Court A' and e ->> 'held_by' is not null),
+  true, 'and the held space''s key');
+select is((select count(*) from jsonb_array_elements(pg_temp.pubj(pg_temp.tok('feed_a1'), 'feed') -> 'bookings') e where e ->> 'held_by' is not null),
+  0::bigint, 'the whole-location feed lists each booking once (no held rows)');
+select is((select count(*) from jsonb_array_elements(pg_temp.pubj(pg_temp.tok('feed_a1'), 'feed', pg_temp.id('court_a')) -> 'bookings') e
+           where e ->> 'held_by' is not null), 0::bigint, 'a per-space feed lists the parent''s booking itself, as before');
+select is((select count(*) from jsonb_array_elements(pg_temp.pubj(pg_temp.tok('board_a1'), 'board') -> 'bookings') e where e ->> 'space' = 'Court B'
+           and e ->> 'held_by' is null), 0::bigint, 'the cancelled Court B booking still does not show');
+select pg_temp.act_as('u_manager_a1');
+select pg_temp.v(format('public.set_public_link_options(%L::uuid, %L, false, 14)', pg_temp.id('loc_a1'), 'board'));
+select pg_temp.act_as('anon');
+select is((select string_agg(distinct e ->> 'title', ', ') from jsonb_array_elements(pg_temp.pubj(pg_temp.tok('board_a1'), 'board') -> 'bookings') e
+           where e ->> 'held_by' is not null), 'Booked', 'a held row follows the link''s public-name option');
+select pg_temp.act_as('u_manager_a1');
+select pg_temp.v(format('public.set_public_link_options(%L::uuid, %L, true, 14)', pg_temp.id('loc_a1'), 'board'));
+select pg_temp.act_as('postgres');
+-- (an archive the booking rules would refuse now; skipped triggers simulate one made before the booking)
+set local session_replication_role = replica;
+update public.spaces set archived_at = now() where id = pg_temp.id('court_b');
+set local session_replication_role = origin;
+select pg_temp.act_as('anon');
+select is((select string_agg(e ->> 'space', ', ') from jsonb_array_elements(pg_temp.pubj(pg_temp.tok('board_a1'), 'board') -> 'bookings') e
+           where e ->> 'held_by' is not null), 'Court A', 'an archived held space gets no row');
+select pg_temp.act_as('postgres');
+set local session_replication_role = replica;
+update public.spaces set archived_at = null where id = pg_temp.id('court_b');
+set local session_replication_role = origin;
+select pg_temp.act_as('u_manager_a1');
+select pg_temp.v(pg_temp.bkc('loc_a1', 'gym', 'Private Delta', 40, 41));
+select pg_temp.act_as('anon');
+select is((select count(*) from jsonb_array_elements(pg_temp.pubj(pg_temp.tok('board_a1'), 'board') -> 'bookings') e where e ->> 'held_by' is not null),
+  4::bigint, '(a second gym booking holds both courts too)');
+select pg_temp.act_as('u_manager_a1');
+select pg_temp.v(format('public.cancel_booking(%L::uuid)', pg_temp.bid('Private Delta')));
+select pg_temp.act_as('anon');
+select is((select count(*) from jsonb_array_elements(pg_temp.pubj(pg_temp.tok('board_a1'), 'board') -> 'bookings') e where e ->> 'held_by' is not null),
+  2::bigint, 'a cancelled parent booking holds nothing on the board');
 
 -- Another location's link shows only that location.
 select pg_temp.act_as('anon');
@@ -563,18 +629,26 @@ select pg_temp.act_as('postgres');
 alter table public.bookings drop column source;
 
 -- ===========================================================================
--- Rate limit per token: 300 answers a minute, then PT429
+-- Rate limit per token: 1,200 answers a minute (a backstop behind the app's cache), then PT429
 -- ===========================================================================
 select pg_temp.reset_limits();
 select pg_temp.act_as('anon');
-select is((select count(*) from generate_series(1, 300) g where pg_temp.pubj(pg_temp.tok('board_a1'), 'board') is not null), 300::bigint,
-  '300 answers in a minute for one token are allowed');
-select matches(pg_temp.pub(pg_temp.tok('board_a1'), 'board'), '^ERR PT429 slow down', 'the 301st is refused with PT429');
+select is((select count(*) from generate_series(1, 1200) g where pg_temp.pubj(pg_temp.tok('board_a1'), 'board') is not null), 1200::bigint,
+  '1,200 answers in a minute for one token are allowed');
+select matches(pg_temp.pub(pg_temp.tok('board_a1'), 'board'), '^ERR PT429 slow down', 'the 1,201st is refused with PT429');
+select is((select count(*) from generate_series(1, 50) g
+           where pg_temp.pub(pg_temp.tok('feed_a1'), 'feed', gen_random_uuid()) = ''), 50::bigint,
+  'made-up space ids on a feed get the same null');
 select matches(pg_temp.pub(pg_temp.tok('feed_a1'), 'feed'), '^[{]', 'another token of the same location is not affected');
 select is(pg_temp.pub(rpad('Z', 43, 'q'), 'board'), '', 'an unknown token still gets the same null (it is never counted)');
 select pg_temp.act_as('postgres');
 select is((select count(*) from private.rate_limit_counters where bucket = 'public_link'), 2::bigint,
   'only the two known tokens have a counter (unknown tokens write nothing)');
+select is((select c.hits from private.rate_limit_counters c where c.bucket = 'public_link'
+           and c.key_hash = extensions.hmac(convert_to('public_link', 'UTF8') || '\x00'::bytea
+                                            || convert_to(encode(sha256(convert_to(pg_temp.tok('feed_a1'), 'UTF8')), 'hex'), 'UTF8'),
+                                            (select r.secret from private.rate_limit_secret r), 'sha256')), 1,
+  'and the made-up space ids cost the feed''s budget nothing (only its one real answer counted)');
 select pg_temp.act_as('u_manager_a1');
 select pg_temp.issue('board_a1', 'loc_a1', 'board');
 select pg_temp.act_as('anon');

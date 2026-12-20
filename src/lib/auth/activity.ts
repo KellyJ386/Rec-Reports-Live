@@ -96,5 +96,13 @@ export function stampsActivity(pathname: string): boolean {
 /** The public schedule link, display board and calendar feed: no sign-in, no activity. */
 export const PUBLIC_VIEW_PREFIXES = ['/p/', '/board/', '/feeds/'] as const;
 
+/**
+ * The public views. The proxy returns before reading or writing any auth cookie for them: no
+ * session refresh, no idle check, no admin-tier lookup, no stamp (review fix L1).
+ */
+export function isPublicViewPath(pathname: string): boolean {
+  return PUBLIC_VIEW_PREFIXES.some((p) => pathname.startsWith(p));
+}
+
 export const IDLE_SIGN_IN_PATH = '/sign-in?reason=idle';
 export const IDLE_NOTE = 'You were signed out after 30 minutes without activity. Sign in again.';
