@@ -22,6 +22,10 @@ const ENTRY_DIRS = [
   'app/app/incidents/[id]',
   'app/app/report',
 ];
+// Pages inside those folders that are not about accidents and may work offline (Phase 14). They
+// are not entries: they are scanned anyway if any accident file imports them (reachable() follows
+// every import), and the last test below proves they never reach accident code.
+const NOT_ACCIDENT_DIRS = ['app/app/report/problem'];
 const ENTRY_FILES = [
   'experiences/incidents/accident-fields.tsx',
   'experiences/incidents/restricted-section.tsx',
@@ -38,10 +42,12 @@ const FORBIDDEN: readonly [string, RegExp][] = [
   ['a dynamic import of offline code', /import\s*\(\s*[^)]*offline/],
 ];
 
+const excluded = new Set(NOT_ACCIDENT_DIRS.map((d) => join(SRC, d)));
+
 function filesIn(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
     const full = join(dir, name);
-    if (statSync(full).isDirectory()) return filesIn(full);
+    if (statSync(full).isDirectory()) return excluded.has(full) ? [] : filesIn(full);
     return /\.(ts|tsx)$/.test(name) && !name.endsWith('.test.ts') ? [full] : [];
   });
 }
@@ -114,6 +120,21 @@ describe('accidents keep nothing on the phone', () => {
     expect(hits).toEqual([]);
   });
 
+  it('the only folders left out of the scan exist and hold no accident file', () => {
+    for (const d of NOT_ACCIDENT_DIRS) {
+      const full = join(SRC, d);
+      expect(existsSync(full), d).toBe(true);
+      expect(
+        entries.some((e) => e.startsWith(full)),
+        d,
+      ).toBe(false);
+      const text = readdirSync(full)
+        .map((n) => readFileSync(join(full, n), 'utf8'))
+        .join('\n');
+      expect(text, d).not.toMatch(/accident/i);
+    }
+  });
+
   it('the guard would catch storage in an accident file', () => {
     const sample = "await indexedDB.open('x'); localStorage.setItem('a', 'b'); caches.open('c')";
     const caught = FORBIDDEN.filter(([, p]) => p.test(sample)).map(([w]) => w);
@@ -132,6 +153,47 @@ describe('accidents keep nothing on the phone', () => {
     expect(
       [..."x = import('./a'); y = import(`./b`)".matchAll(DYNAMIC_IMPORT)].map((m) => m[1]),
     ).toEqual(['./a', './b']);
+  });
+});
+
+describe('the Phase 14 offline forms never reach accident code', () => {
+  // The log, headcount and problem report pages queue on the phone, and so do their form readers
+  // and the sync route. None of them may pull in the accident form, the restricted section or the
+  // accident Server Actions, or a file under the accident screens.
+  const offlineEntries = [
+    'app/app/log/page.tsx',
+    'app/app/headcounts/page.tsx',
+    'app/app/report/problem/page.tsx',
+    'experiences/employee/log-input.ts',
+    'experiences/employee/headcount-input.ts',
+    'experiences/employee/problem-input.ts',
+    'experiences/offline/offline-fill-form.tsx',
+    'experiences/offline/queue-panel.tsx',
+    'lib/offline/queue-logic.ts',
+  ].map((f) => join(SRC, f));
+  const reached = reachable(offlineEntries);
+  const accidentFiles = [
+    'experiences/incidents/accident-fields.tsx',
+    'experiences/incidents/restricted-section.tsx',
+    'experiences/employee/actions/reports.ts',
+  ].map((f) => join(SRC, f));
+  const accidentDirs = ['app/app/accidents', 'app/app/admin/accidents'].map((d) => join(SRC, d));
+
+  it('scans real files', () => {
+    for (const f of offlineEntries) expect(existsSync(f), f).toBe(true);
+    expect(reached).toContain(join(SRC, 'experiences/offline/offline-fill-form.tsx'));
+    expect(reached).toContain(join(SRC, 'experiences/employee/actions/log.ts'));
+  });
+
+  it('reaches no accident file', () => {
+    const hits = reached.filter(
+      (f) => accidentFiles.includes(f) || accidentDirs.some((d) => f.startsWith(d)),
+    );
+    expect(hits.map((f) => relative(SRC, f))).toEqual([]);
+  });
+
+  it('the accident screens reach none of the Phase 14 offline pages', () => {
+    for (const f of offlineEntries.slice(0, 3)) expect(scanned).not.toContain(f);
   });
 });
 
@@ -156,6 +218,11 @@ describe('the service worker never keeps an accident page', () => {
       '/app/incidents/new',
       '/app/incidents/11111111-1111-4111-8111-111111111111',
       '/app/admin',
+      // Phase 14: these forms queue on the phone, but their pages are never kept.
+      '/app/log',
+      '/app/headcounts',
+      '/app/report',
+      '/app/report/problem',
       '/app/checklists/now',
       '/app/checklists/now/11111111-1111-4111-8111-111111111111',
       '/api/offline-sync',

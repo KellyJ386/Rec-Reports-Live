@@ -13,23 +13,25 @@ import {
   bad,
   fromResult,
   guid,
-  optionalGuid,
   str,
   zodProblem,
   type AdminFormState,
 } from '@/experiences/admin/actions/helpers';
 import { blankToNull } from '@/experiences/maintenance/form';
+import { problemFromForm } from '@/experiences/employee/problem-input';
 import {
   addWorkOrderUpdate,
   getWorkOrder,
-  problemReportSchema,
   reportProblem,
   workOrderNoteSchema,
 } from '@/domains/maintenance';
 
 const HOME = '/app/maintenance';
 
-/** Report a problem. A repeat with the same submission id is the same report. */
+/**
+ * Report a problem. A repeat with the same submission id is the same report. The form is read by
+ * problemFromForm, which the offline sync uses too.
+ */
 export async function reportProblemAction(
   _previous: AdminFormState,
   formData: FormData,
@@ -38,19 +40,9 @@ export async function reportProblemAction(
   const locationId = guid(formData, 'location_id');
   if (!locationId) return bad(formData, BAD_ID);
   await requireModulePermission(orgId, locationId, 'maintenance', 'edit');
-  const spaceId = optionalGuid(formData, 'space_id');
-  const assetId = optionalGuid(formData, 'asset_id');
-  if (spaceId === undefined || assetId === undefined) return bad(formData, BAD_ID);
-  const parsed = problemReportSchema.safeParse({
-    location_id: locationId,
-    summary: str(formData, 'summary'),
-    urgency: str(formData, 'urgency') || 'normal',
-    space_id: spaceId,
-    asset_id: assetId,
-    client_submission_id: str(formData, 'client_submission_id').trim(),
-  });
-  if (!parsed.success) return zodProblem(formData, parsed.error);
-  const result = await reportProblem(parsed.data);
+  const parsed = problemFromForm(formData, { locationId });
+  if (!parsed.ok) return bad(formData, parsed.message);
+  const result = await reportProblem(parsed.value);
   if (!result.ok) return bad(formData, result.message);
   revalidatePath(HOME, 'layout');
   redirect(`${HOME}?reported=1`);

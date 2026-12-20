@@ -87,6 +87,26 @@ export async function getEntry(orgId: string, id: string): Promise<Result<EntryR
   return done(error, data ?? null);
 }
 
+/**
+ * The entry this person already wrote with this submission id, if any: an offline replay that
+ * already arrived (slice 5d pattern, Phase 14). RLS applies.
+ */
+export async function findEntryBySubmission(
+  orgId: string,
+  personId: string,
+  clientSubmissionId: string,
+): Promise<Result<string | null>> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from('daily_log_entries')
+    .select('id')
+    .eq('organization_id', orgId)
+    .eq('author_person_id', personId)
+    .eq('client_submission_id', clientSubmissionId)
+    .maybeSingle();
+  return done(error, data ? data.id : null);
+}
+
 export async function listCategories(
   orgId: string,
   includeArchived = false,

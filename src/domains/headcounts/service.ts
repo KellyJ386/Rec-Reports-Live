@@ -73,6 +73,26 @@ export async function listPoints(
   });
 }
 
+/**
+ * The count this person already entered with this submission id, if any: an offline replay that
+ * already arrived (slice 5d pattern, Phase 14). RLS applies.
+ */
+export async function findCountBySubmission(
+  orgId: string,
+  personId: string,
+  clientSubmissionId: string,
+): Promise<Result<string | null>> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from('headcounts')
+    .select('id')
+    .eq('organization_id', orgId)
+    .eq('entered_by_person_id', personId)
+    .eq('client_submission_id', clientSubmissionId)
+    .maybeSingle();
+  return done(error, data ? data.id : null);
+}
+
 /** Enter a count. A repeat with the same submission id returns the first count's id. */
 export async function recordCount(input: CountRecord): Promise<Result<string>> {
   const supabase = await createClient();

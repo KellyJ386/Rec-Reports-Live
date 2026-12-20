@@ -7,7 +7,10 @@ import { currentTimeMs } from '@/experiences/employee/clock';
 import { chooseStaffPlace } from '@/experiences/employee/places';
 import { recordCountAction } from '@/experiences/employee/actions/headcounts';
 import { newSubmissionId } from '@/experiences/checklists/ids';
-import { FillForm } from '@/experiences/checklists/fill-form';
+import { OfflineFillForm } from '@/experiences/offline/offline-fill-form';
+import { OfflineSetup } from '@/experiences/offline/offline-setup';
+import { QueuePanel } from '@/experiences/offline/queue-panel';
+import { getSessionContext } from '@/lib/auth';
 import { loadNames, nameOf } from '@/experiences/schedule/lookups';
 import { dayBoundsUtc, listCounts, listPoints } from '@/domains/headcounts';
 import { listSpaces } from '@/domains/resources';
@@ -24,6 +27,7 @@ export default async function HeadcountsPage({
 }) {
   const { orgId, access } = await requireStaffArea();
   if (!access.headcounts) notFound();
+  const { userId } = await getSessionContext();
   const sp = await searchParams;
   const choice = await chooseStaffPlace(orgId, 'headcounts', firstParam(sp.location));
   return (
@@ -33,6 +37,7 @@ export default async function HeadcountsPage({
       {choice.ok && choice.none ? <p>You cannot see headcounts at any location.</p> : null}
       {choice.ok && !choice.none ? (
         <CountsBody
+          userId={userId}
           orgId={orgId}
           choice={choice}
           page={parsePage(sp.page)}
@@ -44,11 +49,14 @@ export default async function HeadcountsPage({
 }
 
 async function CountsBody({
+  userId,
   orgId,
   choice,
   page,
   added,
 }: {
+  /** The signed-in account: a count kept on this phone while offline is tagged with it. */
+  userId: string;
   orgId: string;
   choice: Extract<Awaited<ReturnType<typeof chooseStaffPlace>>, { none: false }>;
   page: number;
@@ -76,13 +84,26 @@ async function CountsBody({
 
   return (
     <>
+      <OfflineSetup owner={userId} />
+      <QueuePanel
+        owner={userId}
+        offlineText="Offline. New counts will send when you're back online."
+      />
       <LocationLinks places={places} currentId={location.id} path="/app/headcounts" />
       {added ? <p role="status">Count saved.</p> : null}
 
       {canEdit ? (
         <section className="card my-4 p-4">
           <h2 className="text-lg font-bold">Enter a count</h2>
-          <FillForm action={recordCountAction} submitLabel="Save count">
+          {/* Kept on this phone when there is no connection, with the time it was counted. */}
+          <OfflineFillForm
+            action={recordCountAction}
+            submitLabel="Save count"
+            owner={userId}
+            orgId={orgId}
+            kind="headcount"
+            freshAfterQueue
+          >
             <input type="hidden" name="location_id" value={location.id} />
             <input type="hidden" name="client_submission_id" value={newSubmissionId()} />
             <p>
@@ -132,7 +153,7 @@ async function CountsBody({
                 Note (optional) <input name="note" maxLength={500} />
               </label>
             </p>
-          </FillForm>
+          </OfflineFillForm>
         </section>
       ) : null}
 
