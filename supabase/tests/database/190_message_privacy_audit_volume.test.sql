@@ -1,11 +1,11 @@
 -- Phase 2 review fixes (000600 R3, R2d): message metadata is private. message.sent carries the message id only; message.* outbox
 -- rows are invisible to every tenant (platform admins included) and cannot be retried by them; audit rows of the person-private
--- tables and of the worker ledger are hidden from every tenant and platform admin (the server key still reads them); and worker
+-- tables and of the worker ledger are hidden from every tenant and platform admin (only the owner reads them; the server key has no table privilege since 20261221000100); and worker
 -- bookkeeping is no longer written to the audit log. Every deny has an allowed twin.
 begin;
 -- Needed by `supabase test db` (a no-op if pgTAP is already there, as in scripts/db/test-local.sh).
 create extension if not exists pgtap with schema extensions;
-select plan(91);
+select plan(94);
 
 -- Independent of supabase/seed.sql: clear the mock Phase 2 business rows a seeded database may hold, so counts below see only this file's rows.
 -- Triggers are skipped (replica role) so neither the audit log nor the append-only guards see the cleanup; children go first.
@@ -256,7 +256,7 @@ insert into orr values
   (6, 'u_staff_a1',     'aal2', 'staff A1 (sender of the message)',           '0',        '0'),
   (7, 'u_orgadmin_b',   'aal2', 'org admin B',                                '0',        '0'),
   (8, 'anon',           'aal2', 'anon',                                       '-1',       '-1'),
-  (9, 'service_role',   'aal2', 'the server key (the worker reads every event)', 'positive', 'positive');
+  (9, 'service_role',   'aal2', 'the server key (no table privilege since 20261221000100)', '-1', '-1');
 grant all on orr to public;
 create temp table orr_got (n int, ordinary bigint, msgs bigint);
 grant all on orr_got to public;
@@ -319,7 +319,8 @@ insert into ar values
   (3, 'u_manager_a1',  'aal2', 'manager A1 (audit view override; location-bound rows only)',   0, 0, 0),
   (4, 'u_locadmin_a1', 'aal2', 'location admin A1',         0, 0, 0),
   (5, 'u_orgadmin_b',  'aal2', 'org admin B',               0, 0, 0),
-  (6, 'service_role',  'aal2', 'the server key',           -9, 1, -9);
+  (6, 'postgres',      'aal2', 'the owner (SQL Editor)',   -9, 1, -9),
+  (7, 'service_role',  'aal2', 'the server key (no table privilege since 20261221000100)', -1, 0, -1);
 grant all on ar to public;
 create temp table ar_got (n int, hidden bigint, visible bigint, msg bigint);
 grant all on ar_got to public;
@@ -338,14 +339,15 @@ begin
   end loop;
   perform pg_temp.act_as('postgres');
 end $$;
-select is((select g.hidden from ar_got g where g.n = a.n), case when a.hidden = -9 then (select g.hidden from ar_got g where g.n = a.n) else 0::bigint end, 'audit_log, person-private tables: ' || a.note || case when a.hidden = -9 then ' (reads them: the server key sees everything)' else ' reads 0 rows' end)
+select is((select g.hidden from ar_got g where g.n = a.n), case when a.hidden = -9 then (select g.hidden from ar_got g where g.n = a.n) else a.hidden end, 'audit_log, person-private tables: ' || a.note || case when a.hidden = -9 then ' (reads them: the owner sees everything)' when a.hidden = -1 then ' cannot read the table' else ' reads 0 rows' end)
   from ar a order by a.n;
-select cmp_ok((select hidden from ar_got where n = 6), '>', 0::bigint, 'twin: the server key reads the hidden audit rows (so the 0 above is the policy, not an empty table)');
+select cmp_ok((select hidden from ar_got where n = 6), '>', 0::bigint, 'twin: the owner reads the hidden audit rows (so the 0 above is the policy, not an empty table)');
 select is((select g.visible > 0 from ar_got g where g.n = a.n), a.visible = 1, 'audit_log, ordinary rows (a profile change): ' || a.note || case when a.visible = 1 then ' reads them' else ' reads none' end)
   from ar a order by a.n;
 select is((select g.msg from ar_got g where g.n = a.n), 0::bigint, 'audit_log, the retry of a message event: ' || a.note || ' reads none')
   from ar a where a.n <= 5 order by a.n;
-select cmp_ok((select msg from ar_got where n = 6), '>', 0::bigint, 'twin: the server key reads the message-event audit row (it exists)');
+select cmp_ok((select msg from ar_got where n = 6), '>', 0::bigint, 'twin: the owner reads the message-event audit row (it exists)');
+select is((select msg from ar_got where n = 7), -1::bigint, 'audit_log: the server key cannot read the message-event audit row either (no privilege)');
 select pg_temp.act_as('u_orgadmin_a');
 select cmp_ok((select count(*) from public.audit_log where table_name = 'outbox_events'), '>', 0::bigint, 'twin: the org admin does read audit rows of ordinary outbox events (the retry of the task event)');
 select is((select count(*) from public.audit_log where table_name = 'outbox_events' and (new_row ->> 'type') = 'message.sent' or (old_row ->> 'type') = 'message.sent'), 0::bigint, 'but none of a message event, in the old or the new row');

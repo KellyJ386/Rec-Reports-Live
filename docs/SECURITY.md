@@ -24,6 +24,8 @@ Same model as RinkReports Pro (see `docs/REUSE_INVENTORY.md`):
 
 **Admin tier needs MFA (`aal2`)** (migration `20261112000100_auth_hardening`). Platform-admin status, and every assignment whose effective rank is >= 80 (admin at a location = 80, admin at organization scope = 90), count only when the session JWT has `aal` = `aal2` (`auth.jwt() ->> 'aal'`; Supabase Auth issues `aal1` after the first factor and `aal2` after a verified MFA challenge; a token without the claim is `aal1`). At `aal1` those grants are treated as if they did not exist: an admin-only user is a non-member (sees nothing, can do nothing), and someone who is admin at one location and staff at another keeps exactly the staff access. It is applied once, in the two cores everything else is built on: `private.my_assignments()` (the caller's assignments) and `private.person_effective_level()` when the person is the caller's own; plus `public.is_platform_admin()`. Every helper, policy, trigger and RPC inherits it. The threshold lives in `private.admin_tier_min_rank()` (80). A **target's** rank for the tier rule (`private.person_max_rank`) and `person_effective_permission` about **another** person are not affected, so an admin always counts at full rank as a target. `public.session_needs_mfa()` returns true when the caller holds admin-tier access that is suppressed right now, so the app can send them to the second-step screen. **Voluntary MFA** (since `20261112000600`): a user who has a verified factor (`auth.mfa_factors`, `status = 'verified'`) needs `aal2` for **any** grant to count, whatever their rank; at `aal1` they are a non-member everywhere and `session_needs_mfa()` is true for them. Same two cores (`private.user_has_verified_mfa(uid)` inside `my_assignments` and the caller's own `person_effective_level`). If `auth.mfa_factors` does not exist (the plain-Postgres stand-in), nobody has a verified factor, which equals the old rule. Consequences to know: an `aal1` admin-only user also cannot read their own messages and notifications or edit their own profile until they pass MFA (they are a non-member until then).
 
+**Restricted data needs aal2 for everyone** (since `20261221000200`). The rule above follows rank, so a person below the admin tier (a manager, or anyone given an `accidents` = `admin` override) would otherwise reach accident details at aal1. `get_accident_details`, `open_incident_photo` and `remove_incident_photo` on an accident, and `record_incident_export` of an accident, refuse at aal1 with 42501 `not allowed` and write nothing (no audit row, no read pass). The accident page says "Turn on two-step sign-in to open accident details." Module admin levels below the admin tier otherwise still work at aal1, as before.
+
 **Effective rank.** `roles.rank`, plus 10 when the assignment is organization scoped. So: org admin 90, location admin 80, manager 50, staff 10, custom 1-79, platform admin 100. A person's rank in scope is the highest of their assignments at org scope or at that location.
 
 **Effective permission** (`effective_permission(org, location, module)`), levels `none < view < edit < admin`:
@@ -57,7 +59,7 @@ Consequences: an org admin (90) can create and remove location admins (80) but n
 | `people`, `role_assignments`, `person_job_titles` | Org-scope assignment holders: everyone in the org. Location-scoped users: people holding an assignment at one of their own locations, plus themselves. People with no assignments are visible only to org-scope users. |
 | `accounts`, `user_permissions` | Own rows, plus people with `people_roles` = `admin` in scope (org scope: all; location: people assigned there) |
 | `audit_log` | `audit_log` >= `view`: at org scope every row of the org; at a location only rows whose `location_id` is that location |
-| `platform_admins` | Nobody but service_role |
+| `platform_admins` | Nobody through the API, service_role included (since `20261221000100`); only the owner in the SQL Editor |
 | `outbox_events`, `outbox_event_handlers` | Same rule as `audit_log` (`audit_log` >= `view`; org scope all events of the org, a location only events with that `location_id`; org-wide events need org scope). This is the "failed jobs" screen. |
 | `task_templates`, `workflow_rules` | `tasks` = `admin` at the row's location; an org-wide row (`location_id` null) by anyone with `tasks` = `admin` at org scope or at any location of the org |
 | `tasks`, `task_events` | `tasks` = `admin` at the location: every task there. `tasks` >= `view` at the location: tasks assigned to them; tasks with no person assigned and either no job title or a job title they hold there (title at that location or everywhere); unassigned tasks. History rows follow their task. |
@@ -83,7 +85,7 @@ Consequences: an org admin (90) can create and remove location admins (80) but n
 
 | Table | Insert | Update | Delete |
 | --- | --- | --- | --- |
-| `organizations` | service_role | org-scope admin, `name` only | service_role |
+| `organizations` | the owner in the SQL Editor (service_role until `20261221000100`) | org-scope admin, `name` only | the owner in the SQL Editor |
 | `organization_settings` | trigger | org-scope admin | no |
 | `locations` | org-scope admin | admin of that location or org-scope admin; changing `archived_at` (archive or restore) needs an org-scope admin (trigger) | no (archive) |
 | `space_kinds` | `locations_spaces` >= edit at org scope | same | no (archive) |
@@ -93,7 +95,7 @@ Consequences: an org admin (90) can create and remove location admins (80) but n
 | `job_titles` | org-scope admin | same | no (archive) |
 | `person_job_titles` | `people_roles` >= edit in scope, person visible | no | same as insert |
 | `people` | `people_roles` = admin at org scope (an unassigned person); everyone else onboards with `create_person_with_assignment` | tier rule | no (archive) |
-| `accounts` | service_role (invite flow) | tier rule, `disabled_at` only | tier rule |
+| `accounts` | service_role (invite flow; SELECT and INSERT are its only table privileges since `20261221000100`) | tier rule, `disabled_at` only | tier rule |
 | `role_assignments` | tier rule | no; use `replace_role_assignment` | tier rule; last assignment only by org scope |
 | `user_permissions` | tier rule | tier rule, `level` only | tier rule |
 | `audit_log`, `platform_admins`, `modules` | no | no | no |
@@ -116,7 +118,7 @@ Platform admins pass every policy through the helpers (support needs no service-
 
 **Error messages.** BEFORE triggers run before RLS, so they must not describe rows the caller can't see. The role-assignment and space-hierarchy triggers first refuse a signed-in caller who is not a member of the row's organization with `42501 not allowed`. A role that doesn't exist and a role from another organization both give `42501 not allowed`. Own-org messages name no keys. The `space_hours` exclusion constraint includes `organization_id` and `location_id`, so its DETAIL (which prints the conflicting row) can only show a row of the caller's own tenant. Any new BEFORE trigger, or any constraint whose error echoes another row, must follow the same rule.
 
-**Grants.** `anon` and `PUBLIC` have no privileges on any table or function. `authenticated` has only the table operations listed above, with column-level UPDATE grants (never `id`, `organization_id`, `location_id`, `slug`, `key`). `service_role` has select/insert/update/delete on Phase 1 tables but **no TRUNCATE, TRIGGER or REFERENCES** (also revoked in default privileges), and only SELECT on `audit_log`. Every audited table also has a `zz_audit_no_truncate` statement trigger that blocks TRUNCATE for every role, the owner included. Phase 2 tables are stricter for service_role: it has SELECT only on `outbox_events`, `outbox_event_handlers`, `tasks`, `task_events`, the communications tables and the notification tables, and writes them only through the worker functions, so no API key can skip a history row or an event, or forge an outbox row; it has select/insert/update/delete on `task_templates` and `workflow_rules` (configuration). Default privileges are revoked, so a new table or function is granted to nobody until a migration says so. Every new migration must: create the table, `enable row level security`, `revoke all ... from public, anon, authenticated`, grant exactly what its policies need, and attach the audit trigger. Phase 3 tables: `authenticated` and `service_role` have SELECT only; nobody has INSERT, UPDATE or DELETE. On `shifts`, `authenticated` has a column-level SELECT grant without the override and sweep columns (20261113000200); `service_role` keeps table-level SELECT.
+**Grants.** `anon` and `PUBLIC` have no privileges on any table or function. `authenticated` has only the table operations listed above, with column-level UPDATE grants (never `id`, `organization_id`, `location_id`, `slug`, `key`). `service_role` has select/insert/update/delete on Phase 1 tables but **no TRUNCATE, TRIGGER or REFERENCES** (also revoked in default privileges), and only SELECT on `audit_log`. Every audited table also has a `zz_audit_no_truncate` statement trigger that blocks TRUNCATE for every role, the owner included. Phase 2 tables are stricter for service_role: it has SELECT only on `outbox_events`, `outbox_event_handlers`, `tasks`, `task_events`, the communications tables and the notification tables, and writes them only through the worker functions, so no API key can skip a history row or an event, or forge an outbox row; it has select/insert/update/delete on `task_templates` and `workflow_rules` (configuration). Default privileges are revoked, so a new table or function is granted to nobody until a migration says so. Every new migration must: create the table, `enable row level security`, `revoke all ... from public, anon, authenticated`, grant exactly what its policies need, and attach the audit trigger. Phase 3 tables: `authenticated` and `service_role` have SELECT only; nobody has INSERT, UPDATE or DELETE. On `shifts`, `authenticated` has a column-level SELECT grant without the override and sweep columns (20261113000200). **Since `20261221000100` ("Service-role lockdown" below) everything said here about `service_role` table privileges is replaced: it holds no table, column or sequence privilege in `public` except SELECT and INSERT on `accounts`, and no default privilege of `postgres` gives it new tables or sequences.**
 
 ### Helper functions
 
@@ -273,6 +275,8 @@ Policy style: wrap argument-free helpers in a subselect (`organization_id in (se
 | `form_publish` | 30 / hour | `publish_form_draft` |
 | `checklist_config` | 120 / 10 min | `save_checklist_assignment`, `archive_checklist_assignment` |
 | `checklist_submit` | 120 / 10 min | `submit_checklist_run` |
+| `profile_edit` | 30 / 10 min | `update_own_profile` (20261221000200; later phases' limits are listed in their own sections) |
+| `person_create` | 60 / 10 min | `create_person_with_assignment` (20261221000200) |
 
 Other limits: event causation depth 3 (`private.outbox_max_causation_depth()`); 20 enabled workflow rules per organization per event type (`private.max_enabled_rules_per_event_type()`); 10 push subscriptions per person, oldest replaced (`private.max_push_subscriptions_per_person()`); 3 manual retries per dead event (`private.outbox_max_manual_retries()`); unchanged: outbox 8 attempts, deliveries 5, batches 1-500, overdue sweep 1-5000, `create_notifications` 1-10000 people.
 
@@ -838,6 +842,36 @@ Photos of incidents, accidents and work orders, and the PDF of an incident or ac
 - **Accepted, not fixed (review M3, L1).** Someone who steals a session token can still ask Storage for a signed URL of a photo they may read; the httpOnly cookies, short sessions and the size/eTag check limit this. Files of reservations never finished, and of removed photos whose delete failed, stay in the bucket, hidden from everyone; a cleanup sweep (through the worker) is an open item.
 - Tests: pgTAP `570_photos_and_export` (116), the aal1/aal2 matrix rows 131 to 139, tenant isolation rows for both tables (the Phase 4D rows block in 020, 050, 090, 100).
 
+### Service-role lockdown (migration `20261221000100_service_role_lockdown`)
+
+The service-role key bypasses RLS, so a table privilege it holds is a read (or write) of every organization's rows for whoever holds the key. Until this migration it still had select/insert/update/delete on the Phase 1 tables (including `people`, `accounts`, `platform_admins`, `organizations`) and SELECT on the Phase 2 and 3 tables (messages, notifications, push subscription keys, the audit log, shifts). Nothing in `src/` used them: the worker and every `/api/cron/*` route call only SECURITY DEFINER worker functions.
+
+- **Revoked.** Every table, view, column and sequence privilege in schema `public` is revoked from `service_role` (one DO block over the catalog, so no table is missed). Granted back: SELECT and INSERT on `accounts`, which the invite flow (`src/domains/identity/provisioning.ts`) needs to find and link a login. No UPDATE or DELETE on `accounts`.
+- **Default privileges.** `alter default privileges for role postgres in schema public revoke all on tables / sequences from service_role`. A new table is granted to nobody until its migration says so. Functions keep their default (every migration already revokes and grants each function).
+- **Who does what instead.** New organizations and platform admins are made in the SQL Editor (the owner), as they already were on the hosted project. An org admin is made by a platform admin (tier rule) or the owner.
+- **`public.worker_seed_login_candidates()`** (service_role only; refuses a JWT with a `sub`): the non-archived people with an `@example.com` email (the mock seed's domain), `id`, `organization_id`, `email`. `scripts/seed-users.mjs` uses it instead of reading `people`, so a real person's email never comes back through it.
+- **Guard.** Every `public` function `service_role` can run is SECURITY DEFINER, so a table grant can never be what makes a worker call work (pgTAP 580 checks it from the catalog).
+- **Not changed.** `auth.*` and `storage.*` (Supabase's own), `audit_log` triggers and columns, function grants.
+
+Tests: `580_service_role_lockdown` (23: the catalog checks above, the server key refused on `people`, `messages`, `audit_log`, `platform_admins`, `organizations`, the `accounts` link still working, and the seed function). 000, 040, 050, 100, 110, 150, 190, 230 and 290 now assert no service_role privilege; files that read rows while acting as the worker (120, 270, 280, 340, 370, 380, 400, 410, 470, 550, 560) take a test-only SELECT grant inside their own rolled-back transaction.
+
+### Function review (migration `20261221000200_definer_review_fixes`)
+
+On Dec 20, 2026 all 139 `public` SECURITY DEFINER functions that `authenticated` can call through `/rpc` (the Supabase advisor's warning 0029, "signed-in users can call this security definer function") were reviewed one by one, with the private helpers they call: identity only from `auth.uid()`, permission checked on the row's own organization and location before any read, write or lock, the same `not allowed` for a missing and a forbidden id, `search_path = ''`, no unsafe dynamic SQL, bounded loops, no free text or Restricted data in events or results for the wrong person, aal2 for the admin tier. No high findings. Fixed:
+
+| # | Finding | Fix |
+| --- | --- | --- |
+| M1 | Restricted data followed the rank rule for aal2, so a person below rank 80 with an `accidents` = `admin` override read injury details and accident photos with a password only | aal2 required in `get_accident_details`, `open_incident_photo` (accidents), `remove_incident_photo` (accidents), `record_incident_export` (accidents), after the permission check; nothing written when refused. `person_effective_level` is unchanged |
+| L1 | `finish_incident_photo`, `finish_work_order_photo` locked the photo row before the uploader check, so a signed-in user could make another's finish wait | Check first, then `FOR UPDATE` and check the status again |
+| L2 | `update_own_profile` had no write limit (each real change is an audit row) | `profile_edit` 30 / 10 min |
+| L3 | `create_person_with_assignment` had no write limit | `person_create` 60 / 10 min |
+
+Advisor warning 0029 stays by design: these functions are the API, and each defends itself as above. A new public SECURITY DEFINER function needs the same review before it merges.
+
+**Leaked passwords.** Supabase's own leaked-password protection (the advisor's `auth_leaked_password_protection` warning) is available on the Pro plan and above only. On the free plan the app checks instead: `src/lib/auth/pwned-password.ts`, called by the password reset and invite page (`src/app/reset-password/actions.ts`, the only place a password is set), asks the Have I Been Pwned Pwned Passwords range API with k-anonymity (only the first 5 hex characters of the password's SHA-1 are sent, with `Add-Padding`) and refuses a breached password with "This password has appeared in a data breach. Choose a different one." It fails open after 3 seconds or on any error, and never logs the password or its hash. Someone calling Supabase Auth directly with their own session could skip it for their own account only. The advisor warning stays until the project is on Pro and the switch is on.
+
+Tests: `590_definer_review_fixes` (33); 180 adjusted (the write-limit list). Vitest: `src/lib/auth/pwned-password.test.ts`, the aal1 message in `src/domains/incidents/service.test.ts`.
+
 ### Offline on the phone (slice 5d, no migration)
 
 What a phone keeps, all of it tagged with the signed-in account (the auth user id, `owner`) and partitioned by it (`src/lib/offline/owners.ts`); a person's own sign-out deletes their part:
@@ -929,7 +963,7 @@ Append-only, written by a trigger in the same transaction as every change to a P
 | Public | Facility name, space names | Anyone in the org |
 | Internal | Schedules, tasks, notices, forms, checklist answers, module switches, daily log entries and handoff reads, headcounts, bookings and booking series (contact details redacted in the audit log), coverage rules and alerts | Org members in scope |
 | Confidential | Incident and accident reports: summary, answers, people involved and witnesses (`incidents`, `incident_parties`), notes (`incident_history`) | The module's `admin` at the location, plus the reporter for their own report |
-| Restricted | Injury and medical details of an accident (`incident_sensitive_details`): the injured person, guardian, body parts, injury types, treatment, staff-injury facts; accident photos (`incident_photos` of an accident) | `accidents` = `admin` at the location (and platform admins) only, through `get_accident_details` (photos through `open_incident_photo`). Never in events, notifications, errors, logs or the audit log. Every read is recorded in the audit log (who, when, which report) |
+| Restricted | Injury and medical details of an accident (`incident_sensitive_details`): the injured person, guardian, body parts, injury types, treatment, staff-injury facts; accident photos (`incident_photos` of an accident) | `accidents` = `admin` at the location (and platform admins) only, at aal2 (two-step sign-in, since 20261221000200), through `get_accident_details` (photos through `open_incident_photo`). Never in events, notifications, errors, logs or the audit log. Every read is recorded in the audit log (who, when, which report) |
 
 ## Required controls
 

@@ -6,7 +6,7 @@
 begin;
 -- Needed by `supabase test db` (a no-op if pgTAP is already there, as in scripts/db/test-local.sh).
 create extension if not exists pgtap with schema extensions;
-select plan(181);
+select plan(182);
 
 -- Independent of supabase/seed.sql: clear the mock Phase 2 business rows a seeded database may hold, so counts below see only this file's rows.
 -- Triggers are skipped (replica role) so neither the audit log nor the append-only guards see the cleanup; children go first.
@@ -318,7 +318,7 @@ select is((select array_agg(a.attname::text order by a.attnum) from pg_attribute
            where a.attrelid = 'public.shifts'::regclass and a.attnum > 0 and not a.attisdropped
              and has_column_privilege('anon', 'public.shifts', a.attname, 'select')), null, 'anon can read none');
 select is((select count(*) from pg_attribute a where a.attrelid = 'public.shifts'::regclass and a.attnum > 0 and not a.attisdropped
-             and not has_column_privilege('service_role', 'public.shifts', a.attname, 'select')), 0::bigint, 'service_role still reads every column (the worker)');
+             and has_column_privilege('service_role', 'public.shifts', a.attname, 'select')), 0::bigint, 'service_role reads no column (20261221000100: the worker uses worker_shift_for_event)');
 select pg_temp.act_as('u_s2');
 select is(pg_temp.fd('select override_kinds from public.shifts limit 1'), '42501 permission denied for table shifts', 'staff holder: override_kinds is denied (42501)');
 select is(pg_temp.fd('select override_by_person_id from public.shifts limit 1'), '42501 permission denied for table shifts', 'override_by_person_id');
@@ -342,7 +342,9 @@ select is(pg_temp.fd('select override_by_person_id from public.shifts limit 1'),
 select pg_temp.act_as('anon');
 select is(pg_temp.fd('select id from public.shifts limit 1'), '42501 permission denied for table shifts', 'anon: denied');
 select pg_temp.act_as('service_role');
-select is(pg_temp.fd('select override_kinds, override_by_person_id, override_at, uncovered_emitted_for from public.shifts limit 1'), 'ok', 'twin: service_role reads them');
+select is(pg_temp.fd('select id from public.shifts limit 1'), '42501 permission denied for table shifts', 'service_role: denied too since 20261221000100 (worker functions only)');
+select pg_temp.act_as('postgres');
+select is(pg_temp.fd('select override_kinds, override_by_person_id, override_at, uncovered_emitted_for from public.shifts limit 1'), 'ok', 'twin: the owner reads them');
 select pg_temp.act_as('postgres');
 -- shift_overrides
 select pg_temp.act_as('u_manager_a1');
@@ -462,10 +464,13 @@ select public.publish_schedule(pg_temp.gid('sched_a2'));
 insert into ids select 'a2open', public.create_shift(pg_temp.gid('sched_a2'), pg_temp.gid('pos_a2'), pg_temp.a1(1, '09:00'), pg_temp.a1(1, '12:00'));
 select pg_temp.act_as('postgres');
 select is((select count(*) from public.outbox_events where type = 'shift.opened' and location_id = pg_temp.id('loc_a2')), 1::bigint, 'twin: a different location of the same organization still gets its shift.opened');
--- the sweep still covers every open shift
+-- the sweep still covers every open shift (counted first as the owner: the server key cannot read shifts)
+create temp table expected_uncovered as
+  select count(*)::int as n from public.shifts s join public.schedules sc on sc.id = s.schedule_id where sc.status = 'published' and s.status = 'scheduled' and s.assigned_person_id is null and s.starts_at > now() and s.starts_at <= now() + interval '14 days';
+grant select on expected_uncovered to public;
 select pg_temp.act_as('service_role');
 select is(public.emit_uncovered_shift_events(interval '14 days', 500),
-  (select count(*)::int from public.shifts s join public.schedules sc on sc.id = s.schedule_id where sc.status = 'published' and s.status = 'scheduled' and s.assigned_person_id is null and s.starts_at > now() and s.starts_at <= now() + interval '14 days'),
+  (select n from expected_uncovered),
   'the uncovered sweep still announces every open shift, throttled or not');
 select pg_temp.act_as('postgres');
 select cmp_ok((select count(*) from public.outbox_events where type = 'shift.uncovered'), '>', (select count(*) from public.outbox_events where type = 'shift.opened'), 'which is more than the shift.opened that went out');

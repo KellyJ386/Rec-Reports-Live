@@ -384,6 +384,11 @@ values (pg_temp.id('loc_a1'), pg_temp.id('org_a'), now() - interval '2 days');
 select pg_temp.module('loc_a2', 'time_clock', false);
 select pg_temp.mkshift('s_flood', 'loc_b1', 'p_staff_b1', now() - interval '1 hour', now() + interval '2 hours');
 select pg_temp.punch('x_flood', 'p_orgadmin_b', 'loc_b1', now() - interval '20 hours', null);
+-- Test-only grant (rolled back with the test): since 20261221000100 service_role has no table privilege (580), but the
+-- assertions below read rows while acting as the worker. Every function service_role can run is
+-- SECURITY DEFINER (580), so this grant cannot make a worker call pass that would fail for real.
+select pg_temp.act_as('postgres');
+grant select on public.people to service_role;
 select pg_temp.act_as('service_role');
 select is(public.flag_time_clock_exceptions(), 1, 'the first run: one event, the A1 no-show');
 select is(pg_temp.evs('shift.no_show', pg_temp.id('s_m1')), 1::bigint, 'the shift whose person punched in at A2 is a no-show at A1');

@@ -265,9 +265,9 @@ select is((select count(*) from writer_results), 8 * 12::bigint, 'the write matr
 select is((select count(*) from public.outbox_events), 4::bigint, 'and nothing was added to or removed from outbox_events');
 select is((select status from public.outbox_events where id = pg_temp.id('e_a2')), 'dead', 'and the event a role tried to mark done is unchanged');
 select is((select count(*) from public.outbox_event_handlers), 3::bigint, 'and nothing changed in outbox_event_handlers');
--- service_role holds no write grant, only select
-select ok(has_table_privilege('service_role', 'public.outbox_events', 'select') and not has_table_privilege('service_role', 'public.outbox_events', 'insert,update,delete,truncate'),
-  'service_role: select on outbox_events and nothing else (writes go through the worker functions)');
+-- service_role holds no table privilege at all (20261221000100): the worker reads and writes through the worker functions
+select ok(not has_table_privilege('service_role', 'public.outbox_events', 'select,insert,update,delete,truncate'),
+  'service_role: no privilege on outbox_events (reads and writes go through the worker functions)');
 select ok(not has_any_column_privilege('authenticated', 'public.outbox_events', 'insert,update,references'), 'authenticated: no insert/update column grant on outbox_events');
 
 -- ===========================================================================
@@ -296,7 +296,7 @@ select is((select count(*) from public.outbox_events), 4::bigint, 'a platform ad
 select pg_temp.act_as('u_platform', 'aal1');
 select is((select count(*) from public.outbox_events), 0::bigint, 'a platform admin at aal1 sees none');
 select pg_temp.act_as('service_role');
-select is((select count(*) from public.outbox_events), 4::bigint, 'service_role reads every event (the worker)');
+select is(pg_temp.try('select count(*) from public.outbox_events'), '42501', 'service_role cannot read outbox_events directly (20261221000100)');
 -- permission-driven. Reach stays bound to where the person is a member: staff A1 given audit_log view
 -- organization-wide still only reaches location A1 (an override does not widen reach).
 select pg_temp.act_as('postgres');
@@ -461,6 +461,10 @@ select is(pg_temp.try($$insert into public.outbox_event_handlers (event_id, hand
 -- 6. The worker lifecycle (as service_role)
 -- ===========================================================================
 select pg_temp.act_as('postgres');
+-- Test-only, rolled back: since 20261221000100 service_role has no table privilege (checked above and
+-- in 580), but the assertions below read rows while acting as the worker. The worker functions are
+-- SECURITY DEFINER (580 checks every function service_role can run), so this grant cannot help them.
+grant select on public.outbox_events, public.outbox_event_handlers to service_role;
 select pg_temp.ev('life', 'org_a', 'loc_a1', 'task.created', '{}', now());
 select pg_temp.ev('life_future', 'org_a', 'loc_a1', 'task.created', '{}', now() + interval '1 hour');
 -- park every other event so only 'life' is due
@@ -601,7 +605,7 @@ select is((select array_agg(h) from public.outbox_handlers_done(pg_temp.id('o1')
 select is(pg_temp.try_msg($$select public.record_outbox_handler(gen_random_uuid(), 'tasks')$$), '22023 no such event', 'ledger: an unknown event is refused');
 select is(pg_temp.try($$select public.record_outbox_handler(pg_temp.id('o1'), 'Bad Handler')$$), '23514', 'ledger: a bad handler name is refused');
 select is((select organization_id from public.outbox_event_handlers where event_id = pg_temp.id('o1') and handler = 'tasks'), pg_temp.id('org_a'), 'ledger: the row takes the event''s organization');
-select is((select count(*) from public.outbox_events), (select count(*) from public.outbox_events), 'sanity: the table is readable by the worker');
+select is((select count(*) from public.outbox_events), (select count(*) from public.outbox_events), 'sanity: the rows are readable here (test-only grant above)');
 
 select pg_temp.act_as('postgres');
 select * from finish();
