@@ -5510,6 +5510,126 @@ export type Database = {
           },
         ]
       }
+      // BEGIN PHASE 8 REQUESTS (20261225000200, hand-written). authenticated cannot select
+      // booking_requests.contact_name / contact_note: never select * there.
+      booking_requests: {
+        Row: {
+          id: string
+          organization_id: string
+          location_id: string
+          space_id: string
+          title: string
+          kind: string
+          start_at: string
+          end_at: string
+          contact_name: string | null
+          contact_note: string | null
+          status: string
+          requested_by_person_id: string
+          client_submission_id: string
+          booking_id: string | null
+          decided_by_person_id: string | null
+          decided_at: string | null
+          decline_reason: string | null
+          withdrawn_at: string | null
+          events_capped: boolean
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          location_id: string
+          space_id: string
+          title: string
+          kind: string
+          start_at: string
+          end_at: string
+          contact_name?: string | null
+          contact_note?: string | null
+          status?: string
+          requested_by_person_id: string
+          client_submission_id: string
+          booking_id?: string | null
+          decided_by_person_id?: string | null
+          decided_at?: string | null
+          decline_reason?: string | null
+          withdrawn_at?: string | null
+          events_capped?: boolean
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          location_id?: string
+          space_id?: string
+          title?: string
+          kind?: string
+          start_at?: string
+          end_at?: string
+          contact_name?: string | null
+          contact_note?: string | null
+          status?: string
+          requested_by_person_id?: string
+          client_submission_id?: string
+          booking_id?: string | null
+          decided_by_person_id?: string | null
+          decided_at?: string | null
+          decline_reason?: string | null
+          withdrawn_at?: string | null
+          events_capped?: boolean
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      booking_waitlist_entries: {
+        Row: {
+          id: string
+          organization_id: string
+          location_id: string
+          space_id: string
+          person_id: string
+          window_start: string
+          window_end: string
+          status: string
+          left_at: string | null
+          client_submission_id: string
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          location_id: string
+          space_id: string
+          person_id: string
+          window_start: string
+          window_end: string
+          status?: string
+          left_at?: string | null
+          client_submission_id: string
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          location_id?: string
+          space_id?: string
+          person_id?: string
+          window_start?: string
+          window_end?: string
+          status?: string
+          left_at?: string | null
+          client_submission_id?: string
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      // END PHASE 8 REQUESTS
     }
     Views: {
       [_ in never]: never
@@ -6321,6 +6441,48 @@ export type Database = {
         Args: never
         Returns: { id: string; organization_id: string; email: string }[]
       }
+      // BEGIN PHASE 8 REQUESTS (20261225000200, hand-written)
+      request_booking: {
+        Args: { p_location_id: string; p_space_id: string; p_title: string; p_kind: string; p_start_at: string; p_end_at: string; p_client_submission_id: string; p_contact_name?: string | null; p_contact_note?: string | null }
+        Returns: string
+      }
+      approve_booking_request: {
+        Args: { p_request_id: string; p_override?: boolean }
+        Returns: string
+      }
+      decline_booking_request: {
+        Args: { p_request_id: string; p_reason: string }
+        Returns: undefined
+      }
+      withdraw_booking_request: {
+        Args: { p_request_id: string }
+        Returns: undefined
+      }
+      booking_request_contact: {
+        Args: { p_request_id: string }
+        Returns: { contact_name: string | null; contact_note: string | null }[]
+      }
+      join_booking_waitlist: {
+        Args: { p_location_id: string; p_space_id: string; p_window_start: string; p_window_end: string; p_client_submission_id: string }
+        Returns: string
+      }
+      leave_booking_waitlist: {
+        Args: { p_entry_id: string }
+        Returns: undefined
+      }
+      worker_booking_request_for_event: {
+        Args: { p_event_id: string }
+        Returns: { request_id: string; organization_id: string; location_id: string; location_name: string; location_timezone: string; space_id: string; space_name: string; start_at: string; end_at: string; status: string; booking_id: string | null }[]
+      }
+      worker_booking_request_recipients: {
+        Args: { p_event_id: string }
+        Returns: { person_id: string; reason: string }[]
+      }
+      worker_waitlist_recipients: {
+        Args: { p_event_id: string }
+        Returns: { person_id: string; entry_id: string; location_id: string; location_name: string; location_timezone: string; space_id: string; space_name: string; window_start: string; window_end: string }[]
+      }
+      // END PHASE 8 REQUESTS
     }
     Enums: {
       permission_level: "none" | "view" | "edit" | "admin"

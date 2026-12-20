@@ -419,3 +419,24 @@ Migration `20261225000100_public_schedule_and_feeds`. Owned by the scheduling do
 - Windows of `public_facility_schedule` (location time zone, fixed on the server): schedule today to today + `days_ahead`; board today to today + 7; feed today - 7 to today + 90. At most 1,000 bookings (`truncated`). Answer keys: `location`, `time_zone`, `kind`, `from`, `to`, `generated_at`, `truncated`, `spaces [{key, name}]`, `bookings [{uid, space_key, space, start_at, end_at, title}]`; `uid` is the hex SHA-256 of `'rec-reports-booking:' || id` (stable, not the id), `space_key` is local to the answer.
 - No event, no job, no new write limit (`booking_edit` and `facility_config` reused); the per-token rate limit is the `public_link` bucket of `consume_rate_limit` with `private.public_link_rate()` (300 a minute).
 - Imports (20261224000100, not merged yet): an imported booking (`bookings.source = 'imported'`) always shows "Booked"; read through `to_jsonb(b) ->> 'source'` until that column exists.
+
+## Phase 8 schema: booking requests and the waitlist (built)
+
+Migration `20261225000200_booking_requests_and_waitlist`. Module `facility_schedule`, domain `scheduling`. Signed-in staff only (no public form). Requests and waitlist entries live in their own tables: `bookings` gains no status value, and an approved request is a normal confirmed booking.
+
+- `booking_requests`: `organization_id`, `location_id`, `space_id` (foreign key on `(id, organization_id, location_id)` of `spaces`), `title`, `kind` (the booking kinds), `start_at`, `end_at` (at most 24 hours, one time only: no weekly requests), `contact_name`, `contact_note` (Confidential, not selectable by `authenticated`), `status` pending / approved / declined / withdrawn, `requested_by_person_id`, `client_submission_id` (unique per requester), `booking_id` (the one booking an approval made; set exactly when approved; a partial unique index makes one booking belong to at most one request), `decided_by_person_id`, `decided_at`, `decline_reason` (set exactly when declined), `withdrawn_at`, `events_capped`. Immutable after insert: everything but the status columns.
+- `booking_waitlist_entries`: `organization_id`, `location_id`, `space_id`, `person_id`, `window_start`, `window_end` (at most 24 hours), `status` waiting / left, `left_at`, `client_submission_id` (unique per person), `created_at` (the join order). No sweep: an entry whose window has ended counts as ended.
+- RPCs: `request_booking`, `approve_booking_request` (books through `create_booking` with the request id as the booking's submission id), `decline_booking_request`, `withdraw_booking_request`, `booking_request_contact`, `join_booking_waitlist`, `leave_booking_waitlist`. Worker reads (service_role only): `worker_booking_request_for_event`, `worker_booking_request_recipients`, `worker_waitlist_recipients`. Private helpers: `booking_request_replay`, `waitlist_replay`, `emit_booking_request_event`, `lock_booking_request_for_editor`, `spaces_overlap`, `booking_space_imported`, and the limits `max_pending_booking_requests` (20), `max_booking_request_events_per_hour` (30), `max_booking_decision_events_per_hour` (120), `max_waitlist_entries_per_person` (20), `max_waitlist_entries_per_window` (25), `max_waitlist_notifications_per_event` (100).
+- Write limits (a marked block at the end of `private.write_limits()`): `booking_request` 20/h, `booking_request_decide` 120/10 min, `booking_request_withdraw` 30/h, `booking_waitlist` 30/h. An approval also counts against `booking_edit` and `booking_volume` (it is a `create_booking`).
+- Not changed: `admin_attention`, `private.install_job_schedule()`.
+
+### Outbox event types emitted by Phase 8 (schema_version 1)
+
+| Type | Emitted by | Payload (ids only) | Cap |
+| --- | --- | --- | --- |
+| `booking_request.submitted` | `request_booking` | `request_id`, `location_id`, `space_id`, `actor_person_id` | 30 per location per clock hour; over it the request saves with `events_capped` |
+| `booking_request.approved` | `approve_booking_request` | the same, plus `booking_id` | 120 per location per clock hour, shared with declined |
+| `booking_request.declined` | `decline_booking_request` | the same as submitted | (shared) |
+
+None is a workflow trigger. The approval's booking emits its own `booking.confirmed` (never capped, as before). The waitlist has no event: the drain reads `worker_waitlist_recipients` on `booking.cancelled` and `booking.rescheduled`.
+

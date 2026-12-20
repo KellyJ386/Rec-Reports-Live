@@ -92,7 +92,18 @@ export function FacilityView(p: FacilityViewProps) {
                 <Icon name="plus" />
                 Book
               </Link>
-            ) : null}
+            ) : (
+              <Link
+                href={buildHref(`${PATH}/request`, { location: location.id, date })}
+                className="btn btn-primary"
+              >
+                <Icon name="plus" />
+                Ask for a space
+              </Link>
+            )}
+            <Link href={`${PATH}/requests`} className="btn btn-secondary">
+              My requests
+            </Link>
           </>
         }
       />

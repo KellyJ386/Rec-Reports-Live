@@ -64,3 +64,32 @@ export {
 } from './worker/handlers';
 export { createBookingPort } from './worker/supabase-ports';
 export type { BookingNotifier, BookingPlace, BookingPort, CoverageRecipient } from './worker/types';
+
+// Booking requests and the waitlist (Phase 8, 20261225000200).
+export * from './requests';
+export {
+  approveBookingRequest,
+  declineBookingRequest,
+  getBookingRequest,
+  getBookingRequestContact,
+  joinWaitlist,
+  leaveWaitlist,
+  listMyBookingRequests,
+  listMyWaitlist,
+  listPendingBookingRequests,
+  requestBooking,
+  withdrawBookingRequest,
+} from './requests-service';
+export type { BookingRequestRow, BookingRequestContact, WaitlistRow } from './requests-service';
+export {
+  BOOKING_REQUEST_EVENT_TYPES,
+  REQUEST_HANDLER_NAME,
+  REQUEST_KINDS,
+  WAITLIST_HANDLER_NAME,
+  WAITLIST_KIND,
+  createBookingRequestHandlers,
+  createRequestNotifyHandler,
+  createWaitlistNotifyHandler,
+} from './worker/request-handlers';
+export { createBookingRequestPort } from './worker/request-ports';
+export type { RequestPort, RequestRecipient, WaitlistRecipient } from './worker/request-types';

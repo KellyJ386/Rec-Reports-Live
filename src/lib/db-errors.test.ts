@@ -819,3 +819,60 @@ describe('mapDbError: equipment and maintenance (Phase 5b)', () => {
     ).toBe('The form fields are not valid.');
   });
 });
+
+describe('mapDbError: booking requests and the waitlist (20261225000200)', () => {
+  it('maps every refusal to plain words', () => {
+    expect(mapDbError({ code: '22023', message: 'this request is no longer waiting' })).toBe(
+      'This request is no longer waiting.',
+    );
+    expect(mapDbError({ code: '22023', message: 'a reason needs 1 to 500 characters' })).toBe(
+      'Give a reason of 1 to 500 characters.',
+    );
+    expect(
+      mapDbError({ code: '22023', message: 'that space is free then: book it or ask for it' }),
+    ).toBe('That space is free then. Ask for it instead.');
+    expect(
+      mapDbError({ code: '22023', message: 'you are already on the waitlist for that time' }),
+    ).toBe('You are already waiting for that time.');
+    expect(mapDbError({ code: '22023', message: 'a window must end in the future' })).toBe(
+      'That time has passed.',
+    );
+  });
+
+  it('reads the caps from DETAIL', () => {
+    expect(
+      mapDbError({
+        code: '23514',
+        message: 'you have 20 requests waiting already',
+        details: 'too_many_requests',
+      }),
+    ).toMatch(/20 requests waiting/);
+    expect(mapDbError({ code: '23514', message: 'x', details: 'too_many_waitlists' })).toMatch(
+      /20 waitlists/,
+    );
+    expect(mapDbError({ code: '23514', message: 'x', details: 'waitlist_full' })).toBe(
+      'The waitlist for that time is full.',
+    );
+  });
+
+  it('explains an imported space or booking, and keeps every other 42501 plain "not allowed"', () => {
+    expect(mapDbError({ code: '42501', message: 'anything', details: 'imported_space' })).toMatch(
+      /outside schedule/,
+    );
+    expect(mapDbError({ code: '42501', message: 'anything', details: 'imported_booking' })).toMatch(
+      /outside schedule/,
+    );
+    expect(mapDbError({ code: '42501', message: 'not allowed' })).toBe(
+      'You are not allowed to do that.',
+    );
+  });
+
+  it('shows a clash on approval as the database wrote it (space and time, no title)', () => {
+    expect(
+      mapDbError({
+        code: '23P01',
+        message: 'Gym is already booked Mon Dec 14, 6:00 PM to 7:00 PM',
+      }),
+    ).toBe('Gym is already booked Mon Dec 14, 6:00 PM to 7:00 PM');
+  });
+});

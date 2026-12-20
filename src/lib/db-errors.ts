@@ -568,6 +568,23 @@ const TRIGGER_MESSAGES: ReadonlyArray<readonly [string, string]> = [
   ['choose a kind of public link', 'Choose a kind of public link.'],
   ['choose whether public names show', 'Choose whether public names show.'],
   ['show 1 to 31 days', 'Show 1 to 31 days.'],
+  // BEGIN PHASE 8 REQUESTS (20261225000200): booking requests and the waitlist. No text repeats a
+  // title, a contact or a decline reason. The clash and hours refusals are booking's own (above).
+  ['a request needs a submission id', 'Reload the page and try again.'],
+  ['a waitlist entry needs a submission id', 'Reload the page and try again.'],
+  ['this request is no longer waiting', 'This request is no longer waiting.'],
+  ['a reason needs 1 to 500 characters', 'Give a reason of 1 to 500 characters.'],
+  ['a window ends after it starts', 'The time must end after it starts.'],
+  ['a window lasts at most 24 hours', 'Wait for at most 24 hours at a time.'],
+  ['a window must end in the future', 'That time has passed.'],
+  ['a window starts at most 2 years ahead', 'That time is more than 2 years ahead.'],
+  [
+    'that space is free then: book it or ask for it',
+    'That space is free then. Ask for it instead.',
+  ],
+  ['you are already on the waitlist for that time', 'You are already waiting for that time.'],
+  ['you already left this waitlist', 'You already left this waitlist.'],
+  // END PHASE 8 REQUESTS
 ];
 
 const RULE_DETAIL_TEXT: Readonly<Record<string, string>> = {
@@ -588,6 +605,22 @@ const RULE_DETAIL_TEXT: Readonly<Record<string, string>> = {
   too_many_assets: 'This location already has 5,000 assets. Archive some first.',
   too_many_plans: 'This location already has 500 maintenance plans. Archive one first.',
   invalid_assignee: 'That person cannot take work orders at this location.',
+  // Phase 8 requests (20261225000200)
+  too_many_requests: 'You have 20 requests waiting already. Withdraw one first.',
+  too_many_waitlists: 'You are on 20 waitlists already. Leave one first.',
+  waitlist_full: 'The waitlist for that time is full.',
+};
+
+/**
+ * 42501 DETAIL codes that say why, in plain words (not just "not allowed"). imported_space is
+ * raised by request_booking and join_booking_waitlist (20261225000200) and, with imported_booking,
+ * by the imports lane's bookings_00_import_lock trigger (20261224000100).
+ */
+const DENIED_DETAIL_TEXT: Readonly<Record<string, string>> = {
+  imported_space:
+    'This space is booked from an outside schedule. Ask the office to change it there.',
+  imported_booking:
+    'This booking comes from an outside schedule. Ask the office to change it there.',
 };
 
 /** The clash text when the database gave none we can show (a raw constraint message). */
@@ -668,6 +701,10 @@ export function mapDbError(
   }
   if (code === 'PT429' || code === '429' || error.status === 429) return TOO_FAST_ERROR;
   if (code === '54000') return 'That is over the limit. Remove something and try again.';
+  if (code === '42501') {
+    const why = DENIED_DETAIL_TEXT[(error.details ?? '').trim()];
+    if (why) return why;
+  }
   if (code === '42501' || message.includes('row-level security')) return DENIED_ERROR;
   switch (code) {
     case '23505':

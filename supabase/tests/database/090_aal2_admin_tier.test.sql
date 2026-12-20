@@ -5,7 +5,7 @@
 begin;
 -- Needed by `supabase test db` (a no-op if pgTAP is already there, as in scripts/db/test-local.sh).
 create extension if not exists pgtap with schema extensions;
-select plan(356 + 18 * (select count(*)::int from pg_class c
+select plan(372 + 18 * (select count(*)::int from pg_class c
   where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p') and (c.relname = 'organizations'
     or exists (select 1 from pg_attribute a where a.attrelid = c.oid and a.attname = 'organization_id' and not a.attisdropped))));
 
@@ -448,6 +448,23 @@ select pg_temp.id('fpl_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), 'schedul
        sha256(convert_to('test-token-' || v.k, 'UTF8')), now()
 from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
 -- END PHASE 8 ROWS
+-- BEGIN PHASE 8 REQUESTS ROWS: byte-identical in every file that uses it (020, 050, 090, 100).
+-- Phase 8 rows: in each organization (A1, B1) one waiting booking request by staff for the pool (with a contact) and one
+-- waitlist entry by staff for the time of the Phase 5a booking, written with the owner's rights (the API roles cannot write
+-- these tables). Far-future fixed week (Monday 2030-01-14 for the request, the Phase 5a Tuesday for the waitlist).
+insert into public.booking_requests (id, organization_id, location_id, space_id, title, kind, start_at, end_at, contact_name,
+                                     contact_note, requested_by_person_id, client_submission_id)
+select pg_temp.id('breq_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id(v.sp), 'Lane request ' || v.k, 'rental',
+       v.s::timestamptz, v.s::timestamptz + interval '1 hour', 'Renter ' || v.k, 'Call first', pg_temp.id(v.person),
+       pg_temp.id('breq_csid_' || v.k)
+from (values ('a', 'org_a', 'loc_a1', 'space_a1', 'p_staff_a1', '2030-01-14 10:00-05'),
+             ('b', 'org_b', 'loc_b1', 'space_b1', 'p_staff_b1', '2030-01-14 10:00-07')) v (k, org, loc, sp, person, s);
+insert into public.booking_waitlist_entries (id, organization_id, location_id, space_id, person_id, window_start, window_end,
+                                             client_submission_id)
+select pg_temp.id('bwl_' || v.k), b.organization_id, b.location_id, b.space_id, pg_temp.id(v.person), b.start_at, b.end_at,
+       pg_temp.id('bwl_csid_' || v.k)
+from (values ('a', 'p_staff_a1'), ('b', 'p_staff_b1')) v (k, person) join public.bookings b on b.id = pg_temp.id('bk_' || v.k);
+-- END PHASE 8 REQUESTS ROWS
 
 
 -- BEGIN GENERIC HELPERS: byte-identical in every file that uses them (020, 090).
@@ -758,6 +775,12 @@ insert into public.availability (id, organization_id, person_id, day_of_week, st
 values (pg_temp.id('avail_m'), pg_temp.id('org_a'), pg_temp.id('p_orgadmin_a'), 3, time '08:00', time '12:00', 'preferred');
 insert into public.time_off_requests (id, organization_id, person_id, starts_on, ends_on) values
   (pg_temp.id('to_m'), pg_temp.id('org_a'), pg_temp.id('p_orgadmin_a'), current_date + 90, current_date + 91);
+-- Phase 8: 11:00 local time at loc_a1 on the Monday p_weeks weeks ahead.
+create function pg_temp.req_at(p_weeks int) returns timestamptz language sql stable as $f$
+  select (date_trunc('week', now() at time zone l.timezone) + make_interval(weeks => p_weeks, hours => 11)) at time zone l.timezone
+  from public.locations l where l.id = pg_temp.id('loc_a1')
+$f$;
+grant execute on function pg_temp.req_at(int) to public;
 create temp table cases (n int primary key, fn text, expr text, e1 text, e2 text);
 grant all on cases to public;
 insert into cases values
@@ -925,7 +948,19 @@ insert into cases values
   (142, 'set_booking_series_public_title', $$public.set_booking_series_public_title(pg_temp.id('bser_a'), 'Matrix public')$$, '^ERR 42501$', '^[0-9]+$'),
   (143, 'issue_public_link',            $$public.issue_public_link(pg_temp.id('loc_a1'), 'feed')$$, '^ERR 42501$', '^[A-Za-z0-9_-]{43}$'),
   (144, 'set_public_link_options',      $$public.set_public_link_options(pg_temp.id('loc_a1'), 'feed', false, 14)$$, '^ERR 42501$', '^$'),
-  (145, 'turn_off_public_link',         $$public.turn_off_public_link(pg_temp.id('loc_a1'), 'feed')$$, '^ERR 42501$', '^$');
+  (145, 'turn_off_public_link',         $$public.turn_off_public_link(pg_temp.id('loc_a1'), 'feed')$$, '^ERR 42501$', '^$'),
+  -- Phase 8 (20261225000200): booking requests and the waitlist (the org admin is a facility_schedule admin; the Phase 8 rows:
+  -- request breq_a by staff, the waitlist entry bwl_a; pg_temp.req_at(n) is 11:00 local on the Monday n weeks ahead, inside
+  -- the pool's Monday hours). 146 and 147 ask, 148 withdraws the second, 149 approves the first, 150 declines staff's request,
+  -- 152 waits for the booking 149 made.
+  (146, 'request_booking',             $$public.request_booking(pg_temp.id('loc_a1'), pg_temp.id('space_a1_lane'), 'Matrix request', 'rental', pg_temp.req_at(3), pg_temp.req_at(3) + interval '1 hour', gen_random_uuid())$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
+  (147, 'request_booking',             $$public.request_booking(pg_temp.id('loc_a1'), pg_temp.id('space_a1_lane'), 'Matrix request 2', 'rental', pg_temp.req_at(4), pg_temp.req_at(4) + interval '1 hour', gen_random_uuid())$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
+  (148, 'withdraw_booking_request',    $$public.withdraw_booking_request((select r.id from public.booking_requests r where r.title = 'Matrix request 2'))$$, '^ERR 42501$', '^$'),
+  (149, 'approve_booking_request',     $$public.approve_booking_request((select r.id from public.booking_requests r where r.title = 'Matrix request'))$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
+  (150, 'decline_booking_request',     $$public.decline_booking_request(pg_temp.id('breq_a'), 'Pool closed for a meet')$$, '^ERR 42501$', '^$'),
+  (151, 'booking_request_contact',     $$(select count(*) from public.booking_request_contact(pg_temp.id('breq_a')))$$, '^ERR 42501$', '^1$'),
+  (152, 'join_booking_waitlist',       $$public.join_booking_waitlist(pg_temp.id('loc_a1'), pg_temp.id('space_a1_lane'), pg_temp.req_at(3), pg_temp.req_at(3) + interval '1 hour', gen_random_uuid())$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
+  (153, 'leave_booking_waitlist',      $$public.leave_booking_waitlist((select w.id from public.booking_waitlist_entries w where w.person_id = pg_temp.id('p_orgadmin_a')))$$, '^ERR 42501$', '^$');
 insert into public.time_punches (id, organization_id, location_id, person_id, clock_in_at, source, client_submission_id)
 values (pg_temp.id('tp_oa_open'), pg_temp.id('org_a'), pg_temp.id('loc_a1'), pg_temp.id('p_orgadmin_a'), now() - interval '1 hour', 'app', gen_random_uuid());
 

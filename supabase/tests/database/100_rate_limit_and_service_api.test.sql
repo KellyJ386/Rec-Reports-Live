@@ -5,7 +5,7 @@
 begin;
 -- Needed by `supabase test db` (a no-op if pgTAP is already there, as in scripts/db/test-local.sh).
 create extension if not exists pgtap with schema extensions;
-select plan(443);
+select plan(461);
 
 -- Independent of supabase/seed.sql: clear the mock Phase 2 business rows a seeded database may hold, so counts below see only this file's rows.
 -- Triggers are skipped (replica role) so neither the audit log nor the append-only guards see the cleanup; children go first.
@@ -477,6 +477,23 @@ select pg_temp.id('fpl_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), 'schedul
        sha256(convert_to('test-token-' || v.k, 'UTF8')), now()
 from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
 -- END PHASE 8 ROWS
+-- BEGIN PHASE 8 REQUESTS ROWS: byte-identical in every file that uses it (020, 050, 090, 100).
+-- Phase 8 rows: in each organization (A1, B1) one waiting booking request by staff for the pool (with a contact) and one
+-- waitlist entry by staff for the time of the Phase 5a booking, written with the owner's rights (the API roles cannot write
+-- these tables). Far-future fixed week (Monday 2030-01-14 for the request, the Phase 5a Tuesday for the waitlist).
+insert into public.booking_requests (id, organization_id, location_id, space_id, title, kind, start_at, end_at, contact_name,
+                                     contact_note, requested_by_person_id, client_submission_id)
+select pg_temp.id('breq_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id(v.sp), 'Lane request ' || v.k, 'rental',
+       v.s::timestamptz, v.s::timestamptz + interval '1 hour', 'Renter ' || v.k, 'Call first', pg_temp.id(v.person),
+       pg_temp.id('breq_csid_' || v.k)
+from (values ('a', 'org_a', 'loc_a1', 'space_a1', 'p_staff_a1', '2030-01-14 10:00-05'),
+             ('b', 'org_b', 'loc_b1', 'space_b1', 'p_staff_b1', '2030-01-14 10:00-07')) v (k, org, loc, sp, person, s);
+insert into public.booking_waitlist_entries (id, organization_id, location_id, space_id, person_id, window_start, window_end,
+                                             client_submission_id)
+select pg_temp.id('bwl_' || v.k), b.organization_id, b.location_id, b.space_id, pg_temp.id(v.person), b.start_at, b.end_at,
+       pg_temp.id('bwl_csid_' || v.k)
+from (values ('a', 'p_staff_a1'), ('b', 'p_staff_b1')) v (k, person) join public.bookings b on b.id = pg_temp.id('bk_' || v.k);
+-- END PHASE 8 REQUESTS ROWS
 
 
 create function pg_temp.val(p_expr text) returns text language plpgsql as $$
@@ -706,6 +723,15 @@ insert into public.outbox_events (id, organization_id, location_id, type, entity
   (pg_temp.id('ev_wo'), pg_temp.id('org_a'), pg_temp.id('loc_a1'), 'work_order.assigned', 'work_orders', pg_temp.id('wo_a'), pg_temp.id('ev_wo'), jsonb_build_object('work_order_id', pg_temp.id('wo_a'), 'location_id', pg_temp.id('loc_a1'), 'assigned_person_id', pg_temp.id('p_staff_a1'))),
   -- 20261213000100: staff A2 has been clocked in at A2 for 20 hours (they and the time_clock admins at A2 are told)
   (pg_temp.id('ev_tp'), pg_temp.id('org_a'), pg_temp.id('loc_a2'), 'time_punch.missed_clock_out', 'time_punches', pg_temp.id('tp_open_a'), pg_temp.id('ev_tp'), jsonb_build_object('punch_id', pg_temp.id('tp_open_a'), 'location_id', pg_temp.id('loc_a2'), 'person_id', pg_temp.id('p_staff_a2')));
+-- 20261225000200 (Phase 8): a request event for the Phase 8 request breq_a, and a cancelled booking that overlapped the
+-- Phase 8 waitlist entry bwl_a with its booking.cancelled event
+insert into public.bookings (id, organization_id, location_id, space_id, title, kind, start_at, end_at, created_by_person_id,
+                             client_submission_id, status, cancelled_at)
+values (pg_temp.id('bk_wl_cx'), pg_temp.id('org_a'), pg_temp.id('loc_a1'), pg_temp.id('space_a1'), 'Gone', 'rental',
+        '2030-01-08 10:15-05', '2030-01-08 10:45-05', pg_temp.id('p_orgadmin_a'), gen_random_uuid(), 'cancelled', now());
+insert into public.outbox_events (id, organization_id, location_id, type, entity_table, entity_id, correlation_id, payload) values
+  (pg_temp.id('ev_breq'), pg_temp.id('org_a'), pg_temp.id('loc_a1'), 'booking_request.submitted', 'booking_requests', pg_temp.id('breq_a'), pg_temp.id('ev_breq'), jsonb_build_object('request_id', pg_temp.id('breq_a'), 'location_id', pg_temp.id('loc_a1'))),
+  (pg_temp.id('ev_bkc'), pg_temp.id('org_a'), pg_temp.id('loc_a1'), 'booking.cancelled', 'bookings', pg_temp.id('bk_wl_cx'), pg_temp.id('ev_bkc'), jsonb_build_object('booking_id', pg_temp.id('bk_wl_cx'), 'location_id', pg_temp.id('loc_a1')));
 insert into public.push_subscriptions (organization_id, person_id, endpoint, p256dh, auth_secret) values (pg_temp.id('org_a'), pg_temp.id('p_staff_a1'), 'https://fcm.googleapis.com/fcm/send/extra', 'BPextraextraextraextra1', 'extraauth1');
 insert into public.notification_deliveries (id, organization_id, notification_id, person_id, channel, status)
 values (pg_temp.id('del_a_push'), pg_temp.id('org_a'), pg_temp.id('notif_a'), pg_temp.id('p_staff_a1'), 'push', 'pending');
@@ -779,7 +805,11 @@ insert into svc_calls values
   (52, 'worker_time_clock_for_event',   $$(select count(*) from public.worker_time_clock_for_event(pg_temp.id('ev_tp')))$$, true),
   (53, 'worker_time_clock_recipients',  $$(select count(*) from public.worker_time_clock_recipients(pg_temp.id('ev_tp')))$$, true),
   -- 20261221000100 (service-role lockdown): mock logins for scripts/seed-users.mjs (rows checked in 580)
-  (54, 'worker_seed_login_candidates',  $$(select count(*) from public.worker_seed_login_candidates())$$, false);
+  (54, 'worker_seed_login_candidates',  $$(select count(*) from public.worker_seed_login_candidates())$$, false),
+  -- 20261225000200 (Phase 8): the booking request and waitlist worker reads
+  (55, 'worker_booking_request_for_event', $$(select count(*) from public.worker_booking_request_for_event(pg_temp.id('ev_breq')))$$, true),
+  (56, 'worker_booking_request_recipients', $$(select count(*) from public.worker_booking_request_recipients(pg_temp.id('ev_breq')))$$, true),
+  (57, 'worker_waitlist_recipients',    $$(select count(*) from public.worker_waitlist_recipients(pg_temp.id('ev_bkc')))$$, true);
 -- every one of them is in the call list (the catalog list minus the two grant-only ones)
 select is((select coalesce(string_agg(p.proname, ', ' order by p.proname), '') from pg_proc p
            where p.pronamespace = 'public'::regnamespace and has_function_privilege('service_role', p.oid, 'execute')

@@ -28,7 +28,12 @@ import { createIncidentHandlers, createIncidentPort } from '@/domains/incidents'
 import { createHandoffHandlers, createHandoffPort } from '@/domains/daily-log';
 import { createOverCapacityHandlers, createOverCapacityPort } from '@/domains/headcounts';
 import { createChecklistPort, runChecklistSweep } from '@/domains/checklists';
-import { createBookingHandlers, createBookingPort } from '@/domains/scheduling';
+import {
+  createBookingHandlers,
+  createBookingPort,
+  createBookingRequestHandlers,
+  createBookingRequestPort,
+} from '@/domains/scheduling';
 import { createMaintenanceHandlers, createMaintenancePort } from '@/domains/maintenance';
 import { createTimeClockHandlers, createTimeClockPort } from '@/domains/time-clock';
 import {
@@ -70,6 +75,7 @@ export async function runDrainOutbox(): Promise<CronSummary> {
       ...createHandoffHandlers({ handoffs: createHandoffPort(client), notifier }),
       ...createOverCapacityHandlers({ counts: createOverCapacityPort(client), notifier }),
       ...createBookingHandlers({ bookings: createBookingPort(client), notifier }),
+      ...createBookingRequestHandlers({ requests: createBookingRequestPort(client), notifier }),
       ...createMaintenanceHandlers({ maintenance: createMaintenancePort(client), notifier }),
       ...createTimeClockHandlers({ timeClock: createTimeClockPort(client), notifier }),
     ],

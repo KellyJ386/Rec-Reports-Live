@@ -451,6 +451,40 @@ export const HELP_CARDS: readonly HelpCard[] = [
     ],
     note: 'The title, the contact name and the note are never shown in public.',
   },
+  {
+    slug: 'ask-for-a-space',
+    title: 'Ask for a space',
+    summary: 'Ask a manager to book a space for you.',
+    audience: 'staff',
+    modules: ['facility_schedule'],
+    needs: [staff('facility')],
+    routes: ['/app/facility/request', '/app/facility/requests', '/app/facility'],
+    steps: [
+      'Tap "Facility", then "Ask for a space".',
+      'Fill in "What for", "Space" and "Kind".',
+      'Pick "Starts" and "Ends". Add a contact if there is one.',
+      'Tap "Send request".',
+      'Check "My requests" for the answer. Tap "Withdraw" to take it back while it waits.',
+    ],
+    note: 'A declined request shows the reason. Only managers see the contact.',
+  },
+  {
+    slug: 'wait-for-a-space',
+    title: 'Wait for a space that is taken',
+    summary: 'Get a notice if a booked space frees up.',
+    audience: 'staff',
+    modules: ['facility_schedule'],
+    needs: [staff('facility')],
+    routes: ['/app/facility/request', '/app/facility/requests'],
+    steps: [
+      'Tap "Facility", then "Ask for a space". Tap "Wait for one".',
+      'Pick the "Space", "From" and "To".',
+      'Tap "Join the waitlist".',
+      'If the booking is cancelled or moved, you get a notice. Book it or ask for it then.',
+      'To stop waiting, open "My requests" and tap "Leave".',
+    ],
+    note: 'Nothing is booked for you. The waitlist ends when the time has passed.',
+  },
 
   // ---- For managers -------------------------------------------------------------------------
   {
@@ -724,6 +758,21 @@ export const HELP_CARDS: readonly HelpCard[] = [
       'Tap "Turn off" to stop it. Untick "Show public names" to show "Booked" for everything.',
     ],
     note: 'Only the space, the time and the public name show. Never the title or the contact.',
+  },
+  {
+    slug: 'space-requests',
+    title: 'Approve or decline space requests',
+    summary: 'Answer the space requests your team sends.',
+    audience: 'manager',
+    modules: ['facility_schedule'],
+    needs: [admin('canFacility')],
+    routes: ['/app/admin/facility'],
+    steps: [
+      'Open "Admin", then "Facility bookings".',
+      'Under "Space requests", check the space, time and contact.',
+      'Tap "Approve" to book it. A clash or a closed time is refused and the request keeps waiting.',
+      'Or type a "Reason" and tap "Decline". The person who asked reads the reason.',
+    ],
   },
   {
     slug: 'audit-log',
