@@ -365,7 +365,15 @@ select is((select coalesce(string_agg(sig, ', ' order by sig), '') from gf
                                  -- open_incident_photo audits every accident photo; record_incident_export audits
                                  'begin_incident_photo', 'finish_incident_photo', 'open_incident_photo', 'remove_incident_photo',
                                  'record_incident_export', 'begin_work_order_photo', 'finish_work_order_photo',
-                                 'open_work_order_photo', 'remove_work_order_photo')),
+                                 'open_work_order_photo', 'remove_work_order_photo',
+                                 -- BEGIN PHASE 8 REQUESTS (20261225000200): each checks sign-in and the facility_schedule
+                                 -- level on the row's own location in its body; withdraw / leave act on the caller's own
+                                 -- rows only; approve books through create_booking; the contact only for editors
+                                 'request_booking', 'approve_booking_request', 'decline_booking_request',
+                                 'withdraw_booking_request', 'booking_request_contact', 'join_booking_waitlist',
+                                 'leave_booking_waitlist'
+                                 -- END PHASE 8 REQUESTS
+                                 )),
   '', 'only the reviewed SECURITY DEFINER functions in public are callable by authenticated through /rpc (add new ones here on purpose)');
 
 select is((select coalesce(string_agg(x, ', '), '') from unnest(array[
@@ -419,7 +427,10 @@ select is((select coalesce(string_agg(x, ', '), '') from unnest(array[
              -- Slice 4d (20261214000100)
              'begin_incident_photo', 'finish_incident_photo', 'open_incident_photo', 'remove_incident_photo',
              'record_incident_export', 'begin_work_order_photo', 'finish_work_order_photo',
-             'open_work_order_photo', 'remove_work_order_photo']) x
+             'open_work_order_photo', 'remove_work_order_photo',
+             -- Phase 8 requests (20261225000200)
+             'request_booking', 'approve_booking_request', 'decline_booking_request', 'withdraw_booking_request',
+             'booking_request_contact', 'join_booking_waitlist', 'leave_booking_waitlist']) x
            where not exists (select 1 from gf where gf.nspname = 'public' and gf.proname = x and gf.prosecdef)),
   '', 'the /rpc allowlist has no stale entries');
 
@@ -477,7 +488,10 @@ insert into svc_only values
   -- Phase 5b review fixes (20261212000200): the recovery of checklist work orders a cap held back
   ('public', 'open_missed_checklist_work_orders'),
   -- Phase 5c (20261213000100): the time clock sweep and the notification lookups (ids, place and times only)
-  ('public', 'flag_time_clock_exceptions'), ('public', 'worker_time_clock_for_event'), ('public', 'worker_time_clock_recipients');
+  ('public', 'flag_time_clock_exceptions'), ('public', 'worker_time_clock_for_event'), ('public', 'worker_time_clock_recipients'),
+  -- Phase 8 requests (20261225000200): booking request and waitlist notification lookups (ids, place and times only)
+  ('public', 'worker_booking_request_for_event'), ('public', 'worker_booking_request_recipients'),
+  ('public', 'worker_waitlist_recipients');
 
 select is((select coalesce(string_agg(g.sig, ', ' order by g.sig), '') from gf g
            join svc_only s on s.schema_name = g.nspname and s.proname = g.proname

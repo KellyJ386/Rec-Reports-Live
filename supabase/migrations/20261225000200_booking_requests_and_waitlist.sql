@@ -43,6 +43,14 @@
 --   The waitlist has no event of its own: the drain reads it on booking.cancelled and
 --   booking.rescheduled (worker_waitlist_recipients).
 --
+-- Imported spaces (imports lane, 20261224000100, not on main yet): request_booking and join_booking_waitlist refuse a
+-- space an outside schedule import locks (42501, DETAIL imported_space) through private.booking_space_imported, which
+-- calls private.import_source_for_space by name only when it exists; an approval onto such a space is refused by that
+-- lane's bookings_00_import_lock trigger inside create_booking. No imports column is read here.
+--
+-- Write limits: the four Phase 8 rows are one clearly marked block at the end of private.write_limits() below. The
+-- security lane redefines write_limits() in 20261221000200: on merge, keep that body and append this block.
+--
 -- Not changed here: admin_attention and private.install_job_schedule.
 
 -- ===========================================================================
@@ -435,12 +443,48 @@ as $$
   select coalesce(private.booking_hold_spaces(p_a) && private.booking_hold_spaces(p_b), false)
 $$;
 
+-- Whether a space (itself, its parent or one of its active children) is locked by an outside
+-- schedule import. Requests and waitlists are off for such spaces (an approval would be refused by
+-- the imports lane's bookings_00_import_lock trigger anyway).
+-- TODO(imports 20261224000100): private.import_source_for_space(p_space_id) is added by the imports
+-- migration, which is not on main yet. Until it lands this returns false; once it lands it is used
+-- as is (looked up by name, so this migration does not depend on it). After the merge this body
+-- can call private.import_source_for_space directly.
+create function private.booking_space_imported(p_space_id uuid)
+returns boolean
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_ids uuid[];
+  v_id uuid;
+  v_hit boolean;
+begin
+  if p_space_id is null or to_regprocedure('private.import_source_for_space(uuid)') is null then
+    return false;
+  end if;
+  v_ids := private.booking_hold_spaces(p_space_id)
+           || coalesce((select array[s.parent_space_id] from public.spaces s
+                        where s.id = p_space_id and s.parent_space_id is not null), '{}'::uuid[]);
+  foreach v_id in array v_ids loop
+    execute 'select private.import_source_for_space($1) is not null' into v_hit using v_id;
+    if v_hit then
+      return true;
+    end if;
+  end loop;
+  return false;
+end;
+$$;
+
 revoke all on function
   private.booking_request_replay(uuid, uuid, uuid),
   private.waitlist_replay(uuid, uuid, uuid),
   private.emit_booking_request_event(text, public.booking_requests),
   private.lock_booking_request_for_editor(uuid),
-  private.spaces_overlap(uuid, uuid)
+  private.spaces_overlap(uuid, uuid),
+  private.booking_space_imported(uuid)
 from public, anon, authenticated;
 
 -- ===========================================================================
@@ -499,6 +543,10 @@ begin
        where s.id = p_space_id and s.organization_id = v_l.organization_id and s.location_id = v_l.id
          and s.archived_at is null) then
     raise exception 'unknown space at this location' using errcode = 'invalid_parameter_value';
+  end if;
+  if private.booking_space_imported(p_space_id) then
+    raise exception 'this space comes from an outside schedule: ask the office' using errcode = 'insufficient_privilege',
+      detail = 'imported_space';
   end if;
   perform private.check_booking_fields(p_title, p_kind, p_start_at, p_end_at, 0, 0, p_contact_name, p_contact_note);
 
@@ -726,6 +774,10 @@ begin
        where s.id = p_space_id and s.organization_id = v_l.organization_id and s.location_id = v_l.id
          and s.archived_at is null) then
     raise exception 'unknown space at this location' using errcode = 'invalid_parameter_value';
+  end if;
+  if private.booking_space_imported(p_space_id) then
+    raise exception 'this space comes from an outside schedule: ask the office' using errcode = 'insufficient_privilege',
+      detail = 'imported_space';
   end if;
   if p_window_start is null or p_window_end is null or not isfinite(p_window_start) or not isfinite(p_window_end) then
     raise exception 'invalid time' using errcode = 'invalid_parameter_value';
