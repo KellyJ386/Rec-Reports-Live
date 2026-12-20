@@ -57,7 +57,7 @@ export function AdminMenu({ orgName, groups }: { orgName: string; groups: AdminG
               <p className="mb-1 text-xs font-bold uppercase tracking-wider text-muted">
                 {g.title}
               </p>
-              <ul>
+              <ul className="space-y-0.5">
                 {g.links.map((l) => (
                   <li key={l.href}>
                     <Link
