@@ -4,7 +4,7 @@ Dec 20, 2026. Kelly's decisions of Dec 18, 2026: keep timesheets before the pilo
 
 Gates: **an approved timesheet cannot change without a reopen that says why; one kiosk tap makes exactly one punch; a wrong PIN can never be guessed by brute force from one kiosk; with the location check on "require", a phone outside the circle cannot clock in.**
 
-Migrations: `20261220000100_timesheets_and_kiosk` (schema) and, if the review finds anything, `20261220000200_timesheets_and_kiosk_review_fixes`. This lane owns `20261220xxxxxx`; the security lane starts at `20261221000100`.
+Migrations: `20261221000300_timesheets_and_kiosk` (schema) and, if the review finds anything, `20261221000400_timesheets_and_kiosk_review_fixes`. This lane owns `20261220xxxxxx`; the security lane starts at `20261221000100`.
 
 Same rules as Phases 4 and 5: tenants get SELECT policies only; every write is a SECURITY DEFINER RPC (`search_path = ''`) that checks permission in its body through `has_permission` / `person_effective_level`; every new table has `organization_id`, composite tenant FKs, immutable tenant columns, `finite_` CHECKs where there are dates, `zz_audit`, RLS on; `service_role` gets no table privilege (the security lane depends on this); events carry ids and times only; every loop and read is bounded; free-text reasons are redacted in the audit log and never in an event, a notification or a log; refusals are SQLSTATE 22023 in plain words (42501 for access).
 
@@ -139,7 +139,7 @@ For `clock_in` (and recorded on `clock_out`) at a location with settings:
 
 ## 7. Docs and tests
 
-- pgTAP `580_time_clock_settings_geo`, `590_timesheets`, `600_payroll_report`, `610_kiosk_and_pins`; allowlists 000 (/rpc, anon), 020, 050, 090, 100 adjusted. Gate tests: approved timesheet refuses a fix and an added punch, reopen then fix works; one kiosk call with a replayed id makes one punch; 5 wrong PINs lock the person, 10 in a day turn the PIN off, 20 on a kiosk lock the kiosk, and the counts survive (they are not rolled back); `require` refuses outside and unavailable, `record` stores and allows; overtime across a period boundary and across two locations.
+- pgTAP `600_time_clock_settings_geo`, `610_timesheets`, `620_payroll_report`, `630_kiosk_and_pins`; allowlists 000 (/rpc, anon), 020, 050, 090, 100 adjusted. Gate tests: approved timesheet refuses a fix and an added punch, reopen then fix works; one kiosk call with a replayed id makes one punch; 5 wrong PINs lock the person, 10 in a day turn the PIN off, 20 on a kiosk lock the kiosk, and the counts survive (they are not rolled back); `require` refuses outside and unavailable, `record` stores and allows; overtime across a period boundary and across two locations.
 - Unit tests for schemas, logic, the anon client guard, kiosk cookie options.
 - `docs/DATA_MODEL.md` ("Slice 5e schema (built)"), `docs/SECURITY.md` ("Timesheets, kiosk and location check"), `docs/ARCHITECTURE.md` (the kiosk path), `CLAUDE.md` status, ADR-0009, `docs/ROADMAP.md`.
 - Export later: `payroll_report` is the seam. A CSV or a payroll company's format is a formatter over its rows, plus a per-organization mapping of `employee_number`; no schema change.

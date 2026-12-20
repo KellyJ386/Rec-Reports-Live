@@ -302,6 +302,11 @@ select pg_temp.act_as('u_orgadmin_b');
 select is(pg_temp.v(format('public.save_headcount_point(%L, %L, %L)', pg_temp.id('loc_a1'), pg_temp.id('space_a1'), 'B point')), 'ERR 42501 not allowed', 'org admin B cannot add points at A1');
 select pg_temp.act_as('anon');
 select is(pg_temp.v(format('public.save_headcount_point(%L, %L, %L)', pg_temp.id('loc_a1'), pg_temp.id('space_a1'), 'Anon')), 'ERR 42501 permission denied for function save_headcount_point', 'anon cannot call it');
+-- Test-only grant (rolled back with the test): since 20261221000100 service_role has no table privilege (580), but the
+-- assertions below read rows while acting as the worker. Every function service_role can run is
+-- SECURITY DEFINER (580), so this grant cannot make a worker call pass that would fail for real.
+select pg_temp.act_as('postgres');
+grant select on public.outbox_events to service_role;
 select pg_temp.act_as('service_role');
 select is(pg_temp.v(format('public.save_headcount_point(%L, %L, %L)', pg_temp.id('loc_a1'), pg_temp.id('space_a1'), 'Server')), 'ERR 42501 not signed in', 'the server key without a user cannot');
 select pg_temp.act_as('u_manager_a1');

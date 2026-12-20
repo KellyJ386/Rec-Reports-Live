@@ -360,6 +360,11 @@ select is(pg_temp.v($$(select count(*) from public.worker_time_clock_recipients(
 select pg_temp.act_as('anon');
 select is(pg_temp.v($$public.flag_time_clock_exceptions()$$), 'ERR 42501 permission denied for function flag_time_clock_exceptions',
   'anon cannot run the sweep');
+-- Test-only grant (rolled back with the test): since 20261221000100 service_role has no table privilege (580), but the
+-- assertions below read rows while acting as the worker. Every function service_role can run is
+-- SECURITY DEFINER (580), so this grant cannot make a worker call pass that would fail for real.
+select pg_temp.act_as('postgres');
+grant select on public.people to service_role;
 select pg_temp.act_as('service_role');
 select is(pg_temp.v($$public.flag_time_clock_exceptions(0)$$), 'ERR 22023 invalid limit', 'a limit of 0 is refused');
 select is(pg_temp.v($$public.flag_time_clock_exceptions(5001)$$), 'ERR 22023 invalid limit', 'a limit over 5000 is refused');

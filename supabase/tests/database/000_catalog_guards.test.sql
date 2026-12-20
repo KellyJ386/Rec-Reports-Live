@@ -68,7 +68,7 @@ select is((select coalesce(string_agg(t.relname, ', ' order by t.relname), '') f
 select is((select coalesce(string_agg(t.relname, ', ' order by t.relname), '') from gtp t
            where not exists (select 1 from pg_policy p where p.polrelid = t.oid)
              and t.relname not in ('platform_admins', 'time_clock_pins')),
-             -- platform_admins: service_role only, deliberately policy-less. time_clock_pins (20261220000100): kiosk PIN
+             -- platform_admins: service_role only, deliberately policy-less. time_clock_pins (20261221000300): kiosk PIN
              -- hashes, read only by the SECURITY DEFINER PIN and kiosk functions; no API role (service_role included) holds anything.
   '', 'every table in public has at least one policy, except the policy-less allowlist (platform_admins, time_clock_pins)');
 
@@ -144,7 +144,7 @@ select is((select coalesce(string_agg(t.relname, ', ' order by t.relname), '') f
                  and 'organization_id' = any (regexp_split_to_array(encode(g.tgargs, 'escape'), '\\000')))),
   '', 'every tenant table has an immutable-organization_id trigger (before update), except audit_log and role_default_permissions (derived from role_id)');
 
--- time_clock_pins (20261220000100) is not audited on purpose: a PIN hash and failure counters copied into audit_log would
+-- time_clock_pins (20261221000300) is not audited on purpose: a PIN hash and failure counters copied into audit_log would
 -- still be a hash. Its functions write a 'pin_set' / 'pin_cleared' / 'pin_turned_off' row by hand, and it keeps the TRUNCATE guard.
 select is((select coalesce(string_agg(t.relname, ', ' order by t.relname), '') from gtp t
            where t.relname not in ('audit_log', 'time_clock_pins')
@@ -257,7 +257,7 @@ select is((select coalesce(string_agg(n.nspname || '.' || c.relname, ', ' order 
              and case when c.relkind = 'S' then has_sequence_privilege('anon', c.oid, 'usage,select,update') end),
   '', 'anon has no sequence privilege in public or private');
 
--- The one exception (20261220000100): the four kiosk functions, anon ONLY. The kiosk has no signed-in user; each looks up
+-- The one exception (20261221000300): the four kiosk functions, anon ONLY. The kiosk has no signed-in user; each looks up
 -- the sha256 of its device token first and refuses a JWT with a sub (610 proves both).
 select is((select coalesce(string_agg(g.sig || ' [owner ' || p.proowner::regrole::text || ', acl ' || coalesce(p.proacl::text, 'default') || ']', ', ' order by g.sig), '')
            from gf g join pg_proc p on p.oid = g.oid where has_function_privilege('anon', g.oid, 'execute')
@@ -384,7 +384,7 @@ select is((select coalesce(string_agg(sig, ', ' order by sig), '') from gf
                                  'begin_incident_photo', 'finish_incident_photo', 'open_incident_photo', 'remove_incident_photo',
                                  'record_incident_export', 'begin_work_order_photo', 'finish_work_order_photo',
                                  'open_work_order_photo', 'remove_work_order_photo',
-                                 -- Slice 5e (timesheets, kiosk, location check, 20261220000100): each checks sign-in and the
+                                 -- Slice 5e (timesheets, kiosk, location check, 20261221000300): each checks sign-in and the
                                  -- time_clock level in its body; my_* and set_my_* act on the caller's own person only; approve /
                                  -- reopen / clear refuse the caller's own person and apply the tier rule
                                  'time_clock_settings_get', 'set_time_clock_settings', 'time_clock_location_settings_get',
@@ -447,7 +447,7 @@ select is((select coalesce(string_agg(x, ', '), '') from unnest(array[
              'begin_incident_photo', 'finish_incident_photo', 'open_incident_photo', 'remove_incident_photo',
              'record_incident_export', 'begin_work_order_photo', 'finish_work_order_photo',
              'open_work_order_photo', 'remove_work_order_photo',
-             -- Slice 5e (20261220000100)
+             -- Slice 5e (20261221000300)
              'time_clock_settings_get', 'set_time_clock_settings', 'time_clock_location_settings_get',
              'set_time_clock_location_settings', 'pay_period_for', 'pay_periods_near', 'timesheet_summary',
              'timesheet_status', 'timesheet_detail', 'my_timesheets', 'confirm_timesheet', 'approve_timesheet',
@@ -511,7 +511,9 @@ insert into svc_only values
   -- Phase 5b review fixes (20261212000200): the recovery of checklist work orders a cap held back
   ('public', 'open_missed_checklist_work_orders'),
   -- Phase 5c (20261213000100): the time clock sweep and the notification lookups (ids, place and times only)
-  ('public', 'flag_time_clock_exceptions'), ('public', 'worker_time_clock_for_event'), ('public', 'worker_time_clock_recipients');
+  ('public', 'flag_time_clock_exceptions'), ('public', 'worker_time_clock_for_event'), ('public', 'worker_time_clock_recipients'),
+  -- Service-role lockdown (20261221000100): mock logins for scripts/seed-users.mjs (@example.com people only)
+  ('public', 'worker_seed_login_candidates');
 
 select is((select coalesce(string_agg(g.sig, ', ' order by g.sig), '') from gf g
            join svc_only s on s.schema_name = g.nspname and s.proname = g.proname

@@ -934,7 +934,7 @@ insert into cases values
   (137, 'finish_work_order_photo',     $$public.finish_work_order_photo((select p.id from public.work_order_photos p where p.status = 'pending' and p.uploaded_by_person_id = pg_temp.id('p_orgadmin_a') limit 1))$$, '^ERR 42501$', '^ERR 22023$'),
   (138, 'open_work_order_photo',       $$public.open_work_order_photo(pg_temp.id('wph_a'))$$, '^ERR 42501$', '^ERR 22023$'),
   (139, 'remove_work_order_photo',     $$public.remove_work_order_photo(pg_temp.id('wph_a'))$$, '^ERR 42501$', '^[0-9a-f-]{36}/[0-9a-f-]{36}/[0-9a-f-]{36}\.jpg$'),
-  -- Slice 5e (20261220000100): timesheets, payroll, PINs and kiosks (the org admin is a time_clock admin; staff A1 has a closed
+  -- Slice 5e (20261221000300): timesheets, payroll, PINs and kiosks (the org admin is a time_clock admin; staff A1 has a closed
   -- punch tp_m_past in the ended pay period 2026-10-25 to 2026-11-07, inserted below; the Slice 5e rows: kiosk kiosk_a).
   -- confirm_timesheet at aal2: allowed, then 22023 (the org admin has no hours in that period).
   (140, 'time_clock_settings_get',       $$(select pay_period_kind from public.time_clock_settings_get(pg_temp.id('org_a')))$$, '^ERR 42501$', '^biweekly$'),

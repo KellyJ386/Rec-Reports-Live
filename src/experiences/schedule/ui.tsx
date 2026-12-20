@@ -7,6 +7,7 @@ export function ScheduleNav() {
       label="Schedule"
       links={[
         { href: '/app/schedule', label: 'My schedule' },
+        { href: '/app/schedule/team', label: 'Team' },
         { href: '/app/schedule/open', label: 'Open shifts' },
         { href: '/app/schedule/swaps', label: 'Swaps and drops' },
         { href: '/app/schedule/time-off', label: 'Time off' },

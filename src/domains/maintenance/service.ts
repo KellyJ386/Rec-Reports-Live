@@ -245,6 +245,26 @@ export async function archiveAsset(id: string, archived: boolean): Promise<Resul
 
 // ---- problem reports ----
 
+/**
+ * The problem report this person already sent with this submission id, if any: an offline replay
+ * that already arrived (slice 5d pattern, Phase 14). RLS applies (a reporter reads their own).
+ */
+export async function findProblemBySubmission(
+  orgId: string,
+  personId: string,
+  clientSubmissionId: string,
+): Promise<Result<string | null>> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from('maintenance_requests')
+    .select('id')
+    .eq('organization_id', orgId)
+    .eq('reported_by_person_id', personId)
+    .eq('client_submission_id', clientSubmissionId)
+    .maybeSingle();
+  return done(error, data ? data.id : null);
+}
+
 /** Report a problem. A repeat with the same submission id returns the first report's id. */
 export async function reportProblem(input: ProblemReport): Promise<Result<string>> {
   const supabase = await createClient();

@@ -143,9 +143,20 @@ export async function getSensitiveDetails(
   const { data, error } = await supabase.rpc('get_accident_details', {
     p_incident_id: incidentId,
   });
-  if (error) return failure(error);
+  if (error) {
+    // Since 20261221000200 injury details need two-step sign-in whatever the role. Say so plainly.
+    if (error.code === '42501') {
+      const aal = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+      if (!aal.error && aal.data.currentLevel !== 'aal2') {
+        return { ok: false, message: TWO_STEP_FOR_ACCIDENTS_MESSAGE };
+      }
+    }
+    return failure(error);
+  }
   return ok(data?.[0] ?? null);
 }
+
+export const TWO_STEP_FOR_ACCIDENTS_MESSAGE = 'Turn on two-step sign-in to open accident details.';
 
 /** Time, place and status of accidents at one location, for people who may not see details. */
 export async function listAccidentSummaries(

@@ -58,7 +58,7 @@
 -- Limits and constants
 -- ===========================================================================
 
--- Same signature as 20261214000100, every earlier row kept, slice 5e rows added.
+-- Same signature as 20261221000200_definer_review_fixes (the latest version), every earlier row kept, slice 5e rows added.
 create or replace function private.write_limits()
 returns table (action text, max_hits integer, window_seconds integer)
 language sql
@@ -126,7 +126,10 @@ as $$
     ('photo_add',       30,   600),   -- begin_incident_photo, begin_work_order_photo (a replay is free): 30 per 10 minutes
     ('photo_remove',    30,   600),   -- remove_incident_photo, remove_work_order_photo: 30 per 10 minutes
     ('report_export',   30,   600),   -- record_incident_export (a PDF): 30 per 10 minutes
-    -- Slice 5e (20261220000100)
+    -- Function review fixes (20261221000200)
+    ('profile_edit',    30,   600),   -- update_own_profile: 30 per 10 minutes
+    ('person_create',   60,   600),   -- create_person_with_assignment: 60 per 10 minutes
+    -- Slice 5e (20261221000300)
     ('time_clock_settings', 30, 600), -- set_time_clock_settings, set_time_clock_location_settings: 30 per 10 minutes
     ('timesheet_review', 600, 600),   -- confirm, approve, approve_timesheets (once a call), reopen: 600 per 10 minutes
     ('time_clock_pin',  10,   3600),  -- set_my_time_clock_pin: 10 per hour

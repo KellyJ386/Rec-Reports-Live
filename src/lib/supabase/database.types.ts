@@ -6727,6 +6727,10 @@ export type Database = {
         Args: { p_token: string; p_person_id: string; p_pin: string; p_punch_id: string; p_break_minutes: number; p_client_submission_id: string }
         Returns: { result: string; locked_until: string | null; clock_out_at: string | null; worked_minutes: number | null }[]
       }
+      worker_seed_login_candidates: {
+        Args: never
+        Returns: { id: string; organization_id: string; email: string }[]
+      }
     }
     Enums: {
       permission_level: "none" | "view" | "edit" | "admin"

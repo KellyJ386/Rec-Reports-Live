@@ -306,6 +306,11 @@ select is(pg_temp.v($q$public.save_daily_log_category(pg_temp.id('org_a'), 'Othe
 select is(pg_temp.v(format('public.archive_daily_log_category(%L)', pg_temp.cat('org_a', 'guest'))), 'ERR 42501 not allowed', 'org admin B cannot archive org A categories');
 select pg_temp.act_as('anon');
 select is(pg_temp.v($q$public.save_daily_log_category(pg_temp.id('org_a'), 'Anon')$q$), 'ERR 42501 permission denied for function save_daily_log_category', 'anon cannot call it');
+-- Test-only grant (rolled back with the test): since 20261221000100 service_role has no table privilege (580), but the
+-- assertions below read rows while acting as the worker. Every function service_role can run is
+-- SECURITY DEFINER (580), so this grant cannot make a worker call pass that would fail for real.
+select pg_temp.act_as('postgres');
+grant select on public.outbox_events to service_role;
 select pg_temp.act_as('service_role');
 select is(pg_temp.v($q$public.save_daily_log_category(pg_temp.id('org_a'), 'Server')$q$), 'ERR 42501 not signed in', 'the server key without a user is refused (not signed in)');
 select pg_temp.act_as('u_orgadmin_a');

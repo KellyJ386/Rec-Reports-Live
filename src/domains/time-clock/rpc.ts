@@ -1,5 +1,5 @@
 // TYPES: the slice 5e RPCs are not in src/lib/supabase/database.types.ts until the migration
-// 20261220000100 lands and the types are regenerated. Until then every slice 5e call goes through
+// 20261221000300 lands and the types are regenerated. Until then every slice 5e call goes through
 // `callRpc`, which accepts any function name and returns unknown rows, and the row shapes below
 // are written by hand from docs/plans/timesheets-and-kiosk.md. After regenerating: delete this
 // file, call `supabase.rpc(...)` directly and take the row types from `Database['public']['Functions']`.

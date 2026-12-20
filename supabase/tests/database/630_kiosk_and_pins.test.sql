@@ -1,4 +1,4 @@
--- Slice 5e (20261220000100_timesheets_and_kiosk): kiosk PINs (set, status, clear, the PIN rules, never readable), kiosks
+-- Slice 5e (20261221000300_timesheets_and_kiosk): kiosk PINs (set, status, clear, the PIN rules, never readable), kiosks
 -- (create with a one-time token, list, revoke, unlock), the four kiosk functions (anon only, the token first, no signed-in
 -- caller), one tap one punch (a replayed submission id), the lockouts (5 wrong in a row lock the person for 15 minutes, 10 in
 -- a day turn the PIN off, 20 on a kiosk in an hour lock the kiosk) whose counts survive because a wrong PIN is a returned

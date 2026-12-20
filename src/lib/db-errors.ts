@@ -555,7 +555,7 @@ const TRIGGER_MESSAGES: ReadonlyArray<readonly [string, string]> = [
     'That person cannot use the time clock at this location.',
   ],
   ['choose at most 31 days', 'Choose at most 31 days.'],
-  // Slice 5e (20261220000100): timesheets, payroll, PINs, the shared kiosk and the location check.
+  // Slice 5e (20261221000300): timesheets, payroll, PINs, the shared kiosk and the location check.
   // Texts for the 42501 refusals come first in their group (they must beat the plain "not
   // allowed" mapping). None of these repeats a reason, a PIN or a token.
   ['you cannot approve your own hours', 'You cannot approve your own hours. Ask another manager.'],

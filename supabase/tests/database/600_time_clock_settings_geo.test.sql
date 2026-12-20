@@ -1,11 +1,10 @@
--- Slice 5e (20261220000100_timesheets_and_kiosk): overtime and the payroll printout. Weekly overtime per person across every
--- location of the organization, over the whole workweek even when it crosses a pay period boundary, attributed to the punch
--- (and so the location and period) where it falls; payroll_report by location or for the whole organization, live or the
--- approved snapshot; who may read it.
+-- Slice 5e (20261221000300_timesheets_and_kiosk): the pay period and overtime settings (organization) and the clock settings
+-- of a location (the location check, phones may clock in), pay periods, and the location check at clock in and clock out:
+-- off / record / require, inside / outside / unavailable, distances and accuracy kept as whole metres, never a coordinate.
 begin;
 -- Needed by `supabase test db` (a no-op if pgTAP is already there, as in scripts/db/test-local.sh).
 create extension if not exists pgtap with schema extensions;
-select plan(28);
+select plan(91);
 
 
 
@@ -381,135 +380,263 @@ create function pg_temp.shove(p_person text, p_days integer) returns void langua
   where p.person_id = pg_temp.id(p_person) and p.clock_out_at is not null $f$;
 -- END P5E SETUP
 
--- Organization A: biweekly from Sunday 2026-01-04, workweeks from Wednesday, 40 hours. Pay periods P1 = 2026-10-25 to
--- 2026-11-07 and P2 = 2026-11-08 to 2026-11-21. The workweek Wed 2026-11-04 to Tue 2026-11-10 crosses the boundary.
--- Staff A1 works at A1 (New York) and A2 (Chicago):
---   w1 A1 Wed 11-04 08-18 (600)  w2 A1 Thu 11-05 08-18 (600)  w3 A1 Fri 11-06 08-18 break 30 (570)
---   w4 A2 Sat 11-07 08-18 (600, running 2370)  | P2: w5 A1 Sun 11-08 08-16 (480, running 2850: 450 overtime)
---   w6 A2 Mon 11-09 08-10 (120, all overtime)  w7 A1 Wed 11-11 09-17 (480, a new workweek: none)
-insert into public.time_clock_settings (organization_id, pay_period_kind, pay_period_anchor, week_starts_on, weekly_overtime_minutes)
-values (pg_temp.id('org_a'), 'biweekly', date '2026-01-04', 3, 2400);
-select pg_temp.lpunch('w1', 'p_staff_a1', 'loc_a1', date '2026-11-04', time '08:00', time '18:00');
-select pg_temp.lpunch('w2', 'p_staff_a1', 'loc_a1', date '2026-11-05', time '08:00', time '18:00');
-select pg_temp.lpunch('w3', 'p_staff_a1', 'loc_a1', date '2026-11-06', time '08:00', time '18:00', 30);
-select pg_temp.lpunch('w4', 'p_staff_a1', 'loc_a2', date '2026-11-07', time '08:00', time '18:00');
-select pg_temp.lpunch('w5', 'p_staff_a1', 'loc_a1', date '2026-11-08', time '08:00', time '16:00');
-select pg_temp.lpunch('w6', 'p_staff_a1', 'loc_a2', date '2026-11-09', time '08:00', time '10:00');
-select pg_temp.lpunch('w7', 'p_staff_a1', 'loc_a1', date '2026-11-11', time '09:00', time '17:00');
--- Staff A2 at A2 in P2: one short shift, and an open punch (no overtime counted while open).
-select pg_temp.lpunch('x1', 'p_staff_a2', 'loc_a2', date '2026-11-10', time '09:00', time '13:00');
-insert into public.time_punches (id, organization_id, location_id, person_id, clock_in_at, source, client_submission_id)
-values (pg_temp.id('x_open'), pg_temp.id('org_a'), pg_temp.id('loc_a2'), pg_temp.id('p_staff_a2'),
-        timestamptz '2026-11-12 09:00-06', 'app', gen_random_uuid());
--- Staff B1 in organization B in P2 (never in A's report).
-select pg_temp.lpunch('y1', 'p_staff_b1', 'loc_b1', date '2026-11-09', time '09:00', time '17:00');
--- employee numbers on the printout
-update public.people set employee_number = 'E-100' where id = pg_temp.id('p_staff_a1');
-
+-- The location check fixture: A1's map point (New York), radius 150 m. 0.001 degree of latitude is about 111 m.
 -- ===========================================================================
--- Overtime per punch
+-- time_clock_settings_get / set_time_clock_settings
 -- ===========================================================================
-select pg_temp.act_as('u_orgadmin_a');
-select is(pg_temp.v($$(select string_agg(worked_minutes || '/' || overtime_minutes, ',' order by clock_in_at)
-                       from public.timesheet_detail(pg_temp.id('loc_a1'), pg_temp.id('p_staff_a1'), date '2026-10-25'))$$),
-  '600/0,600/0,570/0', 'P1 at A1: no overtime yet (running 1770)');
-select is(pg_temp.v($$(select string_agg(worked_minutes || '/' || overtime_minutes, ',' order by clock_in_at)
-                       from public.timesheet_detail(pg_temp.id('loc_a2'), pg_temp.id('p_staff_a1'), date '2026-10-25'))$$),
-  '600/0', 'P1 at A2: none (running 2370)');
-select is(pg_temp.v($$(select string_agg(worked_minutes || '/' || overtime_minutes, ',' order by clock_in_at)
-                       from public.timesheet_detail(pg_temp.id('loc_a1'), pg_temp.id('p_staff_a1'), date '2026-11-08'))$$),
-  '480/450,480/0', 'P2 at A1: the Sunday after the boundary goes past 40 hours (450 overtime); the next workweek starts again');
-select is(pg_temp.v($$(select string_agg(worked_minutes || '/' || overtime_minutes, ',' order by clock_in_at)
-                       from public.timesheet_detail(pg_temp.id('loc_a2'), pg_temp.id('p_staff_a1'), date '2026-11-08'))$$),
-  '120/120', 'P2 at A2: the Monday is all overtime (the week counts both locations)');
-select is(pg_temp.v($$(select row(worked_minutes, regular_minutes, overtime_minutes, break_minutes, punch_count)::text
-                       from public.timesheet_status(pg_temp.id('loc_a1'), pg_temp.id('p_staff_a1'), date '2026-11-08'))$$),
-  '(960,510,450,0,2)', 'P2 at A1 totals: 960 worked = 510 regular + 450 overtime');
-select is(pg_temp.v($$(select row(worked_minutes, regular_minutes, overtime_minutes, break_minutes, punch_count)::text
-                       from public.timesheet_status(pg_temp.id('loc_a1'), pg_temp.id('p_staff_a1'), date '2026-10-25'))$$),
-  '(1770,1770,0,30,3)', 'P1 at A1 totals, with the break');
-select is(pg_temp.v($$(select row(punch_count, open_punches, worked_minutes, overtime_minutes)::text
-                       from public.timesheet_status(pg_temp.id('loc_a2'), pg_temp.id('p_staff_a2'), date '2026-11-08'))$$),
-  '(2,1,240,0)', 'an open punch counts as 0 minutes and shows in open_punches');
-
--- ===========================================================================
--- payroll_report
--- ===========================================================================
-select is(pg_temp.v($$(select string_agg(row(location_name, first_name, employee_number, regular_minutes, overtime_minutes, break_minutes,
-                                             worked_minutes, status, approved_by_name, open_punches)::text, ';'
-                                         order by location_name, last_name)
-                       from public.payroll_report(pg_temp.id('org_a'), null, date '2026-11-08'))$$),
-  '("A1 Arena",Sam,E-100,510,450,0,960,open,,0);("A2 Centre",Sam,E-100,0,120,0,120,open,,0);("A2 Centre",Sue,,240,0,0,240,open,,1)',
-  'the organization''s printout: one row per person and location, live totals, open punches');
-select is(pg_temp.v($$(select count(*) from public.payroll_report(pg_temp.id('org_a'), pg_temp.id('loc_a1'), date '2026-11-08'))$$), '1',
-  'one location only');
-select is(pg_temp.v($$(select count(*) from public.payroll_report(pg_temp.id('org_a'), null, date '2026-11-09'))$$),
-  'ERR 22023 that is not the start of a pay period', 'the printout needs the start of a period');
-select is(pg_temp.v($$(select count(*) from public.payroll_report(pg_temp.id('org_a'), pg_temp.id('loc_b1'), date '2026-11-08'))$$),
-  'ERR 42501 not allowed', 'a location of another organization is refused');
-select is(pg_temp.v($$(select count(*) from public.payroll_report(pg_temp.id('org_b'), null, date '2026-11-08'))$$),
-  'ERR 42501 not allowed', 'and another organization''s printout');
-select is(pg_temp.v($$public.approve_timesheet(pg_temp.id('loc_a1'), pg_temp.id('p_staff_a1'), date '2026-11-08')$$) ~ '^[0-9a-f-]{36}$', true,
-  'the organization admin approves staff A1''s P2 at A1');
-select is(pg_temp.v($$(select row(status, regular_minutes, overtime_minutes, approved_by_name, approved_at is not null)::text
-                       from public.payroll_report(pg_temp.id('org_a'), pg_temp.id('loc_a1'), date '2026-11-08'))$$),
-  '(approved,510,450,"Olive OrgAdminA",t)', 'the printout shows approved, the snapshot and who approved');
-select pg_temp.act_as('postgres');
-update public.time_punches set clock_out_at = clock_out_at + interval '1 hour' where id = pg_temp.id('w7');  -- behind the rules
-select pg_temp.act_as('u_orgadmin_a');
-select is(pg_temp.v($$(select worked_minutes::text from public.payroll_report(pg_temp.id('org_a'), pg_temp.id('loc_a1'), date '2026-11-08'))$$),
-  '960', 'an approved row prints the frozen snapshot, not the live punches');
-
--- ===========================================================================
--- No overtime setting; a different workweek
--- ===========================================================================
-select pg_temp.act_as('postgres');
-update public.time_clock_settings set weekly_overtime_minutes = null where organization_id = pg_temp.id('org_a');
-select pg_temp.act_as('u_orgadmin_a');
-select is(pg_temp.v($$(select row(regular_minutes, overtime_minutes)::text
-                       from public.timesheet_status(pg_temp.id('loc_a2'), pg_temp.id('p_staff_a1'), date '2026-11-08'))$$),
-  '(120,0)', 'no weekly limit: no overtime');
-select pg_temp.act_as('postgres');
-update public.time_clock_settings set weekly_overtime_minutes = 2400, week_starts_on = 0 where organization_id = pg_temp.id('org_a');
-select pg_temp.act_as('u_orgadmin_a');
-select is(pg_temp.v($$(select row(regular_minutes, overtime_minutes)::text
-                       from public.timesheet_status(pg_temp.id('loc_a2'), pg_temp.id('p_staff_a1'), date '2026-11-08'))$$),
-  '(120,0)', 'Sunday workweeks: the boundary splits the week, so no overtime on the Monday');
-
--- ===========================================================================
--- Who may read it
--- ===========================================================================
-select pg_temp.act_as('u_manager_a1');
-select is(pg_temp.v($$(select count(*) from public.payroll_report(pg_temp.id('org_a'), pg_temp.id('loc_a1'), date '2026-11-08'))$$), '1',
-  'a time_clock admin at A1 prints A1');
-select is(pg_temp.v($$(select count(*) from public.payroll_report(pg_temp.id('org_a'), pg_temp.id('loc_a2'), date '2026-11-08'))$$),
-  'ERR 42501 not allowed', 'but not A2');
-select is(pg_temp.v($$(select count(*) from public.payroll_report(pg_temp.id('org_a'), null, date '2026-11-08'))$$),
-  'ERR 42501 not allowed', 'and not every location (organization scope only)');
-select pg_temp.act_as('u_locadmin_a1');
-select is(pg_temp.v($$(select count(*) from public.payroll_report(pg_temp.id('org_a'), null, date '2026-11-08'))$$),
-  'ERR 42501 not allowed', 'a location-scope admin cannot print the whole organization');
-select pg_temp.act_as('u_orgadmin_a', 'aal1');
-select is(pg_temp.v($$(select count(*) from public.payroll_report(pg_temp.id('org_a'), null, date '2026-11-08'))$$),
-  'ERR 42501 not allowed', 'the organization admin at aal1 cannot print');
 select pg_temp.act_as('u_staff_a1');
-select is(pg_temp.v($$(select count(*) from public.payroll_report(pg_temp.id('org_a'), pg_temp.id('loc_a1'), date '2026-11-08'))$$),
-  'ERR 42501 not allowed', 'staff cannot print payroll');
-select is(pg_temp.v($$(select string_agg(location_name || ':' || worked_minutes || '/' || overtime_minutes || ':' || status, ',' order by location_name)
-                       from public.my_timesheets(date '2026-11-08'))$$),
-  'A1 Arena:960/450:approved', 'staff A1''s own timesheets show A1 only (time_clock view at A1; none at A2)');
-select pg_temp.act_as('u_orgadmin_b');
-select is(pg_temp.v($$(select string_agg(first_name, ',') from public.payroll_report(pg_temp.id('org_b'), null, date '2026-11-08'))$$),
-  'Bo', 'organization B''s printout has only organization B');
-select pg_temp.act_as('u_platform');
-select is(pg_temp.v($$(select count(*) from public.payroll_report(pg_temp.id('org_a'), null, date '2026-11-08'))$$), '3',
-  'a platform admin (aal2) can print it');
+select is(pg_temp.v($$(select row(pay_period_kind, pay_period_anchor, week_starts_on, weekly_overtime_minutes, is_default)::text
+                       from public.time_clock_settings_get(pg_temp.id('org_a')))$$),
+  '(biweekly,2026-01-04,0,2400,t)', 'staff A1 reads the defaults (biweekly from Sunday 2026-01-04, 40 hours, is_default)');
+select is(pg_temp.v($$(select count(*) from public.time_clock_settings_get(pg_temp.id('org_b')))$$), 'ERR 42501 not allowed',
+  'staff A1 cannot read organization B''s settings');
+select is(pg_temp.v($$public.set_time_clock_settings(pg_temp.id('org_a'), 'weekly', date '2026-01-04', 0, 2400)$$),
+  'ERR 42501 not allowed', 'staff cannot change the pay period');
+select pg_temp.act_as('u_locadmin_a1');
+select is(pg_temp.v($$public.set_time_clock_settings(pg_temp.id('org_a'), 'weekly', date '2026-01-04', 0, 2400)$$),
+  'ERR 42501 not allowed', 'a location-scope admin cannot change the organization''s pay period');
+select pg_temp.act_as('u_noaccount');
+select is(pg_temp.v($$(select count(*) from public.time_clock_settings_get(pg_temp.id('org_a')))$$), 'ERR 42501 not allowed',
+  'a user without an account cannot read the settings');
 select pg_temp.act_as('anon');
-select is(pg_temp.v($$(select count(*) from public.payroll_report(pg_temp.id('org_a'), null, date '2026-11-08'))$$),
-  'ERR 42501 permission denied for function payroll_report', 'anon cannot call payroll_report');
-select pg_temp.act_as('service_role');
-select is(pg_temp.v($$(select count(*) from public.payroll_report(pg_temp.id('org_a'), null, date '2026-11-08'))$$),
-  'ERR 42501 not signed in', 'the server key without a user is refused');
+select is(pg_temp.v($$(select count(*) from public.time_clock_settings_get(pg_temp.id('org_a')))$$),
+  'ERR 42501 permission denied for function time_clock_settings_get', 'anon cannot call time_clock_settings_get');
+select pg_temp.act_as('u_orgadmin_a', 'aal1');
+select is(pg_temp.v($$public.set_time_clock_settings(pg_temp.id('org_a'), 'weekly', date '2026-01-04', 0, 2400)$$),
+  'ERR 42501 not allowed', 'the organization admin at aal1 cannot change the settings');
+select pg_temp.act_as('u_orgadmin_a');
+select is(pg_temp.v($$public.set_time_clock_settings(pg_temp.id('org_a'), 'fortnightly', date '2026-01-04', 0, 2400)$$),
+  'ERR 22023 choose a pay period', 'an unknown pay period kind is refused');
+select is(pg_temp.v($$public.set_time_clock_settings(pg_temp.id('org_a'), 'biweekly', null, 0, 2400)$$),
+  'ERR 22023 choose the first day of a pay period', 'a biweekly pay period needs its first day');
+select is(pg_temp.v($$public.set_time_clock_settings(pg_temp.id('org_a'), 'weekly', 'infinity'::date, 0, 2400)$$),
+  'ERR 22023 choose the first day of a pay period', 'an infinite first day is refused');
+select is(pg_temp.v($$public.set_time_clock_settings(pg_temp.id('org_a'), 'weekly', date '2026-01-04', 7, 2400)$$),
+  'ERR 22023 choose a week start', 'a week start outside 0..6 is refused');
+select is(pg_temp.v($$public.set_time_clock_settings(pg_temp.id('org_a'), 'weekly', date '2026-01-04', 0, 59)$$),
+  'ERR 22023 overtime is 1 to 168 hours a week, or none', 'overtime under one hour a week is refused');
+select is(pg_temp.v($$public.set_time_clock_settings(pg_temp.id('org_a'), 'weekly', date '2026-01-04', 0, 10081)$$),
+  'ERR 22023 overtime is 1 to 168 hours a week, or none', 'overtime over 168 hours a week is refused');
+select is(pg_temp.v($$public.set_time_clock_settings(pg_temp.id('org_a'), 'semimonthly', null, 1, null)$$), '',
+  'the organization admin sets semimonthly periods, Monday weeks, no overtime (the anchor is kept)');
+select is(pg_temp.oval($$(select row(pay_period_kind, pay_period_anchor, week_starts_on, weekly_overtime_minutes)::text
+                          from public.time_clock_settings where organization_id = pg_temp.id('org_a'))$$),
+  '(semimonthly,2026-01-04,1,)', 'one settings row for organization A, as set');
+select pg_temp.act_as('u_staff_a1');
+select is(pg_temp.v($$(select is_default::text from public.time_clock_settings_get(pg_temp.id('org_a')))$$), 'false',
+  'staff A1 now reads the organization''s own settings (is_default false)');
+select is(pg_temp.v($$(select row(starts_on, ends_on)::text from public.pay_period_for(pg_temp.id('org_a'), date '2026-02-16'))$$),
+  '(2026-02-16,2026-02-28)', 'semimonthly: the 16th to the end of the month');
+select is(pg_temp.v($$(select row(starts_on, ends_on)::text from public.pay_period_for(pg_temp.id('org_a'), date '2026-02-15'))$$),
+  '(2026-02-01,2026-02-15)', 'semimonthly: the 1st to the 15th');
+select pg_temp.act_as('u_orgadmin_a');
+select is(pg_temp.v($$public.set_time_clock_settings(pg_temp.id('org_a'), 'monthly', null, 0, 2400)$$), '', 'monthly periods');
+select is(pg_temp.v($$(select row(starts_on, ends_on)::text from public.pay_period_for(pg_temp.id('org_a'), date '2028-02-10'))$$),
+  '(2028-02-01,2028-02-29)', 'monthly: the calendar month (a leap February)');
+select is(pg_temp.v($$public.set_time_clock_settings(pg_temp.id('org_a'), 'weekly', date '2026-01-04', 0, 2400)$$), '', 'weekly periods');
+select is(pg_temp.v($$(select row(starts_on, ends_on)::text from public.pay_period_for(pg_temp.id('org_a'), date '2026-01-03'))$$),
+  '(2025-12-28,2026-01-03)', 'weekly: a date before the anchor falls in the week before it');
+select is(pg_temp.v($$public.set_time_clock_settings(pg_temp.id('org_a'), 'biweekly', date '2026-01-04', 0, 2400)$$), '',
+  'back to biweekly');
+select is(pg_temp.v($$(select row(starts_on, ends_on)::text from public.pay_period_for(pg_temp.id('org_a'), date '2026-11-21'))$$),
+  '(2026-11-08,2026-11-21)', 'biweekly: the last day of a period');
+select is(pg_temp.v($$(select row(starts_on, ends_on)::text from public.pay_period_for(pg_temp.id('org_a'), date '2026-11-22'))$$),
+  '(2026-11-22,2026-12-05)', 'biweekly: the first day of the next');
+select is(pg_temp.v($$(select count(*) from public.pay_period_for(pg_temp.id('org_a'), null))$$), 'ERR 22023 invalid date',
+  'pay_period_for: a null date is refused');
+select is(pg_temp.v($$(select count(*) from public.pay_period_for(pg_temp.id('org_a'), '-infinity'::date))$$), 'ERR 22023 invalid date',
+  'pay_period_for: an infinite date is refused');
+select is(pg_temp.v($$(select string_agg(starts_on::text || ':' || is_current::text, ',' order by starts_on desc)
+                       from public.pay_periods_near(pg_temp.id('org_a'), date '2026-11-10'))$$),
+  '2026-11-22:false,2026-11-08:true,2026-10-25:false,2026-10-11:false,2026-09-27:false,2026-09-13:false,2026-08-30:false,2026-08-16:false',
+  'pay_periods_near: one after, the one holding the date (is_current), six before');
+select is(pg_temp.v($$(select string_agg(starts_on::text, ',') from public.pay_periods_near(pg_temp.id('org_a'), date '2026-11-10'))$$),
+  '2026-11-22,2026-11-08,2026-10-25,2026-10-11,2026-09-27,2026-09-13,2026-08-30,2026-08-16', 'pay_periods_near: newest first');
+select pg_temp.act_as('u_orgadmin_b');
+select is(pg_temp.v($$(select count(*) from public.pay_period_for(pg_temp.id('org_a'), date '2026-11-10'))$$), 'ERR 42501 not allowed',
+  'organization B''s admin cannot read organization A''s pay periods');
+select is(pg_temp.v($$(select count(*) from public.pay_periods_near(pg_temp.id('org_a'), date '2026-11-10'))$$), 'ERR 42501 not allowed',
+  'or the periods near a date');
+select pg_temp.act_as('postgres');
+select pg_temp.reset_limits();
+select is(pg_temp.fill('time_clock_settings', 'u_orgadmin_a'), 30::bigint, 'time_clock_settings: 30 changes per 10 minutes');
+select pg_temp.act_as('u_orgadmin_a');
+select is(pg_temp.v($$public.set_time_clock_settings(pg_temp.id('org_a'), 'biweekly', date '2026-01-04', 0, 2400)$$),
+  'ERR PT429 slow down', 'the 31st settings change is refused (PT429)');
+select pg_temp.act_as('postgres');
+select pg_temp.reset_limits();
+
+-- ===========================================================================
+-- time_clock_location_settings_get / set_time_clock_location_settings
+-- ===========================================================================
+select pg_temp.act_as('u_staff_a1');
+select is(pg_temp.v($$(select row(geo_mode, radius_m, phone_clock_in, latitude, longitude)::text
+                       from public.time_clock_location_settings_get(pg_temp.id('loc_a1')))$$),
+  '(off,150,t,,)', 'no row: the location check is off, 150 m, phones may clock in');
+select is(pg_temp.v($$public.set_time_clock_location_settings(pg_temp.id('loc_a1'), 'require', 40.7128, -74.006, 150, true)$$),
+  'ERR 42501 not allowed', 'staff cannot change a location''s clock settings');
+select pg_temp.act_as('u_staff_a2');
+select is(pg_temp.v($$(select count(*) from public.time_clock_location_settings_get(pg_temp.id('loc_a1')))$$), 'ERR 42501 not allowed',
+  'staff A2 cannot read A1''s clock settings');
+select pg_temp.act_as('u_orgadmin_b');
+select is(pg_temp.v($$public.set_time_clock_location_settings(pg_temp.id('loc_a1'), 'off', null, null, 150, true)$$),
+  'ERR 42501 not allowed', 'organization B''s admin cannot change A1');
+select pg_temp.act_as('u_manager_a1');
+select is(pg_temp.v($$public.set_time_clock_location_settings(pg_temp.id('loc_a1'), 'strict', 40.7128, -74.006, 150, true)$$),
+  'ERR 22023 choose off, record or require', 'an unknown check mode is refused');
+select is(pg_temp.v($$public.set_time_clock_location_settings(pg_temp.id('loc_a1'), 'require', null, null, 150, true)$$),
+  'ERR 22023 set the location''s map point first', 'record or require needs the map point');
+select is(pg_temp.v($$public.set_time_clock_location_settings(pg_temp.id('loc_a1'), 'require', 91, -74.006, 150, true)$$),
+  'ERR 22023 invalid location', 'a latitude past 90 is refused');
+select is(pg_temp.v($$public.set_time_clock_location_settings(pg_temp.id('loc_a1'), 'require', 40.7128, null, 150, true)$$),
+  'ERR 22023 invalid location', 'a latitude without a longitude is refused');
+select is(pg_temp.v($$public.set_time_clock_location_settings(pg_temp.id('loc_a1'), 'require', 'NaN'::float8, -74.006, 150, true)$$),
+  'ERR 22023 invalid location', 'NaN is refused');
+select is(pg_temp.v($$public.set_time_clock_location_settings(pg_temp.id('loc_a1'), 'require', 40.7128, -74.006, 24, true)$$),
+  'ERR 22023 the circle is 25 to 5000 metres', 'a circle under 25 m is refused');
+select is(pg_temp.v($$public.set_time_clock_location_settings(pg_temp.id('loc_a1'), 'require', 40.7128, -74.006, 5001, true)$$),
+  'ERR 22023 the circle is 25 to 5000 metres', 'a circle over 5000 m is refused');
+select is(pg_temp.v($$public.set_time_clock_location_settings(pg_temp.id('loc_a1'), 'require', 40.71280049, -74.006, 150, true)$$), '',
+  'the manager (time_clock admin at A1) turns the check on: require');
+select is(pg_temp.v($$(select row(geo_mode, radius_m, phone_clock_in, latitude, longitude)::text
+                       from public.time_clock_location_settings_get(pg_temp.id('loc_a1')))$$),
+  '(require,150,t,40.7128,-74.006)', 'the admin reads the map point back (rounded to 6 places)');
+select pg_temp.act_as('u_staff_a1');
+select is(pg_temp.v($$(select row(geo_mode, radius_m, phone_clock_in, latitude, longitude)::text
+                       from public.time_clock_location_settings_get(pg_temp.id('loc_a1')))$$),
+  '(require,150,t,,)', 'staff read the mode and the circle, never the map point');
+
+-- ===========================================================================
+-- The location check at clock in (require)
+-- ===========================================================================
+select is(pg_temp.v($$public.clock_in(pg_temp.id('loc_a1'), null, gen_random_uuid())$$),
+  'ERR 22023 turn on location to clock in here', 'require: no position is refused');
+select is(pg_temp.v($$public.clock_in(pg_temp.id('loc_a1'), null, gen_random_uuid(), 40.7138, -74.006, 1500)$$),
+  'ERR 22023 turn on location to clock in here', 'require: an accuracy worse than 1000 m counts as unavailable');
+select is(pg_temp.v($$public.clock_in(pg_temp.id('loc_a1'), null, gen_random_uuid(), 40.7138, -74.006, null)$$),
+  'ERR 22023 turn on location to clock in here', 'require: no accuracy counts as unavailable');
+select is(pg_temp.v($$public.clock_in(pg_temp.id('loc_a1'), null, gen_random_uuid(), 'NaN'::float8, -74.006, 10)$$),
+  'ERR 22023 turn on location to clock in here', 'require: NaN counts as unavailable');
+select is(pg_temp.v($$public.clock_in(pg_temp.id('loc_a1'), null, gen_random_uuid(), 40.7228, -74.006, 10)$$),
+  'ERR 22023 you need to be at A1 Arena to clock in', 'require: about 1.1 km away is refused');
+select is(pg_temp.v($$public.clock_in(pg_temp.id('loc_a1'), null, gen_random_uuid(), 40.7155, -74.006, 500)$$),
+  'ERR 22023 you need to be at A1 Arena to clock in', 'require: 300 m away is outside even with a poor accuracy (allowance at most 100 m)');
+select is(pg_temp.ocnt('time_punches', format('person_id = %L', pg_temp.id('p_staff_a1'))), 0::bigint, 'the refusals wrote no punch');
+select is(pg_temp.keep('g1', $$public.clock_in(pg_temp.id('loc_a1'), null, pg_temp.id('g1_csid'), 40.714633, -74.006, 80.4)$$) ~ '^[0-9a-f-]{36}$',
+  true, 'require: 204 m away with 80 m accuracy is inside (150 + 80)');
+select is(pg_temp.oval(format($$(select row(clock_in_geo, clock_in_distance_m, clock_in_accuracy_m, source, kiosk_id)::text
+                                 from public.time_punches where id = %L)$$, pg_temp.gid('g1'))),
+  '(inside,204,80,app,)', 'the punch keeps inside, 204 m and 80 m (whole metres), nothing else');
+select pg_temp.act_as('postgres');
+select pg_temp.back('p_staff_a1', interval '2 hours');
+select pg_temp.act_as('u_staff_a1');
+select is(pg_temp.v(format($$public.clock_out(%L, 0, gen_random_uuid(), 40.7228, -74.006, 12)$$, pg_temp.gid('g1'))), pg_temp.gid('g1')::text,
+  'clock out 1.1 km away is never refused');
+select is(pg_temp.oval(format($$(select row(clock_out_geo, clock_out_distance_m, clock_out_accuracy_m, clock_out_kiosk_id)::text
+                                 from public.time_punches where id = %L)$$, pg_temp.gid('g1'))),
+  '(outside,1112,12,)', 'and is recorded: outside, 1112 m, 12 m');
+select is(pg_temp.v($$(select row(clock_in_geo, clock_out_geo, off_site, kiosk_name)::text from public.my_punches(current_date - 1, current_date + 1)
+                       where punch_id = pg_temp.gid('g1'))$$),
+  '(inside,outside,t,)', 'my_punches shows the check and off_site (either end outside)');
+select pg_temp.act_as('u_manager_a1');
+select is(pg_temp.v($$(select row(clock_in_geo, clock_out_geo, off_site, kiosk_name)::text
+                       from public.time_clock_day(pg_temp.id('loc_a1'), ((now() - interval '2 hours') at time zone 'America/New_York')::date)
+                       where punch_id = pg_temp.gid('g1'))$$),
+  '(inside,outside,t,)', 'time_clock_day shows the same columns to the admin');
+
+-- ===========================================================================
+-- record and off
+-- ===========================================================================
+select is(pg_temp.v($$public.set_time_clock_location_settings(pg_temp.id('loc_a1'), 'record', 40.7128, -74.006, 150, true)$$), '',
+  'the manager switches A1 to record');
+select pg_temp.act_as('postgres');
+select pg_temp.shove('p_staff_a1', 2);
+select pg_temp.act_as('u_staff_a1');
+select is(pg_temp.keep('g2', $$public.clock_in(pg_temp.id('loc_a1'), null, gen_random_uuid(), 40.7228, -74.006, 12)$$) ~ '^[0-9a-f-]{36}$',
+  true, 'record: 1.1 km away is allowed');
+select is(pg_temp.oval(format($$(select row(clock_in_geo, clock_in_distance_m, clock_in_accuracy_m)::text from public.time_punches where id = %L)$$,
+                              pg_temp.gid('g2'))),
+  '(outside,1112,12)', 'record: and stored as outside, 1112 m');
+select pg_temp.act_as('postgres');
+select pg_temp.back('p_staff_a1', interval '1 hour');
+select pg_temp.act_as('u_staff_a1');
+select is(pg_temp.v(format($$public.clock_out(%L, 0, gen_random_uuid())$$, pg_temp.gid('g2'))), pg_temp.gid('g2')::text,
+  'record: clock out with no position');
+select is(pg_temp.oval(format($$(select row(clock_out_geo, clock_out_distance_m, clock_out_accuracy_m)::text from public.time_punches where id = %L)$$,
+                              pg_temp.gid('g2'))),
+  '(unavailable,,)', 'record: no position is stored as unavailable');
+select pg_temp.act_as('postgres');
+select pg_temp.shove('p_staff_a1', 2);
+select pg_temp.act_as('u_staff_a1');
+select is(pg_temp.keep('g3', $$public.clock_in(pg_temp.id('loc_a1'), null, gen_random_uuid())$$) ~ '^[0-9a-f-]{36}$',
+  true, 'record: no position is allowed too');
+select is(pg_temp.oval(format($$(select row(clock_in_geo, clock_in_distance_m, clock_in_accuracy_m)::text from public.time_punches where id = %L)$$,
+                              pg_temp.gid('g3'))),
+  '(unavailable,,)', 'record: and stored as unavailable');
+select pg_temp.act_as('postgres');
+select pg_temp.back('p_staff_a1', interval '1 hour');
+select pg_temp.act_as('u_staff_a1');
+select is(pg_temp.v(format($$public.clock_out(%L, 0, gen_random_uuid())$$, pg_temp.gid('g3'))), pg_temp.gid('g3')::text, 'and clocks out');
+select pg_temp.act_as('u_manager_a1');
+select is(pg_temp.v($$public.set_time_clock_location_settings(pg_temp.id('loc_a1'), 'off', 40.7128, -74.006, 150, false)$$), '',
+  'the manager turns the check off and phones off (kiosk only)');
+select pg_temp.act_as('postgres');
+select pg_temp.shove('p_staff_a1', 2);
+select pg_temp.act_as('u_staff_a1');
+select is(pg_temp.v($$public.clock_in(pg_temp.id('loc_a1'), null, gen_random_uuid(), 40.7128, -74.006, 5)$$),
+  'ERR 22023 clock in at the kiosk here', 'phones off: a phone cannot clock in at A1');
+select pg_temp.act_as('u_manager_a1');
+select is(pg_temp.v($$public.set_time_clock_location_settings(pg_temp.id('loc_a1'), 'off', 40.7128, -74.006, 150, true)$$), '',
+  'phones back on');
+select pg_temp.act_as('u_staff_a1');
+select is(pg_temp.keep('g4', $$public.clock_in(pg_temp.id('loc_a1'), null, gen_random_uuid(), 40.7228, -74.006, 5)$$) ~ '^[0-9a-f-]{36}$',
+  true, 'off: a position far away does not matter');
+select is(pg_temp.oval(format($$(select row(clock_in_geo, clock_in_distance_m, clock_in_accuracy_m)::text from public.time_punches where id = %L)$$,
+                              pg_temp.gid('g4'))),
+  '(not_checked,,)', 'off: not_checked, and nothing about the position is kept');
+select pg_temp.act_as('u_manager_a1');
+select is(pg_temp.v($$public.set_time_clock_location_settings(pg_temp.id('loc_a1'), 'require', 40.7128, -74.006, 150, false)$$), '',
+  'require and kiosk only while staff A1 is clocked in');
+select pg_temp.act_as('postgres');
+select pg_temp.back('p_staff_a1', interval '1 hour');
+select pg_temp.act_as('u_staff_a1');
+select is(pg_temp.v(format($$public.clock_out(%L, 0, gen_random_uuid())$$, pg_temp.gid('g4'))), pg_temp.gid('g4')::text,
+  'a phone can still clock out (kiosk only and require never trap anyone clocked in)');
+select is(pg_temp.oval(format($$(select clock_out_geo from public.time_punches where id = %L)$$, pg_temp.gid('g4'))), 'unavailable',
+  'and the missing position is recorded');
+
+-- ===========================================================================
+-- Never a coordinate; the tables
+-- ===========================================================================
+select is(pg_temp.oval($$(select count(*) from public.audit_log where (coalesce(new_row::text, '') || coalesce(old_row::text, '')) ~ '40\.7228|40\.714633')$$),
+  '0', 'no reported position (40.7228, 40.714633) is in the audit log');
+select is(pg_temp.oval($$(select count(*) from public.outbox_events where payload::text ~ '40\.7228|40\.714633')$$), '0',
+  'or in the outbox');
+select is(pg_temp.oval($$(select string_agg(c.table_name || '.' || c.column_name, ', ' order by c.table_name, c.column_name)
+                          from information_schema.columns c
+                          where c.table_schema = 'public' and c.column_name ~ '(latitude|longitude|coord|_geo$|^lat|^lng|^lon)')$$),
+  'time_clock_location_settings.latitude, time_clock_location_settings.longitude, time_punches.clock_in_geo, time_punches.clock_out_geo',
+  'the only coordinates in public are the location''s map point; punches keep the result only');
+select is(pg_temp.oval($$(select count(*) from public.time_clock_location_settings where location_id = pg_temp.id('loc_a1'))$$), '1',
+  'one settings row per location');
+select pg_temp.act_as('u_manager_a1');
+select is(pg_temp.cnt('time_clock_location_settings'), 1::bigint, 'the manager reads A1''s settings row');
+select is(pg_temp.cnt('time_clock_settings'), 1::bigint, 'and organization A''s settings row (any time_clock viewer)');
+select pg_temp.act_as('u_staff_a1');
+select is(pg_temp.cnt('time_clock_location_settings'), 0::bigint, 'staff read no location settings row (admins only; staff use the RPC)');
+select is(pg_temp.cnt('time_clock_settings'), 1::bigint, 'staff read their organization''s settings row');
+select pg_temp.act_as('u_orgadmin_b');
+select is(pg_temp.cnt('time_clock_location_settings'), 0::bigint, 'organization B''s admin reads no A row');
+select is(pg_temp.cnt('time_clock_settings'), 0::bigint, 'organization B''s admin reads no A settings');
+select is(pg_temp.try($$update public.time_clock_settings set week_starts_on = 3$$), '42501', 'no direct update of the settings');
+select is(pg_temp.try($$delete from public.time_clock_location_settings$$), '42501', 'no direct delete of location settings');
+select is(pg_temp.try($$insert into public.time_clock_settings (organization_id) values (pg_temp.id('org_b'))$$), '42501',
+  'no direct insert of settings');
+select pg_temp.act_as('postgres');
+select isnt(pg_temp.try($$update public.time_clock_location_settings set organization_id = pg_temp.id('org_b')$$), 'ok',
+  'the tenant columns cannot move (immutable, composite FK)');
+select is(pg_temp.try($$update public.time_clock_location_settings set latitude = null, longitude = null$$), '23514',
+  'the table itself refuses record or require without a map point');
 
 select pg_temp.act_as('postgres');
 select * from finish();
