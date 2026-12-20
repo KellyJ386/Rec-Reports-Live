@@ -257,7 +257,7 @@ create function pg_temp.module(p_loc text, p_module text, p_on boolean) returns 
   on conflict (location_id, module_key) do update set enabled = excluded.enabled $$;
 -- docs: the fixture documents the current role sees, by name, sorted.
 create function pg_temp.docs() returns text language sql as $$
-  select coalesce(string_agg(i.k, ',' order by i.k), '') from public.documents d join ids i on i.v = d.id $$;
+  select coalesce(string_agg(i.k, ',' order by i.k collate "C"), '') from public.documents d join ids i on i.v = d.id $$;
 grant execute on function pg_temp.docs() to public;
 -- sweep: run the document reminder sweep as the server key; the number of events it emitted (or the error).
 create function pg_temp.sweep() returns text language plpgsql as $$
@@ -283,7 +283,7 @@ create function pg_temp.who(p_ev uuid) returns text language plpgsql as $$
 declare r text;
 begin
   perform pg_temp.act_as('service_role');
-  select string_agg(x.t, ',' order by x.t) into r
+  select string_agg(x.t, ',' order by x.t collate "C") into r
   from (select w.reason || ':' || pg_temp.key(w.person_id) as t from public.worker_document_expiry_recipients(p_ev) w) x;
   perform pg_temp.act_as('postgres');
   return coalesce(r, '');

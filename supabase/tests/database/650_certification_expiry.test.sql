@@ -223,7 +223,7 @@ create function pg_temp.who(p_ev uuid) returns text language plpgsql as $$
 declare r text;
 begin
   perform pg_temp.act_as('service_role');
-  select string_agg(x.t, ',' order by x.t) into r
+  select string_agg(x.t, ',' order by x.t collate "C") into r
   from (select w.reason || ':' || pg_temp.key(w.person_id) as t from public.worker_qualification_expiry_recipients(p_ev) w) x;
   perform pg_temp.act_as('postgres');
   return coalesce(r, '');
