@@ -8,6 +8,13 @@ import {
   saveBookingTaskAction,
   saveCoverageRuleAction,
 } from '@/experiences/admin/actions/facility';
+import {
+  issuePublicLinkAction,
+  savePublicLinkOptionsAction,
+  turnOffPublicLinkAction,
+} from '@/experiences/admin/actions/public-links';
+import { ConfirmAction } from '@/experiences/admin/confirm-action';
+import { PublicLinkPanel } from '@/experiences/admin/public-link-panel';
 import { ArchivedMark, ErrorMessage } from '@/experiences/admin/ui';
 import { currentTimeMs } from '@/experiences/employee/clock';
 import { KindSelect, LocationLinks, SpaceSelect } from '@/experiences/facility/ui';
@@ -21,7 +28,14 @@ import {
   kindLabel,
   listBookingTaskTemplates,
   listCoverageRules,
+  listPublicLinks,
+  BOARD_DAYS,
+  DEFAULT_DAYS_AHEAD,
+  PUBLIC_LINK_KINDS,
+  type PublicLinkKind,
+  type PublicLinkRow,
 } from '@/domains/scheduling';
+import { formatInZone } from '@/lib/time';
 import { buildHref, firstParam } from '@/lib/paging';
 
 export const metadata = { title: 'Facility bookings | Rec Reports' };
@@ -46,7 +60,7 @@ export default async function AdminFacilityPage({
   if (!location) return <p>You do not manage the facility schedule at any location.</p>;
 
   const now = currentTimeMs();
-  const [templates, rules, gaps, spaces, kinds, positions, taskChoices] = await Promise.all([
+  const [templates, rules, gaps, spaces, kinds, positions, taskChoices, links] = await Promise.all([
     listBookingTaskTemplates(orgId, location.id, true),
     listCoverageRules(orgId, location.id, true),
     coverageGaps(location.id, {
@@ -57,6 +71,7 @@ export default async function AdminFacilityPage({
     listSpaceKinds(orgId),
     listPositions(orgId, { locationId: location.id }),
     listTemplateChoices(orgId),
+    listPublicLinks(orgId, location.id),
   ]);
   if (!templates.ok) return <ErrorMessage message={templates.message} />;
   if (!rules.ok) return <ErrorMessage message={rules.message} />;
@@ -280,7 +295,120 @@ export default async function AdminFacilityPage({
           </ActionForm>
         )}
       </section>
+
+      <section>
+        <h2>Public schedule</h2>
+        <p>
+          Share when spaces are booked, without signing in: a schedule link for a web page, a
+          calendar feed for calendar apps, and a display board for a lobby screen. They show the
+          space, the time and the public name, or &quot;Booked&quot;. Never the title, the contact
+          or the note.
+        </p>
+        {!links.ok ? <ErrorMessage message={links.message} /> : null}
+        {PUBLIC_LINK_KINDS.map((kind) => (
+          <PublicLinkSection
+            key={kind}
+            kind={kind}
+            locationId={location.id}
+            zone={zone}
+            row={links.ok ? (links.data.find((l) => l.kind === kind) ?? null) : null}
+            spaces={spaceList
+              .filter((sp) => sp.archived_at === null)
+              .map((sp) => ({ id: sp.id, name: sp.name }))}
+          />
+        ))}
+      </section>
     </main>
+  );
+}
+
+const LINK_TITLE: Record<PublicLinkKind, string> = {
+  schedule: 'Schedule link',
+  feed: 'Calendar feed',
+  board: 'Display board',
+};
+
+const LINK_HELP: Record<PublicLinkKind, string> = {
+  schedule: 'A web page with the bookings of the next days.',
+  feed: 'An address to add to Google Calendar, Outlook or Apple Calendar. It updates about every hour.',
+  board: `A big-type page for a lobby screen: now and next for each space, today and the next ${BOARD_DAYS - 1} days. It refreshes every minute.`,
+};
+
+function PublicLinkSection({
+  kind,
+  locationId,
+  zone,
+  row,
+  spaces,
+}: {
+  kind: PublicLinkKind;
+  locationId: string;
+  zone: string;
+  row: PublicLinkRow | null;
+  spaces: { id: string; name: string }[];
+}) {
+  const on = row?.turned_on === true;
+  return (
+    <div className="card p-4" style={{ marginBottom: '1rem' }}>
+      <h3>{LINK_TITLE[kind]}</h3>
+      <p>{LINK_HELP[kind]}</p>
+      <p>
+        {on ? <strong>On.</strong> : <strong>Off.</strong>}{' '}
+        {on && row?.issued_at ? `Made ${formatInZone(row.issued_at, zone)}.` : null}
+      </p>
+      <PublicLinkPanel
+        action={issuePublicLinkAction}
+        locationId={locationId}
+        kind={kind}
+        turnedOn={on}
+        spaces={kind === 'feed' ? spaces : []}
+      />
+      {on ? (
+        <ConfirmAction
+          action={turnOffPublicLinkAction}
+          label="Turn off"
+          question="Yes, turn it off. The address stops working at once."
+          fields={{ location_id: locationId, kind }}
+        />
+      ) : null}
+      <ActionForm action={savePublicLinkOptionsAction} submitLabel="Save">
+        <input type="hidden" name="location_id" value={locationId} />
+        <input type="hidden" name="kind" value={kind} />
+        <p>
+          <label>
+            <input
+              type="checkbox"
+              name="show_public_titles"
+              value="yes"
+              defaultChecked={row?.show_public_titles ?? true}
+            />{' '}
+            Show public names (otherwise every booking shows &quot;Booked&quot;)
+          </label>
+        </p>
+        {kind === 'schedule' ? (
+          <p>
+            <label>
+              Days to show (1 to 31){' '}
+              <input
+                name="days_ahead"
+                type="text"
+                inputMode="numeric"
+                pattern="[0-9]*"
+                maxLength={2}
+                size={3}
+                defaultValue={String(row?.days_ahead ?? DEFAULT_DAYS_AHEAD)}
+              />
+            </label>
+          </p>
+        ) : (
+          <input
+            type="hidden"
+            name="days_ahead"
+            value={String(row?.days_ahead ?? DEFAULT_DAYS_AHEAD)}
+          />
+        )}
+      </ActionForm>
+    </div>
   );
 }
 

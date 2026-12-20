@@ -443,6 +443,76 @@ export type Database = {
           },
         ]
       }
+      facility_public_links: {
+        Row: {
+          id: string
+          organization_id: string
+          location_id: string
+          kind: string
+          turned_on: boolean
+          token_hash: string | null
+          show_public_titles: boolean
+          days_ahead: number
+          issued_at: string | null
+          issued_by_person_id: string | null
+          turned_off_at: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          location_id: string
+          kind: string
+          turned_on?: boolean
+          token_hash?: string | null
+          show_public_titles?: boolean
+          days_ahead?: number
+          issued_at?: string | null
+          issued_by_person_id?: string | null
+          turned_off_at?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          location_id?: string
+          kind?: string
+          turned_on?: boolean
+          token_hash?: string | null
+          show_public_titles?: boolean
+          days_ahead?: number
+          issued_at?: string | null
+          issued_by_person_id?: string | null
+          turned_off_at?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "facility_public_links_issued_by_person_id_organization_id_fkey"
+            columns: ["issued_by_person_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "facility_public_links_location_id_organization_id_fkey"
+            columns: ["location_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "locations"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "facility_public_links_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       booking_series: {
         Row: {
           id: string
@@ -460,6 +530,7 @@ export type Database = {
           ends_on: string
           contact_name: string | null
           contact_note: string | null
+          public_title: string | null
           booking_count: number
           skipped_clash_dates: string[]
           skipped_closed_dates: string[]
@@ -487,6 +558,7 @@ export type Database = {
           ends_on: string
           contact_name?: string | null
           contact_note?: string | null
+          public_title?: string | null
           booking_count?: number
           skipped_clash_dates?: string[]
           skipped_closed_dates?: string[]
@@ -514,6 +586,7 @@ export type Database = {
           ends_on?: string
           contact_name?: string | null
           contact_note?: string | null
+          public_title?: string | null
           booking_count?: number
           skipped_clash_dates?: string[]
           skipped_closed_dates?: string[]
@@ -708,6 +781,7 @@ export type Database = {
           status: string
           contact_name: string | null
           contact_note: string | null
+          public_title: string | null
           program_session_id: string | null
           hours_override: boolean
           created_by_person_id: string
@@ -733,6 +807,7 @@ export type Database = {
           status?: string
           contact_name?: string | null
           contact_note?: string | null
+          public_title?: string | null
           program_session_id?: string | null
           hours_override?: boolean
           created_by_person_id: string
@@ -758,6 +833,7 @@ export type Database = {
           status?: string
           contact_name?: string | null
           contact_note?: string | null
+          public_title?: string | null
           program_session_id?: string | null
           hours_override?: boolean
           created_by_person_id?: string
@@ -6050,6 +6126,36 @@ export type Database = {
       archive_coverage_rule: {
         Args: { p_rule_id: string; p_archived?: boolean }
         Returns: undefined
+      }
+      // Phase 8 (20261225000100): drag moves, public names, public links
+      move_booking: {
+        Args: { p_booking_id: string; p_space_id: string; p_start_at: string; p_end_at: string }
+        Returns: undefined
+      }
+      set_booking_public_title: {
+        Args: { p_booking_id: string; p_public_title: string | null }
+        Returns: undefined
+      }
+      set_booking_series_public_title: {
+        Args: { p_series_id: string; p_public_title: string | null }
+        Returns: number
+      }
+      issue_public_link: {
+        Args: { p_location_id: string; p_kind: string }
+        Returns: string
+      }
+      turn_off_public_link: {
+        Args: { p_location_id: string; p_kind: string }
+        Returns: undefined
+      }
+      set_public_link_options: {
+        Args: { p_location_id: string; p_kind: string; p_show_public_titles: boolean; p_days_ahead?: number }
+        Returns: undefined
+      }
+      // anon only
+      public_facility_schedule: {
+        Args: { p_token: string; p_kind: string; p_space_id?: string | null }
+        Returns: Json
       }
       booking_contact: {
         Args: { p_booking_id: string }

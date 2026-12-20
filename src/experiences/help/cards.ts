@@ -436,6 +436,21 @@ export const HELP_CARDS: readonly HelpCard[] = [
     ],
     note: 'Without the skip box, nothing is booked if any date clashes.',
   },
+  {
+    slug: 'public-name',
+    title: 'Give a booking a public name',
+    summary: 'The name the public schedule, calendar feed and display board show.',
+    audience: 'staff',
+    modules: ['facility_schedule'],
+    needs: [staff('facilityEdit')],
+    routes: ['/app/facility/book', '/app/facility/bookings/[id]'],
+    steps: [
+      'When you book, or on a booking, fill in "Public name (optional)".',
+      'Leave it blank to show "Booked".',
+      'Tap "Book" or "Save changes".',
+    ],
+    note: 'The title, the contact name and the note are never shown in public.',
+  },
 
   // ---- For managers -------------------------------------------------------------------------
   {
@@ -692,6 +707,23 @@ export const HELP_CARDS: readonly HelpCard[] = [
       'Under "Staff each booking needs", set how many people a booking needs.',
       'Check "Bookings short of staff in the next 48 hours" and fill the shifts.',
     ],
+  },
+  {
+    slug: 'public-schedule',
+    title: 'Share the schedule in public',
+    summary: 'A schedule link, a calendar feed and a lobby display board, with no sign-in.',
+    audience: 'manager',
+    modules: ['facility_schedule'],
+    needs: [admin('canFacility')],
+    routes: ['/app/admin/facility'],
+    steps: [
+      'Open "Admin", then "Facility bookings". Go to "Public schedule".',
+      'Under "Schedule link", "Calendar feed" or "Display board", tap "Turn on".',
+      'Tap "Copy" and share the address. It is shown only once.',
+      'Lost it, or shared it with the wrong people? Tick the box and tap "Make a new link". The old address stops working.',
+      'Tap "Turn off" to stop it. Untick "Show public names" to show "Booked" for everything.',
+    ],
+    note: 'Only the space, the time and the public name show. Never the title or the contact.',
   },
   {
     slug: 'audit-log',

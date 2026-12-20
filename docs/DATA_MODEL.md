@@ -408,3 +408,14 @@ Migration `20261214000100_photos_and_incident_pdf`. Photos of incidents, acciden
 ## Service-role lockdown (`20261221000100`)
 
 No table changes. `service_role` holds no table, column or sequence privilege in `public` except SELECT and INSERT on `accounts`, and no default privilege of `postgres` gives it new ones. New function `worker_seed_login_candidates()` (mock `@example.com` people, for `scripts/seed-users.mjs`). See `docs/SECURITY.md` ("Service-role lockdown").
+
+## Phase 8 schema: public schedule, feeds, boards, move_booking (built)
+
+Migration `20261225000100_public_schedule_and_feeds`. Owned by the scheduling domain.
+
+- `bookings.public_title`, `booking_series.public_title`: optional public name, 1 to 80 characters, trimmed, no card or account number (`private.valid_public_title`). Null shows "Booked". Written only by `set_booking_public_title` and `set_booking_series_public_title` (the series and its confirmed bookings that have not ended); `create_booking`, `update_booking` and `move_booking` never change it. `authenticated` gets a column-level SELECT on it (Internal, like the title). Not redacted in the audit log: it is meant to be public.
+- `facility_public_links`: one row per `(location_id, kind)`, kind `schedule` / `feed` / `board`. `turned_on`, `token_hash` (SHA-256 of a 32-byte random token, 43 characters of base64url; unique; null when off: CHECK `turned_on = (token_hash is not null)`), `show_public_titles` (default true), `days_ahead` (1 to 31, default 14, the schedule link only), `issued_at`, `issued_by_person_id`, `turned_off_at`. Audited with `token_hash` redacted. SELECT for `facility_schedule` admins at the location, every column except `token_hash` (no API role can select it); no direct writes.
+- RPCs: `move_booking`, `set_booking_public_title`, `set_booking_series_public_title`, `issue_public_link` (returns the token once), `turn_off_public_link`, `set_public_link_options`; for anon only, `public_facility_schedule(p_token, p_kind, p_space_id)`.
+- Windows of `public_facility_schedule` (location time zone, fixed on the server): schedule today to today + `days_ahead`; board today to today + 7; feed today - 7 to today + 90. At most 1,000 bookings (`truncated`). Answer keys: `location`, `time_zone`, `kind`, `from`, `to`, `generated_at`, `truncated`, `spaces [{key, name}]`, `bookings [{uid, space_key, space, start_at, end_at, title}]`; `uid` is the hex SHA-256 of `'rec-reports-booking:' || id` (stable, not the id), `space_key` is local to the answer.
+- No event, no job, no new write limit (`booking_edit` and `facility_config` reused); the per-token rate limit is the `public_link` bucket of `consume_rate_limit` with `private.public_link_rate()` (300 a minute).
+- Imports (20261224000100, not merged yet): an imported booking (`bookings.source = 'imported'`) always shows "Booked"; read through `to_jsonb(b) ->> 'source'` until that column exists.

@@ -84,6 +84,8 @@ export default async function BookingPage({
         <br />
         When: {formatBookingSpan(booking.start_at, booking.end_at, zone)} ({zone}).
         <br />
+        Public name: {booking.public_title ?? 'none (shown as "Booked")'}.
+        <br />
         Setup: {booking.setup_minutes} minutes before. Cleanup: {booking.cleanup_minutes} minutes
         after.
         {booking.hours_override ? (
@@ -138,6 +140,7 @@ export default async function BookingPage({
                 cleanup_minutes: booking.cleanup_minutes,
                 contact_name: contact?.contact_name ?? null,
                 contact_note: contact?.contact_note ?? null,
+                public_title: booking.public_title,
               }}
             />
             <p>

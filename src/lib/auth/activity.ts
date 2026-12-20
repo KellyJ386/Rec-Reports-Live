@@ -87,8 +87,14 @@ export function activityCookieOptions(
  * must not keep an idle admin session alive. It is still subject to the idle sign-out.
  */
 export function stampsActivity(pathname: string): boolean {
-  return pathname !== '/api/offline-sync' && !pathname.startsWith('/api/offline-sync/');
+  if (pathname === '/api/offline-sync' || pathname.startsWith('/api/offline-sync/')) return false;
+  // The public views (Phase 8) reload by themselves (a display board every minute, a calendar
+  // app polling a feed): an admin signed in on that browser must not stay signed in through them.
+  return !PUBLIC_VIEW_PREFIXES.some((p) => pathname.startsWith(p));
 }
+
+/** The public schedule link, display board and calendar feed: no sign-in, no activity. */
+export const PUBLIC_VIEW_PREFIXES = ['/p/', '/board/', '/feeds/'] as const;
 
 export const IDLE_SIGN_IN_PATH = '/sign-in?reason=idle';
 export const IDLE_NOTE = 'You were signed out after 30 minutes without activity. Sign in again.';
