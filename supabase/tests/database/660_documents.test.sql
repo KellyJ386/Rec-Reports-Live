@@ -294,8 +294,8 @@ end $$;
 
 select ok(to_regclass('storage.objects') is not null, '(setup) a storage schema is present');
 select is((select b.public::text || ' ' || coalesce(b.file_size_limit::text, '') || ' ' || cardinality(b.allowed_mime_types)
-           from storage.buckets b where b.id = 'documents'), 'false 26214400 11',
-  'one private bucket, documents: 25 MB, 11 file types');
+           from storage.buckets b where b.id = 'documents'), 'false 4194304 11',
+  'one private bucket, documents: 4 MB, 11 file types');
 
 -- ===========================================================================
 -- 1. Categories
@@ -362,7 +362,7 @@ select is(pg_temp.gp('v1'), pg_temp.id('org_a')::text || '/' || pg_temp.gid('d1'
 select is(pg_temp.f(format('select version_id from public.begin_document_version(%L, %L, %L, 1, %L)', pg_temp.gid('d1'), 'x.pdf', 'application/pdf',
   pg_temp.gid('v1_csid'))), pg_temp.gid('v1')::text, 'the same submission id again returns the same reservation');
 select is(pg_temp.res('x', pg_temp.gid('d1'), 'application/zip'), '22023 that file type is not allowed', 'only the allowed file types');
-select is(pg_temp.res('x', pg_temp.gid('d1'), 'application/pdf', 26214401), '22023 a file is at most 25 MB', 'at most 25 MB');
+select is(pg_temp.res('x', pg_temp.gid('d1'), 'application/pdf', 4194305), '22023 a file is at most 4 MB', 'at most 4 MB');
 select is(pg_temp.res('x', pg_temp.gid('d1'), 'application/pdf', 1000, '../etc/passwd'), '22023 enter a file name (1 to 200 characters)',
   'a file name has no slash');
 select is(pg_temp.res('x', pg_temp.gid('d_org')), '42501 not allowed', 'a location admin cannot add a file to an organization-wide document');

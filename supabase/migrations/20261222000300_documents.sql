@@ -6,7 +6,7 @@
 --     policies only and service_role gets nothing on the tables here;
 --   * files live in ONE PRIVATE Storage bucket, `documents`:
 --       <organization_id>/<document_id>/<version_id>.<ext>
---     at most 25 MB a file, PDF, Word, Excel, PowerPoint, plain text, CSV, PNG or JPEG (the bucket
+--     at most 4 MB a file, PDF, Word, Excel, PowerPoint, plain text, CSV, PNG or JPEG (the bucket
 --     limits, the begin and finish RPCs and the app all check);
 --   * Storage is reached only with the signed-in person's own session (never the service-role key),
 --     so the storage.objects policies below decide every upload and read. A person may
@@ -136,10 +136,10 @@ as $$
     ('document_upload', 30,   600)    -- begin_document_version (a replay is free): 30 per 10 minutes
 $$;
 
--- At most this many bytes per file (25 MB). The bucket carries the same limit.
+-- At most this many bytes per file (4 MB). The bucket carries the same limit.
 create function private.max_document_bytes()
-returns integer language sql immutable set search_path = '' as $$ select 26214400 $$;
--- A reserved version may be uploaded and finished for this long (a 25 MB file on a slow line).
+returns integer language sql immutable set search_path = '' as $$ select 4194304 $$;
+-- A reserved version may be uploaded and finished for this long (a 4 MB file on a slow line).
 create function private.document_upload_window()
 returns interval language sql immutable set search_path = '' as $$ select interval '30 minutes' $$;
 -- At most this many unfinished reservations per document at a time.
@@ -238,7 +238,7 @@ create table public.document_versions (
   file_name text not null check (char_length(file_name) between 1 and 200 and file_name = btrim(file_name)
                                  and file_name !~ '[/\\[:cntrl:]]'),
   mime_type text not null check (char_length(mime_type) between 1 and 100),
-  byte_size integer not null check (byte_size between 1 and 26214400),               -- declared at reserve, checked at finish
+  byte_size integer not null check (byte_size between 1 and 4194304),               -- declared at reserve, checked at finish
   object_etag text check (object_etag is null or char_length(object_etag) <= 200),   -- the finished file's eTag
   status text not null default 'pending' check (status in ('pending', 'ready')),
   uploaded_by_person_id uuid not null,
@@ -594,7 +594,7 @@ begin
   $sql$;
   if exists (select 1 from pg_catalog.pg_attribute
              where attrelid = 'storage.buckets'::regclass and attname = 'file_size_limit' and not attisdropped) then
-    execute $sql$ update storage.buckets set file_size_limit = 26214400 where id = 'documents' $sql$;
+    execute $sql$ update storage.buckets set file_size_limit = 4194304 where id = 'documents' $sql$;
   end if;
   if exists (select 1 from pg_catalog.pg_attribute
              where attrelid = 'storage.buckets'::regclass and attname = 'allowed_mime_types' and not attisdropped) then
@@ -797,10 +797,10 @@ $$;
 -- Reserve a new version (the first file, or a replacement) of a document: returns its id and the exact
 -- Storage path to upload to (bucket documents, within 30 minutes). The file name is what the reader's
 -- download is called; the type must be one of private.document_file_types() and the size 1 byte to
--- 25 MB (both checked again against the uploaded file at finish). The same person sending the same
+-- 4 MB (both checked again against the uploaded file at finish). The same person sending the same
 -- submission id again gets the first reservation back (nothing written, no write limit used).
 -- Refusals: 42501 not allowed (unknown document, no right, the module off); 22023 "a submission id is
--- required" / "this document is archived" / "that file type is not allowed" / "a file is at most 25 MB"
+-- required" / "this document is archived" / "that file type is not allowed" / "a file is at most 4 MB"
 -- / "enter a file name (1 to 200 characters)" / "this upload took too long; add the file again" /
 -- "this document has 200 versions already" / "wait for the other uploads of this document to finish".
 create function public.begin_document_version(
@@ -857,7 +857,7 @@ begin
     raise exception 'that file type is not allowed' using errcode = 'invalid_parameter_value';
   end if;
   if p_byte_size is null or p_byte_size < 1 or p_byte_size > private.max_document_bytes() then
-    raise exception 'a file is at most 25 MB' using errcode = 'invalid_parameter_value';
+    raise exception 'a file is at most 4 MB' using errcode = 'invalid_parameter_value';
   end if;
   if char_length(v_name) not between 1 and 200 or v_name ~ '[/\\[:cntrl:]]' then
     raise exception 'enter a file name (1 to 200 characters)' using errcode = 'invalid_parameter_value';
@@ -883,7 +883,7 @@ end;
 $$;
 
 -- Finish a reserved version once its file is in Storage: the file must be there, of the declared type
--- and the declared size (at most 25 MB). It becomes the document's newest version (version_no = the
+-- and the declared size (at most 4 MB). It becomes the document's newest version (version_no = the
 -- next number) and its current one. Only its uploader, within 30 minutes, while they may still manage
 -- the document. Finishing a finished version again returns its number and changes nothing.
 -- Refusals: 42501 not allowed; 22023 "the file did not arrive" / "the file is not what was sent; add

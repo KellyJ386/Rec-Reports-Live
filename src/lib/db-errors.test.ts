@@ -870,7 +870,7 @@ describe('mapDbError: certification expiry and documents (slices 7b, 7c)', () =>
       ['22023', 'enter a title (1 to 200 characters)', 'Enter a title (1 to 200 characters).'],
       ['22023', 'choose who can see it', 'Choose who can see it.'],
       ['22023', 'this document is archived', 'This document is archived. Restore it first.'],
-      ['22023', 'a file is at most 25 MB', 'A file is at most 25 MB.'],
+      ['22023', 'a file is at most 4 MB', 'A file is at most 4 MB.'],
       [
         '22023',
         'this document has 200 versions already',

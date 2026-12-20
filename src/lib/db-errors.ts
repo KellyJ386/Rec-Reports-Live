@@ -55,7 +55,7 @@ const TRIGGER_MESSAGES: ReadonlyArray<readonly [string, string]> = [
     'that file type is not allowed',
     'That file type is not allowed. Use PDF, Word, Excel, PowerPoint, text, CSV, PNG or JPEG.',
   ],
-  ['a file is at most 25 mb', 'A file is at most 25 MB.'],
+  ['a file is at most 4 mb', 'A file is at most 4 MB.'],
   [
     'enter a file name (1 to 200 characters)',
     'Rename the file (1 to 200 characters) and try again.',

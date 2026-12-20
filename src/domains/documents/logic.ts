@@ -1,10 +1,10 @@
 // Pure rules of the documents domain (slice 7c), unit tested. They mirror the database
-// (migration 20261222000300): the same file types, the same 25 MB limit. The database checks again
+// (migration 20261222000300): the same file types, the same 4 MB limit. The database checks again
 // at finish (size, type and eTag of the stored file), so these only give a plain answer sooner.
 import { daysBetween, expiresLabel, expiryTone } from '@/lib/expiry-text';
 
-/** 25 MB, the same as private.max_document_bytes() and the bucket's file_size_limit. */
-export const MAX_DOCUMENT_BYTES = 26_214_400;
+/** 4 MB, the same as private.max_document_bytes() and the bucket's file_size_limit. */
+export const MAX_DOCUMENT_BYTES = 4_194_304;
 export const MAX_DOCUMENT_VERSIONS = 200;
 
 export type DocumentFileKind = 'pdf' | 'ole' | 'zip' | 'text' | 'png' | 'jpeg';
@@ -46,7 +46,7 @@ export const DOCUMENT_ACCEPT = Object.keys(DOCUMENT_FILE_TYPES)
   .join(',');
 
 export const FILE_MISSING = 'Choose a file.';
-export const FILE_TOO_BIG = 'A file is at most 25 MB.';
+export const FILE_TOO_BIG = 'A file is at most 4 MB.';
 export const FILE_TYPE_NOT_ALLOWED =
   'That file type is not allowed. Use PDF, Word, Excel, PowerPoint, text, CSV, PNG or JPEG.';
 export const FILE_NOT_WHAT_IT_SAYS = 'That file is not what its name says. Check it and try again.';

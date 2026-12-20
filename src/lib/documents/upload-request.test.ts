@@ -32,7 +32,7 @@ describe('upload request checks', () => {
     });
     expect(await readBytesLimited(stream([6, 6]), 10)).toEqual({ ok: false });
     expect(await readBytesLimited(null, 10)).toEqual({ ok: true, bytes: new Uint8Array() });
-    expect(MAX_UPLOAD_BODY_BYTES).toBeGreaterThan(25 * 1024 * 1024);
+    expect(MAX_UPLOAD_BODY_BYTES).toBeGreaterThan(4 * 1024 * 1024);
   });
 
   it('takes multipart only', () => {

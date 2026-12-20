@@ -88,7 +88,7 @@ export default async function AdminDocumentPage({
                 <input type="file" name="file" accept={DOCUMENT_ACCEPT} required />
               </label>
             </p>
-            <p>PDF, Word, Excel, PowerPoint, text, CSV, PNG or JPEG, at most 25 MB.</p>
+            <p>PDF, Word, Excel, PowerPoint, text, CSV, PNG or JPEG, at most 4 MB.</p>
             <button type="submit">{doc.current ? 'Replace file' : 'Add file'}</button>
           </form>
         )}

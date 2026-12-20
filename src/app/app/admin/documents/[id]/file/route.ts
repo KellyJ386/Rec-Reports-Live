@@ -1,8 +1,8 @@
 // POST: add a file as the next version of a document (slice 7c). A plain HTML form posts here
-// (multipart, no JavaScript needed), because a file of up to 25 MB is over the Server Action limit.
+// (multipart, no JavaScript needed), because a file of up to 4 MB is over the Server Action limit.
 // Checks, in order: same origin (Origin and Sec-Fetch-Site), multipart, Content-Length, the
 // session, documents admin somewhere in the active organization (403 otherwise, so a signed-in
-// person without that access cannot make the server read 25 MB), then the body is read with a hard
+// person without that access cannot make the server read 4 MB), then the body is read with a hard
 // stop. The database decides who may add a file
 // (begin_document_version, documents admin of the document's scope) and checks the stored file at
 // finish. Answers with a redirect back to the document and a fixed result key; never logs a name.

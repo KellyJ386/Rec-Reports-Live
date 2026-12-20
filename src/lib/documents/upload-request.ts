@@ -1,5 +1,5 @@
 // The checks of the document upload route (slice 7c), pure so vitest tests them. A file of up
-// to 25 MB is too big for a Server Action (their limit stays 3 MB for every other form), so a
+// to 4 MB is too big for a Server Action (their limit stays 3 MB for every other form), so a
 // plain HTML form posts it to a route handler, which makes its own cross-site and size checks:
 // the Origin must be this site's (expectedOrigin, from SITE_URL in production), Sec-Fetch-Site
 // same-origin where sent, Content-Length at most the file limit plus room for the form, and the
@@ -49,7 +49,7 @@ export function isMultipart(contentType: string | null): boolean {
 export const UPLOAD_RESULTS = {
   added: 'File added.',
   missing: 'Choose a file.',
-  too_big: 'A file is at most 25 MB.',
+  too_big: 'A file is at most 4 MB.',
   type: 'That file type is not allowed. Use PDF, Word, Excel, PowerPoint, text, CSV, PNG or JPEG.',
   mismatch: 'That file is not what its name says. Check it and try again.',
   name: 'Rename the file (1 to 200 characters) and try again.',

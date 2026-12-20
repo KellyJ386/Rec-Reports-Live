@@ -925,7 +925,7 @@ How long records are kept, their archives, the nightly purge, legal holds, and t
   - Every one checks the caller is a documents admin of the scope, the location is active and the document is not archived. Each takes plain refusals that are mapped in `src/lib/db-errors.ts`.
   - A replayed `client_submission_id` returns the same document or version.
 - **Storage life cycle (copied from slice 4d photos).**
-  - The bucket `documents` is private, holds the 11 types, and takes at most 25 MB a file.
+  - The bucket `documents` is private, holds the 11 types, and takes at most 4 MB a file.
   - `begin_document_version` reserves a row and its exact path, `<organization>/<document>/<version>.<ext>`. The file name and type are declared then, and the type must be one of the 11.
   - The INSERT policy takes a file only at a path the caller reserved in the last 30 minutes, while they may still manage the document. At most 5 uploads can be pending per document.
   - `finish_document_version` (the uploader only) checks the stored size and type against the reservation through `private.photo_object_info`, records the eTag, and makes the version current.
@@ -938,17 +938,17 @@ How long records are kept, their archives, the nightly purge, legal holds, and t
   - The response is `no-store` and `nosniff`, with a sandbox CSP. Pictures are shown inline; every other type, PDFs included, is an `attachment` (a PDF or Office file may hold scripts or macros). The filename is sanitized (`contentDisposition`).
   - Before anything is reserved, the server takes the type from the file's extension (never the browser's guess) and checks the first bytes against it (`checkDocumentFile`).
 - **Upload route.**
-  - A file of up to 25 MB is over the 3 MB Server Action limit, which stays as it is for every other form. So the "Add file" form, a plain multipart form, posts to `POST /app/admin/documents/<id>/file`.
+  - A file of up to 4 MB is over the 3 MB Server Action limit, which stays as it is for every other form. So the "Add file" form, a plain multipart form, posts to `POST /app/admin/documents/<id>/file`.
   - The route makes the same checks as `/api/offline-sync`:
     - an `Origin` equal to `SITE_URL`'s origin in production, and `Sec-Fetch-Site: same-origin` when sent;
     - multipart only (415 otherwise);
-    - `Content-Length` at most 25 MB plus 64 kB;
+    - `Content-Length` at most 4 MB plus 64 kB;
     - the session before the body is read;
     - the body read with a hard stop at that size.
   - It answers with a redirect back to the document page and a fixed result key (`?upload=added` and similar). The page shows only fixed sentences, never text from the address.
 - **Reminders.** `document.expiring` goes to the documents admins of the document's scope. The notification title holds the document's title: an admin-written label every recipient can already read, not treated as sensitive. Descriptions and file names never go in an event, a notification or a log.
 - **Audit.** All three public tables are audited (`zz_audit`). Opening a file writes no audit row: documents are Internal, not Restricted.
-- **Known limit.** On Vercel a function request or response body is at most 4.5 MB. Until uploads and downloads go another way that keeps the no-signed-URL rule, files over about 4.5 MB fail there with 413. This is an open item.
+- **Size limit.** On Vercel a function request or response body is at most 4.5 MB, so a document file is at most 4 MB (bucket, database and app agree). A larger limit needs uploads and downloads that skip the function while keeping the no-signed-URL rule; not built.
 - Tests: pgTAP `650_certification_expiry` (63) and `660_documents` (137), the aal1/aal2 matrix rows 148 to 155 in 090, service-only rows 56 to 61 in 100, and the tenant isolation rows (the Phase 7C rows block in 020, 050, 090 and 100). Unit tests cover the handlers, the file checks, the upload route checks and the records cron route.
 
 ### Reports, exports and report emails (slices 7d and 7e, migrations `20261222000400_reports` and `20261222000500_report_emails`)
