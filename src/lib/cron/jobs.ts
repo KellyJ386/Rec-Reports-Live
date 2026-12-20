@@ -31,6 +31,7 @@ import { createChecklistPort, runChecklistSweep } from '@/domains/checklists';
 import { createBookingHandlers, createBookingPort } from '@/domains/scheduling';
 import { createMaintenanceHandlers, createMaintenancePort } from '@/domains/maintenance';
 import { createTimeClockHandlers, createTimeClockPort } from '@/domains/time-clock';
+import { createPeriodReportHandlers, createPeriodReportPort } from '@/domains/reports';
 import {
   CHECKLIST_HORIZON_HOURS,
   COVERAGE_WITHIN_HOURS,
@@ -41,6 +42,7 @@ import {
   OVERDUE_SWEEP_LIMIT,
   MISSED_CHECKLIST_LIMIT,
   PREVENTIVE_SWEEP_LIMIT,
+  REPORT_EMAIL_SWEEP_LIMIT,
   SOFT_BUDGET_MS,
   TIME_CLOCK_SWEEP_LIMIT,
   UNCOVERED_WITHIN_HOURS,
@@ -72,6 +74,7 @@ export async function runDrainOutbox(): Promise<CronSummary> {
       ...createBookingHandlers({ bookings: createBookingPort(client), notifier }),
       ...createMaintenanceHandlers({ maintenance: createMaintenancePort(client), notifier }),
       ...createTimeClockHandlers({ timeClock: createTimeClockPort(client), notifier }),
+      ...createPeriodReportHandlers({ reports: createPeriodReportPort(client) }),
     ],
   });
   const summary = await drainOutbox(createOutboxPort(client), registry, {
@@ -164,5 +167,15 @@ export async function runMaintenance(): Promise<CronSummary> {
 export async function runTimeClock(): Promise<CronSummary> {
   const emitted =
     await createTimeClockPort(createAdminClient()).flagExceptions(TIME_CLOCK_SWEEP_LIMIT);
+  return { emitted };
+}
+
+/**
+ * Emits period_report.due once per location, period and start date when a week, month, quarter or
+ * year has ended in the location's time zone (2 days of catch-up); the drain sends the emails.
+ */
+export async function runReportEmails(): Promise<CronSummary> {
+  const emitted =
+    await createPeriodReportPort(createAdminClient()).emitDue(REPORT_EMAIL_SWEEP_LIMIT);
   return { emitted };
 }

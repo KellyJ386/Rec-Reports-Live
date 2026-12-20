@@ -563,6 +563,19 @@ const TRIGGER_MESSAGES: ReadonlyArray<readonly [string, string]> = [
   ['a photo must be a jpeg of at most 2 mb', 'The photo is too big. Try a smaller one.'],
   ['this upload took too long; add the photo again', 'That took too long. Add the photo again.'],
   ['this photo has changed since it was added', 'This photo has changed since it was added.'],
+  // Slice 7d: reports and exports (20261222000400).
+  ['a report covers at most 400 days', 'A report covers at most 400 days. Pick a shorter range.'],
+  ['an export covers at most 366 days', 'An export covers at most 366 days. Pick a shorter range.'],
+  ['the end date is before the start date', 'The end date is before the start date.'],
+  ['pick a start and an end date', 'Pick a start and an end date.'],
+  ['unknown report', 'That report is not available.'],
+  ['unknown file type', 'Pick CSV, Excel or PDF.'],
+  // Slice 7e: report emails (20261222000500).
+  ['pick week, month, quarter or year', 'Pick week, month, quarter or year.'],
+  [
+    'this person cannot see reports at this location',
+    'This person cannot see reports at this location.',
+  ],
 ];
 
 const RULE_DETAIL_TEXT: Readonly<Record<string, string>> = {

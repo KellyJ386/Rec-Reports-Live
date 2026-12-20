@@ -819,3 +819,29 @@ describe('mapDbError: equipment and maintenance (Phase 5b)', () => {
     ).toBe('The form fields are not valid.');
   });
 });
+
+describe('Slices 7d and 7e messages (reports, exports, report emails)', () => {
+  const cases: [string, string][] = [
+    ['a report covers at most 400 days', 'A report covers at most 400 days. Pick a shorter range.'],
+    [
+      'an export covers at most 366 days',
+      'An export covers at most 366 days. Pick a shorter range.',
+    ],
+    ['the end date is before the start date', 'The end date is before the start date.'],
+    ['pick a start and an end date', 'Pick a start and an end date.'],
+    ['unknown report', 'That report is not available.'],
+    ['unknown file type', 'Pick CSV, Excel or PDF.'],
+    ['pick week, month, quarter or year', 'Pick week, month, quarter or year.'],
+    [
+      'this person cannot see reports at this location',
+      'This person cannot see reports at this location.',
+    ],
+  ];
+  it.each(cases)('maps "%s"', (message, text) => {
+    expect(mapDbError({ code: '22023', message })).toBe(text);
+  });
+
+  it('keeps a write limit as the slow-down text', () => {
+    expect(mapDbError({ code: 'PT429', message: 'slow down' })).toBe(TOO_FAST_ERROR);
+  });
+});

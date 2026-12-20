@@ -37,3 +37,10 @@ export const MISSED_CHECKLIST_LIMIT = 200;
  * database allows 1 to 5000; the job runs every 15 minutes).
  */
 export const TIME_CLOCK_SWEEP_LIMIT = 500;
+
+/**
+ * Most period_report.due events one report-email sweep emits (emit_period_report_events; the
+ * database allows 1 to 5000; the job runs daily, and a location that is not reached catches up
+ * within 2 days).
+ */
+export const REPORT_EMAIL_SWEEP_LIMIT = 500;
