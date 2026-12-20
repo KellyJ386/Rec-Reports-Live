@@ -405,3 +405,23 @@ Migration `20261214000100_photos_and_incident_pdf`. Photos of incidents, acciden
 - RPCs: `begin_incident_photo`, `finish_incident_photo`, `open_incident_photo`, `remove_incident_photo`, `record_incident_export`, `begin_work_order_photo`, `finish_work_order_photo`, `open_work_order_photo`, `remove_work_order_photo`. Write limits `photo_add`, `photo_remove`, `report_export`.
 - No event. Incident tables still never reference a maintenance table, and the other way round.
 
+## Slices 7d and 7e schema (built)
+
+Migrations `20261222000400_reports` (7d: reports, trends and exports; no table) and `20261222000500_report_emails` (7e).
+
+- Report RPCs (SECURITY DEFINER, `authenticated` only): `report_checklists`, `report_incidents`, `report_accidents`, `report_daily_log`, `report_headcounts`, `report_tasks`, `report_bookings`, `report_work_orders`, `report_time_clock`, each `(p_location_id, p_from, p_to)`, returning one jsonb value: a `days` array (every local day of the range in the location's time zone) and totals and breakdowns. Counts, hours and dates only. `report_time_clock` adds `people` (name, punches, hours, at most 500) only for a `time_clock` admin. At most 400 days (`private.report_max_days()`).
+- `report_export(p_location_id, p_report, p_from, p_to, p_format)`: at most 2,000 rows (`private.export_max_rows()`), newest first, of at most 366 days (`private.export_max_days()`), as `{location_name, timezone, rows, row_count, truncated}`. The columns per report are listed in `EXPORT_COLUMNS` (`src/domains/reports/logic.ts`). Write limit `report_export` (shared with the incident PDF).
+- `period_report_recipients`: `organization_id`, `location_id`, `person_id`, `period` (week / month / quarter / year), `enabled`, `updated_by_person_id`. Unique `(location_id, person_id, period)`. Only a difference from the default is stored (the default: people with `reports` admin at the location get every period); setting the default deletes the row.
+- `period_report_runs`: `organization_id`, `location_id`, `period`, `start_date`, `end_date`, `event_id`, `recipient_count`, `sent_at`. Unique `(location_id, period, start_date)`: the idempotency key of the sweep. `sent_at` and `recipient_count` are set together by the first send.
+- Sweep `emit_period_report_events(p_limit)` (service only; `private.emit_period_reports_due(p_now, p_limit)` does the work): per non-archived location with `reports` on, in its time zone, a week ends on `organization_settings.week_starts_on`, a month on the 1st, a quarter on Jan / Apr / Jul / Oct 1, a year on Jan 1; a period is due on that day and the 2 days after (catch-up), never for a period that ended before the location existed. Not scheduled by this migration: the orchestrator's wiring migration adds `/api/cron/report-emails` to `private.install_job_schedule()`.
+- Worker functions (service only): `worker_period_report_for_event`, `worker_period_report_recipients` (person ids and the report keys each may see), `worker_period_report_summary` (totals per report whose module is on), `worker_send_period_report` (one `period_report` notification per current recipient, in-app and email; the push delivery is skipped).
+- Admin RPCs: `period_report_people(p_location_id)` and `set_period_report_recipient(p_location_id, p_person_id, p_period, p_enabled)` (`reports` admin at the location; 120 changes per 10 minutes per person through `consume_rate_limit('write.report_email_config', ...)`).
+
+### Outbox event types emitted by slice 7e (schema_version 1)
+
+| Type | Entity | Payload |
+| --- | --- | --- |
+| `period_report.due` | `period_report_runs` | `run_id`, `location_id`, `period`, `start_date`, `end_date` |
+
+Handler `send_period_report` (`src/domains/reports/worker/handlers.ts`).
+
