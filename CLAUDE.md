@@ -88,7 +88,7 @@ Open items:
 - Incidents and accidents never create, link to or show maintenance requests or work orders (pgTAP `490` checks the catalog). Request summaries, decline reasons, work order descriptions, notes, parts used and out-of-service reasons never go in an event, a notification or a log; the reporter's "fixed" notification names the place only.
 - Booking contact names and notes never go in an event, a notification or a log; holds are written only by the booking functions and the `spaces` triggers.
 - `authenticated` cannot select `contact_name` / `contact_note` on `bookings` or `booking_series`, so never `select *` there. Read a booking's contact only through `booking_contact()` (`facility_schedule` edit), and only for people who can edit it.
-- Revoke `service_role` direct reads on tables now that the worker uses the `worker_*` functions (done for the Phase 4a tables; Phase 1 to 3 tables still open).
+- `service_role` has no table privilege in `public` except SELECT and INSERT on `accounts` (done in `20261221000100`). Never grant it a table: give the worker a SECURITY DEFINER `worker_*` function instead, and keep pgTAP 580 green.
 - Hosted Supabase Auth settings must be set by hand to match `supabase/config.toml`: sign-ups off, 12-character passwords, the exact redirect URL, Auth rate limits, 15-minute JWT, email templates.
 - Writes can be refused with SQLSTATE `PT429` (per-person write limits). Map it through `src/lib/db-errors.ts`.
 - Private messages and their metadata are hidden from every admin, platform admins included. Keep message content out of the outbox, notifications and the audit log.
