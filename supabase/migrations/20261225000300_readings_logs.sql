@@ -17,6 +17,9 @@
 --     per-person pattern of headcounts (20261210000200 L1);
 --   * events carry ids and times only, never a value, a note or a name; the "what was done" note is
 --     free text: redacted in the audit log, never in an event, a notification or a log;
+--   * expected times (a schedule) are fixed local times, or every N minutes between a first and a last
+--     time, on chosen weekdays; a time when the place is closed (a closure of the location, the space
+--     or its parent, or outside the space's opening hours where it has some) is not expected;
 --   * who was on duty is recorded by the sweep (person ids, from the published shifts at the
 --     location covering the slot) and shown by name only on the admin screen (missed_logs_day);
 --   * every loop and every read is bounded; every level check goes through has_permission /
@@ -60,6 +63,8 @@
 -- ===========================================================================
 
 -- Same signature as 20261214000100, every earlier row kept, Phase 11 rows added.
+-- HOT SPOT (lane merge): the security lane redefines this in 20261221000200. On merge, keep its rows
+-- and append the clearly marked "Phase 11 (20261225000300)" block at the end.
 create or replace function private.write_limits()
 returns table (action text, max_hits integer, window_seconds integer)
 language sql
@@ -425,8 +430,10 @@ alter table public.reading_missed_slots enable row level security;
 alter table public.checklist_missed_alerts enable row level security;
 
 -- The reading types and readings of a location: readings >= view there.
+-- Viewers see the types in use; the module's admins also see drafts.
 create policy reading_types_select on public.reading_types for select to authenticated
-  using (public.has_permission(organization_id, location_id, 'readings', 'view'));
+  using ((status = 'active' and public.has_permission(organization_id, location_id, 'readings', 'view'))
+         or public.has_permission(organization_id, location_id, 'readings', 'admin'));
 create policy readings_select on public.readings for select to authenticated
   using (public.has_permission(organization_id, location_id, 'readings', 'view'));
 -- The sweep's memory (who was on duty): the module's admins at the location.
@@ -514,6 +521,42 @@ as $$
                  where r.reading_type_id = p_type_id and r.organization_id = p_organization_id
                    and r.taken_at >= p_slot_at - make_interval(mins => p_grace)
                    and r.taken_at <= p_slot_at + make_interval(mins => p_grace))
+$$;
+
+-- Is a reading type's place open at an instant? Not when a closure covers it (the whole location, the
+-- type's space or its parent space). When the type has a space and that space (or else its parent)
+-- has opening hours, the instant must fall inside that local day's hours. A type with no space, or a
+-- space with no hours, is open whenever no closure covers it.
+create function private.reading_slot_open(p_t public.reading_types, p_tz text, p_at timestamptz)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  with sp as (
+    select s.id, s.parent_space_id from public.spaces s
+    where s.id = p_t.space_id and s.organization_id = p_t.organization_id
+  ), hs as (
+    select case
+      when exists (select 1 from public.space_hours h, sp where h.space_id = sp.id) then (select id from sp)
+      when exists (select 1 from public.space_hours h, sp where h.space_id = sp.parent_space_id) then (select parent_space_id from sp)
+    end as id
+  )
+  select not exists (
+           select 1 from public.space_closures c
+           where c.organization_id = p_t.organization_id and c.location_id = p_t.location_id
+             and c.starts_at <= p_at and c.ends_at > p_at
+             and (c.space_id is null or c.space_id = p_t.space_id
+                  or c.space_id = (select parent_space_id from sp)))
+     and ((select id from hs) is null
+          or exists (select 1 from public.space_hours h
+                     where h.space_id = (select id from hs)
+                       and h.day_of_week = extract(isodow from (p_at at time zone p_tz))::integer
+                       and (h.effective_from is null or h.effective_from <= (p_at at time zone p_tz)::date)
+                       and (h.effective_to is null or h.effective_to >= (p_at at time zone p_tz)::date)
+                       and h.opens_at <= (p_at at time zone p_tz)::time
+                       and (h.closes_at = time '24:00' or (p_at at time zone p_tz)::time < h.closes_at)))
 $$;
 
 -- Who was on duty at a location at an instant: the assignees of scheduled shifts of a published
@@ -605,11 +648,11 @@ as $$
   select v.name, v.unit, v.min_value, v.max_value, v.decimals, v.schedule_kind, v.times, v.every_minutes,
          v.window_start, v.window_end, array[1, 2, 3, 4, 5, 6, 7], 30
   from (values
-    ('pool_free_chlorine',     'Pool free chlorine',     'ppm', 1.0,  10.0,  1, 'every', null::time[], 120, time '06:00', time '22:00'),
-    ('pool_combined_chlorine', 'Pool combined chlorine', 'ppm', null, 0.4,   1, 'every', null::time[], 120, time '06:00', time '22:00'),
-    ('pool_ph',                'Pool pH',                null,  7.0,  7.8,   1, 'every', null::time[], 120, time '06:00', time '22:00'),
-    ('pool_total_alkalinity',  'Pool total alkalinity',  'ppm', 60,   180,   0, 'times', array[time '06:00'], null, null, null),
-    ('pool_water_temperature', 'Pool water temperature', '°F',  null, 104,   0, 'times', array[time '06:00', time '14:00'], null, null, null),
+    ('pool_free_chlorine',     'Pool free chlorine',     'ppm', 1.0,  10.0,  1, 'every', null::time[], 240, time '08:00', time '20:00'),
+    ('pool_combined_chlorine', 'Pool combined chlorine', 'ppm', null, 0.4,   1, 'times', array[time '08:00'], null, null, null),
+    ('pool_ph',                'Pool pH',                null,  7.0,  7.8,   1, 'every', null::time[], 240, time '08:00', time '20:00'),
+    ('pool_total_alkalinity',  'Pool total alkalinity',  'ppm', 60,   180,   0, 'times', array[time '08:00'], null, null, null),
+    ('pool_water_temperature', 'Pool water temperature', '°F',  null, 104,   0, 'times', array[time '08:00', time '16:00'], null, null, null),
     ('food_cooler',            'Walk-in cooler',         '°F',  null, 41,    0, 'times', array[time '08:00', time '14:00', time '20:00'], null, null, null),
     ('food_freezer',           'Freezer',                '°F',  null, 0,     0, 'times', array[time '08:00', time '14:00', time '20:00'], null, null, null),
     ('food_hot_holding',       'Hot holding',            '°F',  135,  null,  0, 'times', array[time '11:00', time '13:00', time '17:00'], null, null, null)
@@ -684,6 +727,7 @@ revoke all on function
   private.readings_me(public.locations, public.permission_level),
   private.reading_type_slots(public.reading_types, text, timestamptz, timestamptz),
   private.reading_slot_covered(uuid, uuid, timestamptz, integer),
+  private.reading_slot_open(public.reading_types, text, timestamptz),
   private.on_duty_person_ids(uuid, uuid, timestamptz),
   private.missed_log_since(uuid, text),
   private.reading_replay(uuid, uuid, uuid),
@@ -729,7 +773,8 @@ begin
     raise exception 'not allowed' using errcode = 'insufficient_privilege';
   end if;
   if p_reading_type_id is not null then
-    select * into v_t from public.reading_types t where t.id = p_reading_type_id for update;
+    -- The row's own organization and location are checked before it is locked.
+    select * into v_t from public.reading_types t where t.id = p_reading_type_id;
     if not found or v_t.organization_id <> v_l.organization_id or v_t.location_id <> v_l.id then
       raise exception 'not allowed' using errcode = 'insufficient_privilege';
     end if;
@@ -769,6 +814,10 @@ begin
     return v_id;
   end if;
 
+  select * into v_t from public.reading_types t where t.id = p_reading_type_id for update;
+  if v_t.archived_at is not null then
+    raise exception 'this reading is archived' using errcode = 'invalid_parameter_value';
+  end if;
   if p_space_id is distinct from v_t.space_id then
     raise exception 'the space of a reading cannot change' using errcode = 'invalid_parameter_value';
   end if;
@@ -803,11 +852,12 @@ begin
   if (select auth.uid()) is null then
     raise exception 'not signed in' using errcode = 'insufficient_privilege';
   end if;
-  select * into v_t from public.reading_types t where t.id = p_reading_type_id for update;
+  select * into v_t from public.reading_types t where t.id = p_reading_type_id;
   if not found or public.has_permission(v_t.organization_id, v_t.location_id, 'readings', 'admin') is not true then
     raise exception 'not allowed' using errcode = 'insufficient_privilege';
   end if;
   perform private.enforce_write_limit('readings_config');
+  select * into v_t from public.reading_types t where t.id = p_reading_type_id for update;
   if p_status is null or p_status not in ('draft', 'active') then
     raise exception 'choose in use or draft' using errcode = 'invalid_parameter_value';
   end if;
@@ -1036,8 +1086,10 @@ begin
   if v_out and v_note is null then
     raise exception 'say what was done (1 to 500 characters)' using errcode = 'invalid_parameter_value';
   end if;
-  -- A late entry (taken more than 2 hours ago) is never an alert.
-  v_alert := v_out and v_taken >= now() - private.reading_alert_window();
+  -- A late entry (taken more than 2 hours ago) is never an alert, and neither is a correction of a
+  -- reading that was already out of range (it alerted, or a cap held it back, once already).
+  v_alert := v_out and v_taken >= now() - private.reading_alert_window()
+             and not coalesce(v_c.out_of_range, false);
 
   begin
     if v_alert then
@@ -1399,6 +1451,8 @@ begin
              v_now - make_interval(mins => v_t.grace_minutes)) s (at)
       where not exists (select 1 from public.reading_missed_slots m where m.reading_type_id = v_t.id and m.slot_at = s.at)
         and not private.reading_slot_covered(v_t.id, v_t.organization_id, s.at, v_t.grace_minutes)
+        -- Closed then (a closure, or outside the space's opening hours): nothing was due.
+        and private.reading_slot_open((select t from public.reading_types t where t.id = v_t.id), v_t.tz, s.at)
       order by s.at
     loop
       exit types when v_rows >= p_limit;
@@ -1578,6 +1632,8 @@ to service_role;
 
 -- ===========================================================================
 -- Job schedule (20261207000100, ADR-0007): a ninth job for /api/cron/readings
+-- HOT SPOT (lane merge): the imports lane adds its own job at minute 37 (20261224000100). After that
+-- merge this list keeps every job and rec-reports-readings (minute 8, every 15 minutes) is the tenth.
 -- ===========================================================================
 create or replace function private.install_job_schedule()
 returns text

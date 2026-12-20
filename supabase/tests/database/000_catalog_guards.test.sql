@@ -360,6 +360,11 @@ select is((select coalesce(string_agg(sig, ', ' order by sig), '') from gf
                                  -- its body; clock_in / clock_out act on the caller's own punches only; the two fixes
                                  -- refuse the caller's own punches; my_punches reads the caller's own punches only
                                  'clock_in', 'clock_out', 'admin_fix_punch', 'admin_add_punch', 'time_clock_day', 'my_punches', 'my_open_punch',
+                                 -- Phase 11 (readings, 20261225000300): each checks sign-in and the readings level at the row's
+                                 -- own location in its body; record_reading acts as the caller only; missed_logs_day needs
+                                 -- readings or checklists admin there
+                                 'save_reading_type', 'set_reading_type_status', 'archive_reading_type',
+                                 'apply_starter_reading_types', 'record_reading', 'readings_day', 'missed_logs_day',
                                  -- Slice 4d (photos and the report PDF, 20261214000100): each checks sign-in and the
                                  -- incidents / accidents / maintenance level in its body; finish_* only for the uploader;
                                  -- open_incident_photo audits every accident photo; record_incident_export audits
@@ -416,6 +421,9 @@ select is((select coalesce(string_agg(x, ', '), '') from unnest(array[
              'save_maintenance_plan', 'archive_maintenance_plan', 'booking_space_warnings',
              -- Phase 5c (20261213000100)
              'clock_in', 'clock_out', 'admin_fix_punch', 'admin_add_punch', 'time_clock_day', 'my_punches', 'my_open_punch',
+             -- Phase 11 (20261225000300)
+             'save_reading_type', 'set_reading_type_status', 'archive_reading_type',
+             'apply_starter_reading_types', 'record_reading', 'readings_day', 'missed_logs_day',
              -- Slice 4d (20261214000100)
              'begin_incident_photo', 'finish_incident_photo', 'open_incident_photo', 'remove_incident_photo',
              'record_incident_export', 'begin_work_order_photo', 'finish_work_order_photo',
@@ -477,7 +485,9 @@ insert into svc_only values
   -- Phase 5b review fixes (20261212000200): the recovery of checklist work orders a cap held back
   ('public', 'open_missed_checklist_work_orders'),
   -- Phase 5c (20261213000100): the time clock sweep and the notification lookups (ids, place and times only)
-  ('public', 'flag_time_clock_exceptions'), ('public', 'worker_time_clock_for_event'), ('public', 'worker_time_clock_recipients');
+  ('public', 'flag_time_clock_exceptions'), ('public', 'worker_time_clock_for_event'), ('public', 'worker_time_clock_recipients'),
+  -- Phase 11 (20261225000300): the missed-log watch and the notification lookups (ids, place and times only)
+  ('public', 'flag_missed_readings'), ('public', 'worker_reading_for_event'), ('public', 'worker_reading_recipients');
 
 select is((select coalesce(string_agg(g.sig, ', ' order by g.sig), '') from gf g
            join svc_only s on s.schema_name = g.nspname and s.proname = g.proname
