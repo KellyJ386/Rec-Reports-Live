@@ -6,7 +6,7 @@ Read these before changing anything:
 
 | File | What it holds |
 | --- | --- |
-| `docs/PRODUCT_SPEC.md` | Pilot scope: what is in, what is deferred |
+| `docs/PRODUCT_SPEC.md` | Scope: what is in, what is deferred |
 | `docs/ARCHITECTURE.md` | Modular monolith, domains, events, jobs |
 | `docs/DATA_MODEL.md` | Tenancy, core tables, naming rules |
 | `docs/SECURITY.md` | Roles, RLS, data classes, required tests |
@@ -14,11 +14,13 @@ Read these before changing anything:
 | `docs/REUSE_INVENTORY.md` | What to copy from RinkReports Pro, and its working rules |
 | `docs/adr/` | Architecture decisions. Don't contradict one without writing a new ADR. |
 
-## Pilot scope (target start May 1, 2027)
+## Scope (no fixed date, ADR-0008)
 
-The pilot covers the operations core only: communications, tasks and workflows, checklists and inspections, incidents and accidents, the facility schedule, and the staff schedule. It runs on two **mock** facilities, with no real customer site.
+The bar is full RinkReports Pro parity plus the SubItUp and Connect2 feature target: the operations core that is built, and billing, outside schedule imports, the public schedule, documents, reports and exports, retention, readings logs, quick setup, training and help, offline for every staff submission except accidents, and the multi-location tools. `docs/ROADMAP.md` has the order and the gates. The next phase is going live on the hosted stack, before any new module.
 
-Registration, memberships, payments, POS, the customer portal, fitness, aquatics, sports, and camps are **deferred**. Don't build them. Leave room for them only where `docs/DATA_MODEL.md` says to.
+Refrigeration, Air Quality, Ice Operations, Ice Depth and Dasher Boards are **not** rebuilt here. They stay in RinkReports Pro and arrive through the RinkReports add-on (an admin toggle, its own ADR before any code).
+
+Registration, memberships, card payments, POS, the customer portal, fitness, aquatics, sports, and camps are **deferred**. Don't build them. Leave room for them only where `docs/DATA_MODEL.md` says to.
 
 ## Stack
 

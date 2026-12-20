@@ -1,20 +1,50 @@
 # Roadmap
 
-Revised Nov 10, 2026. Full version with the module list, agent team and task lists: https://claude.ai/artifact/JBBmXYigu3DS1csF5B3dAn
+Revised Dec 20, 2026 (ADR-0008). The earlier version (Nov 10, 2026) with the agent task lists: https://claude.ai/artifact/JBBmXYigu3DS1csF5B3dAn
 
-Build order: infrastructure first (database, permissions, working features on plain standard components). Visual design is Phase 7. Feature target: SubItUp-style staff tools plus Connect2-style facility operations in one app. This widens the ops-core pilot in ADR-0004; see ADR-0005.
+**There is no fixed date.** The May 1, 2027 target is withdrawn. Phases are ordered by gates. The pilot starts when every gate has passed.
 
-| Phase | Dates | Builds | Gate |
-| --- | --- | --- | --- |
-| 0. Product and architecture | Done Nov 10, 2026 | Docs, ADRs, reuse inventory | Docs in the repo |
-| 1. Platform foundation | Nov 11 to Dec 18 | Scaffold, CI, auth, organizations, locations, spaces, people, roles, permissions, audit log, two mock facilities | Two organizations isolated in automated tests |
-| 2. Events, tasks, communications | Dec 21 to Jan 22 | Outbox and jobs, notifications, communications, tasks and workflows | One event creates exactly one task and one notice, even on retry |
-| 3. Staff scheduling | Jan 25 to Feb 26 | Shifts, availability, time off, subs, swaps, open shifts | A week of shifts built, published, swapped and covered |
-| 4. Facility operations | Mar 1 to Apr 2 | Form builder, checklists, incidents and accidents, daily log, headcounts | Failed check creates a corrective task; injury details restricted |
-| 5. Facility schedule and time clock | Apr 5 to Apr 23 | Bookings, coverage check, time clock, offline for checklists and incident drafts | Double-booking impossible; coverage gaps flagged |
-| Hardening | Apr 26 to Apr 30 | Security review, restore drill, scripted 30-day scenario | Pilot starts May 1, 2027 |
-| 6. Extended modules | May to Jul 2027 | Timesheets and payroll export, certifications, equipment checkout, maintenance, lost and found, documents, dashboards | Same isolation and permission tests |
-| 7. Design pass | After Phase 5 screens are stable | One visual system on every screen | Phone and desktop, light and dark |
+**The bar:** everything RinkReports Pro does that is not rink-specific is in Rec Reports, plus the SubItUp and Connect2 feature target (ADR-0005). The five rink modules come through a linked RinkReports add-on (ADR-0008).
+
+Build order stays: infrastructure and working features first on plain standard components; visual design late.
+
+## Built (in the repository, not yet used live)
+
+| Phase | Built | What |
+| --- | --- | --- |
+| 0. Product and architecture | Nov 10, 2026 | Docs, ADRs, reuse inventory |
+| 1. Platform foundation | Nov 2026 | Auth, organizations, locations, spaces, people, roles, permissions, audit log, two mock facilities |
+| 2. Events, tasks, communications | Nov 2026 | Outbox and jobs, notifications, notices, messages, tasks and workflow rules |
+| 3. Staff scheduling | Nov 2026 | Shifts, templates, availability, time off, swaps, drops, open shifts |
+| 4. Facility operations | Dec 2026 | Form builder, checklists, incidents and accidents, daily log, headcounts, photos, report PDF |
+| 5. Facility schedule, maintenance, time clock, offline | Dec 2026 | Bookings with divided spaces, coverage check, equipment, problem reports, work orders, preventive plans, time clock, offline for checklists and incident drafts |
+
+"Built" means the checks and database tests pass in CI. Nobody has signed in to a running copy yet.
+
+## Next, in order
+
+| Phase | Builds | Gate |
+| --- | --- | --- |
+| 6. Go live on the hosted stack | Vercel project configured, every migration on the hosted Supabase project, the job schedule installed, hosted Auth settings matched to `supabase/config.toml` | On a real phone: sign-in, two-step sign-in, an invite, an email, a push alert, each of the eight jobs, and one offline checklist, all at the two mock facilities |
+| 7. Records every customer needs | Reports and trends, Excel, CSV and PDF exports, weekly, monthly, quarterly and year-end report emails, documents with expiry reminders and versions, retention with archive before purge, legal hold, audit log retention, timesheets and payroll export, certification expiry | A month of mock data exports and purges correctly; a held record survives a purge |
+| 8. Facility schedule parity | Drag-and-drop calendar with resize and month view, booking requests, waitlist, public schedule link, calendar feeds for Google, Outlook and Apple, display boards, staff calendar sync, team schedule view | A public feed never shows a contact or a private title; a double booking is still impossible |
+| 9. Billing | Customers, rate cards, invoices from bookings, manual payments, aging report, season contracts with automatic monthly invoices, PDF invoices. No card processing | The database owns every total; an invoice is made from a booking exactly once |
+| 10. Outside schedule imports | The import engine, calendar-feed reader, file upload, DaySmart, ACTIVE Net (`docs/plans/schedule-imports.md`) | A second sync changes nothing; an incomplete read removes nothing; one real DaySmart account tested |
+| 11. Readings logs and missed-log watch | Admin-defined readings with safe ranges, an alert when out of range, a "what was done" note, a warning when a reading or checklist is missed, naming who was on duty. Covers pool chemistry and food temperatures | An out-of-range reading alerts once; a missed log is flagged once |
+| 12. RinkReports add-on | Stage 1: admin toggle, a rink linked to a location, one sign-in, rink tiles that open RinkReports. Stage 2: read-only RinkReports numbers in the admin home and reports. Its own ADR first; matching work in the RinkReports Pro repository | With the add-on on, staff have one schedule, one inbox and one work order list; with it off, nothing rink-related shows |
+| 13. Multi-location tools | Push a form, checklist or workflow rule to other locations with a preview, "all my locations" attention view, compare locations with an Excel download | Isolation tests pass across three organizations |
+| 14. Offline everywhere | Every staff submission except accident reports: daily log, headcounts, problem reports, readings, the schedule to read | Verified on an iPhone and an Android phone; accidents keep nothing on the phone |
+| 15. Admin parity and quick setup | Quick setup with a checklist library, recurring reminders, time clock computers and on-site check, equipment checkout, lost and found | A new organization is set up with no developer help |
+| 16. Design pass | One visual system on every screen | Phone, tablet and desktop, light and dark |
+| 17. Training and help | Training manual, how-to cards for staff and for managers, in-app Help | A test fails when a card or PDF is stale |
+| Hardening | Security review, restore drill, scripted 30-day scenario | Pilot starts |
+
+Still deferred (ADR-0004, unchanged): program registration, memberships and check-in, card payments and POS, the customer portal and households, fitness, aquatics, sports and camp programs.
+
+## Open, for Kelly
+
+- The price of Rec Reports and of the RinkReports add-on.
+- The first real building for the pilot.
 
 ## Agent team
 

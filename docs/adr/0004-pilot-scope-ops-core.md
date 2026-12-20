@@ -1,6 +1,6 @@
 # ADR-0004: Pilot scope is the operations core on mock facilities
 
-Status: Accepted (Nov 10, 2026, decided by Kelly)
+Status: Accepted (Nov 10, 2026, decided by Kelly). Amended by ADR-0008 (Dec 20, 2026): wider scope, no fixed date.
 
 ## Context
 The master spec's "essential" pilot included registration, memberships, payments, and POS: roughly a year or more of work before go-live. The operations modules are where Max Facility already has proven patterns from RinkReports Pro.
