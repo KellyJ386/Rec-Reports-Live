@@ -23,7 +23,7 @@ const nonEmpty = <T extends z.ZodTypeAny>(s: T) =>
 
 export const permissionLevelSchema = z.enum(['none', 'view', 'edit', 'admin']);
 
-// The 22 module keys seeded in the modules table (FK target of role defaults and overrides).
+// The module keys seeded in the modules table (FK target of role defaults and overrides).
 export const MODULE_KEYS = [
   'locations_spaces',
   'people_roles',
@@ -47,6 +47,7 @@ export const MODULE_KEYS = [
   'maintenance',
   'documents',
   'reports',
+  'billing',
 ] as const;
 export const moduleKeySchema = z.enum(MODULE_KEYS);
 

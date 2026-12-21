@@ -30,6 +30,7 @@ import { createOverCapacityHandlers, createOverCapacityPort } from '@/domains/he
 import { createChecklistPort, runChecklistSweep } from '@/domains/checklists';
 import { createBookingHandlers, createBookingPort } from '@/domains/scheduling';
 import { createMaintenanceHandlers, createMaintenancePort } from '@/domains/maintenance';
+import { runContractInvoices } from '@/domains/billing';
 import { createTimeClockHandlers, createTimeClockPort } from '@/domains/time-clock';
 import {
   CHECKLIST_HORIZON_HOURS,
@@ -165,4 +166,12 @@ export async function runTimeClock(): Promise<CronSummary> {
   const emitted =
     await createTimeClockPort(createAdminClient()).flagExceptions(TIME_CLOCK_SWEEP_LIMIT);
   return { emitted };
+}
+
+/**
+ * Drafts the monthly invoices of active season contracts (never issues one; nothing is emailed), one
+ * database call per location so each location commits on its own (20261223000100 L5).
+ */
+export async function runBilling(): Promise<CronSummary> {
+  return runContractInvoices(createAdminClient(), SOFT_BUDGET_MS);
 }

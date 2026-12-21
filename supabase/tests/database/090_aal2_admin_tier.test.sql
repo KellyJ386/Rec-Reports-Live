@@ -5,6 +5,7 @@
 begin;
 -- Needed by `supabase test db` (a no-op if pgTAP is already there, as in scripts/db/test-local.sh).
 create extension if not exists pgtap with schema extensions;
+select plan(400 + 18 * (select count(*)::int from pg_class c
 select plan(390 + 18 * (select count(*)::int from pg_class c
   where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p') and (c.relname = 'organizations'
     or exists (select 1 from pg_attribute a where a.attrelid = c.oid and a.attname = 'organization_id' and not a.attisdropped))));
@@ -440,6 +441,56 @@ select pg_temp.id('wph_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.
 from (values ('a', 'org_a', 'loc_a1', 'p_staff_a1'), ('b', 'org_b', 'loc_b1', 'p_staff_b1')) v (k, org, loc, person);
 -- END PHASE 4D ROWS
 
+-- BEGIN BILLING ROWS: byte-identical in every file that uses it (020, 050, 090, 100).
+-- Billing rows: in each organization (A1, B1) settings, a customer, a rate card, an active season contract, the Phase 5a series
+-- and booking on that contract with their charge, an issued contract invoice for January 2030 with the booking's line, one
+-- partial payment, and one contract job run, written with the owner's rights (the API roles cannot write these tables).
+insert into public.billing_settings (organization_id, invoice_prefix, payment_terms_days, tax_rate_bp)
+select pg_temp.id(v.org), 'INV', 30, 0 from (values ('org_a'), ('org_b')) v (org);
+insert into public.customers (id, organization_id, name, contact_name, email)
+select pg_temp.id('cust_' || v.k), pg_temp.id(v.org), 'Swim Club ' || v.k, 'Coach ' || v.k, 'club-' || v.k || '@test.invalid'
+from (values ('a', 'org_a'), ('b', 'org_b')) v (k, org);
+insert into public.rate_cards (id, organization_id, location_id, name, hourly_cents)
+select pg_temp.id('rc_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), 'Standard ' || v.k, 10000
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+insert into public.season_contracts (id, organization_id, location_id, customer_id, name, starts_on, ends_on, hourly_cents, bill_day,
+                                     status, activated_at, last_invoiced_month)
+select pg_temp.id('con_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('cust_' || v.k), 'Winter season ' || v.k,
+       date '2030-01-01', date '2030-03-31', 8000, 1, 'active', now(), date '2030-01-01'
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+insert into public.booking_series_customers (organization_id, location_id, series_id, customer_id, contract_id)
+select pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('bser_' || v.k), pg_temp.id('cust_' || v.k), pg_temp.id('con_' || v.k)
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+insert into public.booking_charges (organization_id, location_id, booking_id, customer_id, contract_id, amount_cents, price_source,
+                                    priced_at)
+select pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('bk_' || v.k), pg_temp.id('cust_' || v.k), pg_temp.id('con_' || v.k), 8000,
+       'contract', now()
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+insert into public.invoices (id, organization_id, location_id, customer_id, contract_id, period_month, subtotal_cents, total_cents,
+                             balance_cents)
+select pg_temp.id('inv_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('cust_' || v.k), pg_temp.id('con_' || v.k),
+       date '2030-01-01', 8000, 8000, 8000
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+insert into public.invoice_lines (organization_id, location_id, invoice_id, line_type, booking_id, description, quantity_milli,
+                                  unit_cents, amount_cents, sort_order)
+select pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('inv_' || v.k), 'booking', pg_temp.id('bk_' || v.k), 'Swim team ' || v.k,
+       1000, 8000, 8000, 10
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+update public.invoices set status = 'issued', number = 'INV-2030-0001', issued_on = date '2030-01-01', due_on = date '2030-01-31'
+where id in (pg_temp.id('inv_a'), pg_temp.id('inv_b'));
+insert into public.payments (id, organization_id, location_id, invoice_id, amount_cents, paid_on, method, client_payment_key)
+select pg_temp.id('pay_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('inv_' || v.k), 3000, date '2030-01-15', 'check',
+       pg_temp.id('pay_key_' || v.k)
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+update public.invoices set amount_paid_cents = 3000, balance_cents = 5000, status = 'partially_paid'
+where id in (pg_temp.id('inv_a'), pg_temp.id('inv_b'));
+insert into public.billing_job_runs (organization_id, location_id, run_on, status, contracts_seen, drafted_count, finished_at)
+select pg_temp.id(v.org), pg_temp.id(v.loc), date '2030-01-01', 'succeeded', 1, 1, now()
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+-- Run the deferred totals check now (it passes), so no trigger event stays pending (a later TRUNCATE would fail with 55006).
+set constraints public.billing_totals_match immediate;
+set constraints public.billing_totals_match deferred;
+-- END BILLING ROWS
 -- BEGIN SLICE 5E ROWS: byte-identical in every file that uses it (020, 050, 090, 100).
 -- Slice 5e rows: in each organization (A1, B1) the pay period settings, the location's clock settings (location check off,
 -- with a map point), one kiosk made by the organization admin, staff's confirmed timesheet for a far-future period with its
@@ -934,6 +985,44 @@ insert into cases values
   (137, 'finish_work_order_photo',     $$public.finish_work_order_photo((select p.id from public.work_order_photos p where p.status = 'pending' and p.uploaded_by_person_id = pg_temp.id('p_orgadmin_a') limit 1))$$, '^ERR 42501$', '^ERR 22023$'),
   (138, 'open_work_order_photo',       $$public.open_work_order_photo(pg_temp.id('wph_a'))$$, '^ERR 42501$', '^ERR 22023$'),
   (139, 'remove_work_order_photo',     $$public.remove_work_order_photo(pg_temp.id('wph_a'))$$, '^ERR 42501$', '^[0-9a-f-]{36}/[0-9a-f-]{36}/[0-9a-f-]{36}\.jpg$'),
+  -- Billing (20261223000100): the org admin is a billing admin at organization scope; the billing rows: customer cust_a,
+  -- contract con_a, booking bk_a on the partly paid invoice inv_a; bk_mx (below) is a priced booking of cust_a at A1 on
+  -- no invoice. The Matrix invoice is made, issued, paid, reversed and voided in turn.
+  (140, 'save_billing_settings',       $$public.save_billing_settings(pg_temp.id('org_a'), 'INV', 30, 0)$$, '^ERR 42501$', '^$'),
+  (141, 'save_customer',               $$public.save_customer(pg_temp.id('org_a'), 'Matrix customer')$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
+  (142, 'archive_customer',            $$public.archive_customer((select c.id from public.customers c where c.name = 'Matrix customer'))$$, '^ERR 42501$', '^$'),
+  (143, 'save_rate_card',              $$public.save_rate_card(pg_temp.id('loc_a1'), 'Matrix card', 5000, pg_temp.id('space_a1_lane'))$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
+  (144, 'archive_rate_card',           $$public.archive_rate_card((select r.id from public.rate_cards r where r.name = 'Matrix card'))$$, '^ERR 42501$', '^$'),
+  (145, 'quote_booking',               $$(select count(*) from public.quote_booking(pg_temp.id('bk_a')))$$, '^ERR 42501$', '^1$'),
+  (146, 'set_booking_customer',        $$(select count(*) from public.set_booking_customer(pg_temp.id('bk_mx'), pg_temp.id('cust_a')))$$, '^ERR 42501$', '^1$'),
+  (147, 'set_series_customer',         $$public.set_series_customer(pg_temp.id('bser_a'), pg_temp.id('cust_a'))$$, '^ERR 42501$', '^0$'),
+  (148, 'set_booking_price',           $$(select count(*) from public.set_booking_price(pg_temp.id('bk_mx'), 5000))$$, '^ERR 42501$', '^1$'),
+  (149, 'create_manual_invoice',       $$public.create_manual_invoice(pg_temp.id('loc_a1'), pg_temp.id('cust_a'), pg_temp.id('mx_inv_csid'), 'Matrix invoice')$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
+  (150, 'add_invoice_line',            $$public.add_invoice_line((select i.id from public.invoices i where i.notes = 'Matrix invoice'), 'Matrix line', 1000, 2500)$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
+  (151, 'update_invoice_line',         $$public.update_invoice_line((select l.id from public.invoice_lines l where l.description = 'Matrix line'), 'Matrix line', 2000, 2500)$$, '^ERR 42501$', '^$'),
+  (152, 'update_invoice_notes',        $$public.update_invoice_notes((select i.id from public.invoices i where i.notes = 'Matrix invoice'), 'Matrix invoice')$$, '^ERR 42501$', '^$'),
+  (153, 'issue_invoice',               $$public.issue_invoice((select i.id from public.invoices i where i.notes = 'Matrix invoice'))$$, '^ERR 42501$', '^INV-[0-9]{4}-[0-9]{4}$'),
+  (154, 'record_payment',              $$public.record_payment((select i.id from public.invoices i where i.notes = 'Matrix invoice'), 1000, (now() at time zone 'America/New_York')::date, 'cash', null, pg_temp.id('mx_pay_key'))$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
+  (155, 'reverse_payment',             $$public.reverse_payment((select p.id from public.payments p where p.client_payment_key = pg_temp.id('mx_pay_key')), 'Matrix reversal')$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
+  (156, 'void_invoice',                $$public.void_invoice((select i.id from public.invoices i where i.notes = 'Matrix invoice'), 'Matrix void')$$, '^ERR 42501$', '^$'),
+  (157, 'create_invoice_from_bookings', $$public.create_invoice_from_bookings(pg_temp.id('loc_a1'), pg_temp.id('cust_a'), array[pg_temp.id('bk_mx')], pg_temp.id('mx_inv2_csid'))$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
+  (158, 'remove_invoice_line',         $$public.remove_invoice_line((select l.id from public.invoice_lines l where l.booking_id = pg_temp.id('bk_mx') and l.live))$$, '^ERR 42501$', '^$'),
+  (159, 'delete_draft_invoice',        $$public.delete_draft_invoice((select i.id from public.invoices i where i.client_submission_id = pg_temp.id('mx_inv2_csid')))$$, '^ERR 42501$', '^$'),
+  (160, 'save_season_contract',        $$public.save_season_contract(pg_temp.id('loc_a1'), pg_temp.id('cust_a'), 'Matrix contract', date '2030-02-01', date '2030-04-30', 7000, 5)$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
+  (161, 'activate_season_contract',    $$public.activate_season_contract((select c.id from public.season_contracts c where c.name = 'Matrix contract'))$$, '^ERR 42501$', '^$'),
+  (162, 'attach_contract_bookings',    $$public.attach_contract_bookings((select c.id from public.season_contracts c where c.name = 'Matrix contract'), array[pg_temp.id('bk_mx')])$$, '^ERR 42501$', '^\(1,0\)$'),
+  (163, 'generate_contract_invoice_now', $$public.generate_contract_invoice_now((select c.id from public.season_contracts c where c.name = 'Matrix contract'))$$, '^ERR 42501$', '^ERR 22023$'),
+  (164, 'cancel_season_contract',      $$public.cancel_season_contract((select c.id from public.season_contracts c where c.name = 'Matrix contract'))$$, '^ERR 42501$', '^$'),
+  (165, 'invoice_detail',              $$jsonb_typeof(public.invoice_detail(pg_temp.id('inv_a')))$$, '^ERR 42501$', '^object$'),
+  (166, 'billing_aging',               $$(select count(*) from public.billing_aging(pg_temp.id('loc_a1')))$$, '^ERR 42501$', '^1$'),
+  (167, 'uninvoiced_bookings',         $$(select count(*) from public.uninvoiced_bookings(pg_temp.id('loc_a1')))$$, '^ERR 42501$', '^1$');
+-- bk_mx: a booking of the lane at A1 (far future) with a charge for cust_a and a price by hand, on no invoice (owner rights).
+insert into public.bookings (id, organization_id, location_id, space_id, title, kind, start_at, end_at, created_by_person_id,
+                             client_submission_id)
+values (pg_temp.id('bk_mx'), pg_temp.id('org_a'), pg_temp.id('loc_a1'), pg_temp.id('space_a1_lane'), 'Billing matrix', 'rental',
+        '2030-02-05 18:00-05', '2030-02-05 19:00-05', pg_temp.id('p_orgadmin_a'), pg_temp.id('bk_mx_csid'));
+insert into public.booking_charges (organization_id, location_id, booking_id, customer_id, amount_cents, price_source, priced_at)
+values (pg_temp.id('org_a'), pg_temp.id('loc_a1'), pg_temp.id('bk_mx'), pg_temp.id('cust_a'), 5000, 'manual', now());
   -- Slice 5e (20261221000300): timesheets, payroll, PINs and kiosks (the org admin is a time_clock admin; staff A1 has a closed
   -- punch tp_m_past in the ended pay period 2026-10-25 to 2026-11-07, inserted below; the Slice 5e rows: kiosk kiosk_a).
   -- confirm_timesheet at aal2: allowed, then 22023 (the org admin has no hours in that period).

@@ -820,6 +820,47 @@ describe('mapDbError: equipment and maintenance (Phase 5b)', () => {
   });
 });
 
+describe('mapDbError: billing refusals (20261223000100)', () => {
+  const refuse = (message: string, details?: string, code = '22023') =>
+    mapDbError({ code, message, details: details ?? null });
+  it('shows the plain sentences as written', () => {
+    expect(refuse('that is more than the balance of $50.00', 'overpayment')).toBe(
+      'That is more than the balance of $50.00.',
+    );
+    expect(refuse('this booking is on invoice INV-2027-0004', 'on_invoice')).toBe(
+      'This booking is on invoice INV-2027-0004.',
+    );
+    expect(refuse('a reversal needs a reason of 1 to 500 characters')).toBe(
+      'A reversal needs a reason of 1 to 500 characters.',
+    );
+    expect(
+      refuse(
+        'another active rate card already covers that space and kind on those dates',
+        'rate_card_tie',
+      ),
+    ).toMatch(/^Another active rate card/);
+  });
+  it('keeps the limits and the retry cap plain', () => {
+    expect(refuse('at most 500 lines on an invoice', 'too_many_lines', '23514')).toBe(
+      'That is over the limit. Remove something and try again.',
+    );
+    expect(refuse('too fast', undefined, 'PT429')).toMatch(/too fast/);
+  });
+  it('does not show a raw constraint message', () => {
+    expect(refuse('violates check constraint "x"')).toBe('A value is not in the right format.');
+  });
+});
+
+describe('billing review fixes (20261223000100)', () => {
+  it('L6: a billing write without a staff profile says so', () => {
+    expect(
+      mapDbError({
+        code: '42501',
+        message: 'Billing changes need a staff profile in this organization',
+        details: 'no_person',
+      }),
+    ).toBe('Billing changes need a staff profile in this organization.');
+    expect(mapDbError({ code: '42501', message: 'not allowed' })).toBe(DENIED_ERROR);
 describe('slice 5e: timesheets, kiosk and the location check', () => {
   it('maps the approve and reopen refusals, and the 42501 ones beat the plain "not allowed"', () => {
     expect(mapDbError({ code: '42501', message: 'you cannot approve your own hours' })).toMatch(
