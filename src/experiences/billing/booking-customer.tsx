@@ -29,14 +29,25 @@ export async function BookingCustomerBox({
   locationId,
   seriesId,
   cancelled,
+  imported = false,
 }: {
   orgId: string;
   bookingId: string;
   locationId: string;
   seriesId: string | null;
   cancelled: boolean;
+  /** An imported booking is billed by the system it came from (the database refuses: not_billable). */
+  imported?: boolean;
 }) {
   if (!(await hasPermission(orgId, locationId, 'billing', 'edit'))) return null;
+  if (imported) {
+    return (
+      <section>
+        <h2>Customer</h2>
+        <p>Billed elsewhere. This booking comes from an outside schedule, so bill it there.</p>
+      </section>
+    );
+  }
   const [charge, customers, invoice] = await Promise.all([
     getBookingCharge(orgId, bookingId),
     listCustomers(orgId),

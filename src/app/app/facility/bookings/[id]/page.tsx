@@ -150,6 +150,7 @@ export default async function BookingPage({
         locationId={booking.location_id}
         seriesId={booking.series_id}
         cancelled={cancelled}
+        imported={imported}
       />
 
       {changeable ? (
