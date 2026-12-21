@@ -39,6 +39,8 @@ describe('getAdminAttention', () => {
           audit_destruction_pending: 1,
           qualifications_expiring_30d: 0,
           documents_expiring_30d: null,
+          overdue_invoices: 3,
+          unpriced_bookings: null,
           import_sources_failing: 2,
         },
       ],
@@ -60,6 +62,8 @@ describe('getAdminAttention', () => {
       audit_destruction_pending: 1,
       qualifications_expiring_30d: 0,
       documents_expiring_30d: null,
+      overdue_invoices: 3,
+      unpriced_bookings: null,
       import_sources_failing: 2,
     });
   });
