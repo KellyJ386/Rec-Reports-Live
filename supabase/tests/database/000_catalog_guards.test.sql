@@ -384,6 +384,27 @@ select is((select coalesce(string_agg(sig, ', ' order by sig), '') from gf
                                  'begin_incident_photo', 'finish_incident_photo', 'open_incident_photo', 'remove_incident_photo',
                                  'record_incident_export', 'begin_work_order_photo', 'finish_work_order_photo',
                                  'open_work_order_photo', 'remove_work_order_photo',
+                                 -- Slice 7a (retention and legal hold, 20261222000100): each checks sign-in and audit_log
+                                 -- admin (organization scope; holds: or at the location) in its body; downloads also check
+                                 -- the record type's module (accidents: accidents admin) and write an audit view row
+                                 'set_retention_setting', 'retention_overview', 'list_retention_archives', 'download_retention_archive',
+                                 'approve_audit_destruction', 'cancel_audit_destruction', 'place_legal_hold', 'release_legal_hold',
+                                 -- Slice 7b (certification expiry, 20261222000200): reads only; expiring_qualifications
+                                 -- checks certifications admin in its body and returns ids and dates only; my_expiring_qualifications
+                                 -- returns the caller's own rows only
+                                 'expiring_qualifications', 'my_expiring_qualifications',
+                                 -- Slice 7c (documents, 20261222000300): each checks sign-in and the documents level in its
+                                 -- body; finish_document_version only for the uploader; open_document_version: the current
+                                 -- version for its readers, older ones for documents admins only
+                                 'create_document', 'update_document', 'archive_document', 'begin_document_version',
+                                 'finish_document_version', 'open_document_version',
+                                 -- Slice 7d (reports and exports, 20261222000400): each checks sign-in, reports >= view and
+                                 -- the source module in its body; counts only; report_export audits every call
+                                 'report_checklists', 'report_incidents', 'report_accidents', 'report_daily_log',
+                                 'report_headcounts', 'report_tasks', 'report_bookings', 'report_work_orders',
+                                 'report_time_clock', 'report_export',
+                                 -- Slice 7e (report emails, 20261222000500): reports admin at the location
+                                 'period_report_people', 'set_period_report_recipient')),
                                  -- Billing (20261223000100): each checks sign-in and the billing level in its body (settings:
                                  -- billing admin at organization scope; customers: billing edit anywhere in the organization);
                                  -- money columns are written only inside them; invoice_detail, billing_aging,
@@ -464,6 +485,20 @@ select is((select coalesce(string_agg(x, ', '), '') from unnest(array[
              'begin_incident_photo', 'finish_incident_photo', 'open_incident_photo', 'remove_incident_photo',
              'record_incident_export', 'begin_work_order_photo', 'finish_work_order_photo',
              'open_work_order_photo', 'remove_work_order_photo',
+             -- Slice 7a (20261222000100)
+             'set_retention_setting', 'retention_overview', 'list_retention_archives', 'download_retention_archive',
+             'approve_audit_destruction', 'cancel_audit_destruction', 'place_legal_hold', 'release_legal_hold',
+             -- Slice 7b (20261222000200)
+             'expiring_qualifications', 'my_expiring_qualifications',
+             -- Slice 7c (20261222000300)
+             'create_document', 'update_document', 'archive_document', 'begin_document_version',
+             'finish_document_version', 'open_document_version',
+             -- Slice 7d (20261222000400)
+             'report_checklists', 'report_incidents', 'report_accidents', 'report_daily_log',
+             'report_headcounts', 'report_tasks', 'report_bookings', 'report_work_orders',
+             'report_time_clock', 'report_export',
+             -- Slice 7e (20261222000500)
+             'period_report_people', 'set_period_report_recipient']) x
              -- Billing (20261223000100)
              'save_billing_settings', 'save_customer', 'archive_customer', 'save_rate_card', 'archive_rate_card',
              'quote_booking', 'set_booking_customer', 'set_series_customer', 'set_booking_price',
@@ -543,6 +578,20 @@ insert into svc_only values
   ('public', 'flag_time_clock_exceptions'), ('public', 'worker_time_clock_for_event'), ('public', 'worker_time_clock_recipients'),
   -- Service-role lockdown (20261221000100): mock logins for scripts/seed-users.mjs (@example.com people only)
   ('public', 'worker_seed_login_candidates'),
+  -- Slice 7a (20261222000100): the retention job (archive, purge, propose audit log destructions)
+  ('public', 'worker_run_retention'),
+  -- Slice 7b (20261222000200): the qualification reminder sweep and its notification lookups (ids, dates, the qualification's name)
+  ('public', 'emit_qualification_expiry_reminders'), ('public', 'worker_qualification_for_event'),
+  ('public', 'worker_qualification_expiry_recipients'),
+  -- Slice 7c (20261222000300): the document reminder sweep and its notification lookups (ids, dates, title, category, place)
+  ('public', 'emit_document_expiry_reminders'), ('public', 'worker_document_for_event'),
+  ('public', 'worker_document_expiry_recipients'),
+  -- Slice 7e (20261222000500): the period report sweep and its worker reads and send (ids, place, dates and counts only)
+  ('public', 'emit_period_report_events'), ('public', 'worker_period_report_for_event'),
+  ('public', 'worker_period_report_recipients'), ('public', 'worker_period_report_summary'),
+  ('public', 'worker_send_period_report'),
+  -- Records review fixes (20261222000700): who to tell that an audit log deletion has its first approval (person ids only)
+  ('public', 'worker_audit_destruction_recipients');
   -- Lane 10 (20261224000100): the sync (the feed link or key only while a run holds the lock) and the
   -- failure notification lookups (ids and names only)
   ('public', 'import_run_secret'), ('public', 'apply_import_run'), ('public', 'fail_import_run'),

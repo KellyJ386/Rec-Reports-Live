@@ -36,6 +36,9 @@ describe('getAdminAttention', () => {
           overdue_work_orders: null,
           no_shows_today: 2,
           open_punches_over_16h: null,
+          audit_destruction_pending: 1,
+          qualifications_expiring_30d: 0,
+          documents_expiring_30d: null,
           import_sources_failing: 2,
         },
       ],
@@ -54,6 +57,9 @@ describe('getAdminAttention', () => {
       overdue_work_orders: null,
       no_shows_today: 2,
       open_punches_over_16h: null,
+      audit_destruction_pending: 1,
+      qualifications_expiring_30d: 0,
+      documents_expiring_30d: null,
       import_sources_failing: 2,
     });
   });

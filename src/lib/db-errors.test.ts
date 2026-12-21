@@ -831,6 +831,109 @@ describe('mapDbError: equipment and maintenance (Phase 5b)', () => {
   });
 });
 
+describe('retention and legal hold refusals (20261222000100)', () => {
+  it('names the kind and the floor of a keep period that is too short', () => {
+    expect(mapDbError({ code: '23514', message: 'keep work orders for at least 30 days' })).toBe(
+      'Keep work orders for at least 30 days.',
+    );
+    expect(mapDbError({ code: '23514', message: 'keep incidents for at least 2555 days' })).toBe(
+      'Keep incidents for at least 2,555 days.',
+    );
+  });
+
+  it('maps every refusal text of the retention functions', () => {
+    const cases: [string, string, RegExp][] = [
+      ['23514', 'this record type has a fixed keep period', /fixed keep period/],
+      ['23514', 'this record type is set for the whole organization', /whole organization/],
+      ['22023', 'unknown record type', /kind of record/],
+      ['22023', 'unknown location', /location/],
+      ['P0002', 'record not found', /No record with that id/],
+      ['22023', 'a reason of 3 to 1000 characters is required', /3 to 1000/],
+      ['22023', 'choose a first and a last day', /first and a last day/],
+      ['22023', 'a record hold needs a record type and a record, and no dates', /paste its id/],
+      ['22023', 'an organization can have at most 500 active legal holds', /500 active/],
+      ['22023', 'this hold was released already', /released already/],
+      ['22023', 'this destruction is no longer pending', /no longer waiting/],
+      ['22023', 'a second admin must approve', /second admin/],
+      ['22023', 'the second approval opens 24 hours after the first', /opens 24 hours/],
+      [
+        '42501',
+        'only an admin who had audit log admin before this deletion was proposed can give the second approval',
+        /already had this access/,
+      ],
+      ['55006', 'this record is under a legal hold', /legal hold/],
+      ['55006', 'this report is under a legal hold', /photos cannot be removed/],
+      ['55006', 'this work order is under a legal hold', /photos cannot be removed/],
+    ];
+    for (const [code, message, expected] of cases) {
+      expect(mapDbError({ code, message })).toMatch(expected);
+    }
+    expect(mapDbError({ code: 'PT429', message: 'slow down' })).toBe(TOO_FAST_ERROR);
+    expect(mapDbError({ code: '42501', message: 'not allowed' })).toBe(DENIED_ERROR);
+  });
+});
+
+describe('mapDbError: certification expiry and documents (slices 7b, 7c)', () => {
+  it('maps the document and file refusals to plain words', () => {
+    const cases: [string, string, string][] = [
+      ['22023', 'invalid days', 'Choose 0 to 366 days.'],
+      ['22023', 'invalid day', 'Pick a day of the week.'],
+      ['22023', 'enter a title (1 to 200 characters)', 'Enter a title (1 to 200 characters).'],
+      ['22023', 'choose who can see it', 'Choose who can see it.'],
+      ['22023', 'this document is archived', 'This document is archived. Restore it first.'],
+      ['22023', 'a file is at most 4 MB', 'A file is at most 4 MB.'],
+      [
+        '22023',
+        'this document has 200 versions already',
+        'This document has 200 versions already.',
+      ],
+      ['22023', 'the file did not arrive', 'The file did not arrive. Try again.'],
+      [
+        '22023',
+        'this upload took too long; add the file again',
+        'That took too long. Add the file again.',
+      ],
+      [
+        '22023',
+        'this file has changed since it was added',
+        'This file has changed since it was added.',
+      ],
+      [
+        '22023',
+        'that submission id was already used',
+        'That was already sent. Reload the page to see the result.',
+      ],
+      ['42501', 'not allowed', 'You are not allowed to do that.'],
+    ];
+    for (const [code, message, text] of cases) {
+      expect(mapDbError({ code, message })).toBe(text);
+    }
+  });
+});
+
+describe('Slices 7d and 7e messages (reports, exports, report emails)', () => {
+  const cases: [string, string][] = [
+    ['a report covers at most 400 days', 'A report covers at most 400 days. Pick a shorter range.'],
+    [
+      'an export covers at most 366 days',
+      'An export covers at most 366 days. Pick a shorter range.',
+    ],
+    ['the end date is before the start date', 'The end date is before the start date.'],
+    ['pick a start and an end date', 'Pick a start and an end date.'],
+    ['unknown report', 'That report is not available.'],
+    ['unknown file type', 'Pick CSV, Excel or PDF.'],
+    ['pick week, month, quarter or year', 'Pick week, month, quarter or year.'],
+    [
+      'this person cannot see reports at this location',
+      'This person cannot see reports at this location.',
+    ],
+  ];
+  it.each(cases)('maps "%s"', (message, text) => {
+    expect(mapDbError({ code: '22023', message })).toBe(text);
+  });
+
+  it('keeps a write limit as the slow-down text', () => {
+    expect(mapDbError({ code: 'PT429', message: 'slow down' })).toBe(TOO_FAST_ERROR);
 describe('mapDbError: outside schedule imports', () => {
   it('shows a write on an imported booking as the database wrote it, whatever the code text', () => {
     expect(

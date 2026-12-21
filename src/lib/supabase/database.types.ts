@@ -7091,6 +7091,536 @@ export type Database = {
           },
         ]
       }
+      retention_settings: {
+        Row: {
+          id: string
+          organization_id: string
+          location_id: string | null
+          record_type: string
+          keep_days: number
+          auto_purge: boolean
+          updated_by_person_id: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          location_id?: string | null
+          record_type: string
+          keep_days: number
+          auto_purge?: boolean
+          updated_by_person_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          location_id?: string | null
+          record_type?: string
+          keep_days?: number
+          auto_purge?: boolean
+          updated_by_person_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "retention_settings_location_id_organization_id_fkey"
+            columns: ["location_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "locations"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "retention_settings_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "retention_settings_updated_by_person_id_organization_id_fkey"
+            columns: ["updated_by_person_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "organization_id"]
+          },
+        ]
+      }
+      legal_holds: {
+        Row: {
+          id: string
+          organization_id: string
+          location_id: string | null
+          scope: string
+          record_type: string | null
+          record_id: string | null
+          from_date: string | null
+          until_date: string | null
+          covers_from: string | null
+          covers_until: string | null
+          reason: string
+          placed_by_person_id: string
+          placed_at: string
+          placed_scope: string
+          released_by_person_id: string | null
+          released_at: string | null
+          release_reason: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          location_id?: string | null
+          scope: string
+          record_type?: string | null
+          record_id?: string | null
+          from_date?: string | null
+          until_date?: string | null
+          covers_from?: string | null
+          covers_until?: string | null
+          reason: string
+          placed_by_person_id: string
+          placed_at?: string
+          placed_scope?: string
+          released_by_person_id?: string | null
+          released_at?: string | null
+          release_reason?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          location_id?: string | null
+          scope?: string
+          record_type?: string | null
+          record_id?: string | null
+          from_date?: string | null
+          until_date?: string | null
+          covers_from?: string | null
+          covers_until?: string | null
+          reason?: string
+          placed_by_person_id?: string
+          placed_at?: string
+          placed_scope?: string
+          released_by_person_id?: string | null
+          released_at?: string | null
+          release_reason?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "legal_holds_location_id_organization_id_fkey"
+            columns: ["location_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "locations"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "legal_holds_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "legal_holds_placed_by_person_id_organization_id_fkey"
+            columns: ["placed_by_person_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "legal_holds_released_by_person_id_organization_id_fkey"
+            columns: ["released_by_person_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "organization_id"]
+          },
+        ]
+      }
+      audit_destructions: {
+        Row: {
+          id: string
+          organization_id: string
+          status: string
+          covers_from: string
+          covers_until: string
+          row_count: number
+          archive_ids: string[]
+          requested_at: string
+          first_approved_by_person_id: string | null
+          first_approved_at: string | null
+          second_approved_by_person_id: string | null
+          second_approved_at: string | null
+          cancelled_by_person_id: string | null
+          cancelled_at: string | null
+          destroyed_at: string | null
+          destroyed_count: number | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          status?: string
+          covers_from: string
+          covers_until: string
+          row_count: number
+          archive_ids: string[]
+          requested_at?: string
+          first_approved_by_person_id?: string | null
+          first_approved_at?: string | null
+          second_approved_by_person_id?: string | null
+          second_approved_at?: string | null
+          cancelled_by_person_id?: string | null
+          cancelled_at?: string | null
+          destroyed_at?: string | null
+          destroyed_count?: number | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          status?: string
+          covers_from?: string
+          covers_until?: string
+          row_count?: number
+          archive_ids?: string[]
+          requested_at?: string
+          first_approved_by_person_id?: string | null
+          first_approved_at?: string | null
+          second_approved_by_person_id?: string | null
+          second_approved_at?: string | null
+          cancelled_by_person_id?: string | null
+          cancelled_at?: string | null
+          destroyed_at?: string | null
+          destroyed_count?: number | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "audit_destructions_cancelled_by_person_id_organization_id_fkey"
+            columns: ["cancelled_by_person_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "audit_destructions_first_approved_by_person_id_organization_id_fkey"
+            columns: ["first_approved_by_person_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "audit_destructions_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "audit_destructions_second_approved_by_person_id_organization_id_fkey"
+            columns: ["second_approved_by_person_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "organization_id"]
+          },
+        ]
+      }
+      document_categories: {
+        Row: {
+          id: string
+          organization_id: string
+          key: string
+          label: string
+          sort_order: number
+          archived_at: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          key: string
+          label: string
+          sort_order?: number
+          archived_at?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          key?: string
+          label?: string
+          sort_order?: number
+          archived_at?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "document_categories_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      documents: {
+        Row: {
+          id: string
+          organization_id: string
+          location_id: string | null
+          category_id: string
+          title: string
+          description: string | null
+          audience: string
+          expires_on: string | null
+          current_version_no: number
+          created_by_person_id: string
+          client_submission_id: string
+          archived_at: string | null
+          archived_by_person_id: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          location_id?: string | null
+          category_id: string
+          title: string
+          description?: string | null
+          audience?: string
+          expires_on?: string | null
+          current_version_no?: number
+          created_by_person_id: string
+          client_submission_id: string
+          archived_at?: string | null
+          archived_by_person_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          location_id?: string | null
+          category_id?: string
+          title?: string
+          description?: string | null
+          audience?: string
+          expires_on?: string | null
+          current_version_no?: number
+          created_by_person_id?: string
+          client_submission_id?: string
+          archived_at?: string | null
+          archived_by_person_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "documents_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "documents_location_id_organization_id_fkey"
+            columns: ["location_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "locations"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "documents_category_id_organization_id_fkey"
+            columns: ["category_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "document_categories"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "documents_created_by_person_id_organization_id_fkey"
+            columns: ["created_by_person_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "documents_archived_by_person_id_organization_id_fkey"
+            columns: ["archived_by_person_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "organization_id"]
+          },
+        ]
+      }
+      document_versions: {
+        Row: {
+          id: string
+          organization_id: string
+          document_id: string
+          version_no: number | null
+          storage_path: string
+          file_name: string
+          mime_type: string
+          byte_size: number
+          object_etag: string | null
+          status: string
+          uploaded_by_person_id: string
+          client_submission_id: string
+          ready_at: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          document_id: string
+          version_no?: number | null
+          storage_path: string
+          file_name: string
+          mime_type: string
+          byte_size: number
+          object_etag?: string | null
+          status?: string
+          uploaded_by_person_id: string
+          client_submission_id: string
+          ready_at?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          document_id?: string
+          version_no?: number | null
+          storage_path?: string
+          file_name?: string
+          mime_type?: string
+          byte_size?: number
+          object_etag?: string | null
+          status?: string
+          uploaded_by_person_id?: string
+          client_submission_id?: string
+          ready_at?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "document_versions_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "document_versions_document_id_organization_id_fkey"
+            columns: ["document_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "documents"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "document_versions_uploaded_by_person_id_organization_id_fkey"
+            columns: ["uploaded_by_person_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "organization_id"]
+          },
+        ]
+      }
+      period_report_recipients: {
+        Row: {
+          id: string
+          organization_id: string
+          location_id: string
+          person_id: string
+          period: string
+          enabled: boolean
+          updated_by_person_id: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          location_id: string
+          person_id: string
+          period: string
+          enabled: boolean
+          updated_by_person_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          location_id?: string
+          person_id?: string
+          period?: string
+          enabled?: boolean
+          updated_by_person_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      period_report_runs: {
+        Row: {
+          id: string
+          organization_id: string
+          location_id: string
+          period: string
+          start_date: string
+          end_date: string
+          event_id: string | null
+          recipient_count: number | null
+          sent_at: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          location_id: string
+          period: string
+          start_date: string
+          end_date: string
+          event_id?: string | null
+          recipient_count?: number | null
+          sent_at?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          location_id?: string
+          period?: string
+          start_date?: string
+          end_date?: string
+          event_id?: string | null
+          recipient_count?: number | null
+          sent_at?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
@@ -7646,6 +8176,7 @@ export type Database = {
       }
       admin_attention: {
         Args: { p_location_id: string }
+        Returns: { overdue_tasks: number | null; uncovered_shifts_48h: number | null; missed_checklists_today: number | null; open_checklists_now: number | null; incidents_waiting: number | null; accidents_waiting: number | null; pending_time_off: number | null; pending_swaps_and_claims: number | null; handoffs_unread_by_me: number | null; over_capacity_today: number | null; coverage_gaps_48h: number | null; open_urgent_requests: number | null; overdue_work_orders: number | null; no_shows_today: number | null; open_punches_over_16h: number | null; audit_destruction_pending: number | null; qualifications_expiring_30d: number | null; documents_expiring_30d: number | null }[]
         Returns: { overdue_tasks: number | null; uncovered_shifts_48h: number | null; missed_checklists_today: number | null; open_checklists_now: number | null; incidents_waiting: number | null; accidents_waiting: number | null; pending_time_off: number | null; pending_swaps_and_claims: number | null; handoffs_unread_by_me: number | null; over_capacity_today: number | null; coverage_gaps_48h: number | null; open_urgent_requests: number | null; overdue_work_orders: number | null; no_shows_today: number | null; open_punches_over_16h: number | null; import_sources_failing: number | null }[]
         Returns: { overdue_tasks: number | null; uncovered_shifts_48h: number | null; missed_checklists_today: number | null; open_checklists_now: number | null; incidents_waiting: number | null; accidents_waiting: number | null; pending_time_off: number | null; pending_swaps_and_claims: number | null; handoffs_unread_by_me: number | null; over_capacity_today: number | null; coverage_gaps_48h: number | null; open_urgent_requests: number | null; overdue_work_orders: number | null; no_shows_today: number | null; open_punches_over_16h: number | null; overdue_invoices: number | null; unpriced_bookings: number | null }[]
       }
@@ -7869,6 +8400,42 @@ export type Database = {
         Args: { p_event_id: string }
         Returns: { person_id: string; reason: string }[]
       }
+      worker_run_retention: {
+        Args: { p_max_rows?: number; p_max_seconds?: number }
+        Returns: { batches: number; archived: number; purged: number; queued: number; failed: number }[]
+      }
+      set_retention_setting: {
+        Args: { p_organization_id: string; p_location_id: string | null; p_record_type: string; p_keep_days: number | null; p_auto_purge: boolean }
+        Returns: string
+      }
+      retention_overview: {
+        Args: { p_organization_id: string }
+        Returns: { record_type: string; label: string; module_key: string | null; floor_days: number; default_days: number; keep_days: number; auto_purge: boolean; configurable: boolean; archivable: boolean; archived_until: string | null; last_run_at: string | null; last_purged_at: string | null; purged_last_time: number | null; archive_count: number; sort_order: number; last_error_at: string | null; last_error_code: string | null }[]
+      }
+      list_retention_archives: {
+        Args: { p_organization_id: string; p_record_type?: string | null; p_limit?: number }
+        Returns: { id: string; record_type: string; label: string; location_id: string | null; location_name: string | null; access: string; month: string; covers_from: string; covers_until: string; row_count: number; byte_size: number; sha256: string; created_at: string; can_download: boolean }[]
+      }
+      download_retention_archive: {
+        Args: { p_archive_id: string }
+        Returns: { file_name: string; csv: string; sha256: string }[]
+      }
+      approve_audit_destruction: {
+        Args: { p_destruction_id: string }
+        Returns: string
+      }
+      cancel_audit_destruction: {
+        Args: { p_destruction_id: string }
+        Returns: undefined
+      }
+      place_legal_hold: {
+        Args: { p_organization_id: string; p_location_id: string | null; p_record_type: string | null; p_record_id: string | null; p_from_date: string | null; p_until_date: string | null; p_reason: string }
+        Returns: string
+      }
+      release_legal_hold: {
+        Args: { p_hold_id: string; p_reason: string }
+        Returns: undefined
+      }
       time_clock_settings_get: {
         Args: { p_organization_id: string }
         Returns: { pay_period_kind: string; pay_period_anchor: string; week_starts_on: number; weekly_overtime_minutes: number | null; is_default: boolean }[]
@@ -7980,6 +8547,134 @@ export type Database = {
       worker_seed_login_candidates: {
         Args: never
         Returns: { id: string; organization_id: string; email: string }[]
+      }
+      expiring_qualifications: {
+        Args: { p_organization_id: string; p_within_days?: number }
+        Returns: { person_qualification_id: string; person_id: string; qualification_id: string; qualification_name: string; expires_on: string; days_left: number }[]
+      }
+      my_expiring_qualifications: {
+        Args: { p_organization_id: string }
+        Returns: { person_qualification_id: string; qualification_id: string; qualification_name: string; expires_on: string; days_left: number }[]
+      }
+      emit_qualification_expiry_reminders: {
+        Args: { p_limit?: number }
+        Returns: number
+      }
+      worker_qualification_for_event: {
+        Args: { p_event_id: string }
+        Returns: { person_qualification_id: string; qualification_name: string; expires_on: string; step: number; days_left: number; timezone: string }[]
+      }
+      worker_qualification_expiry_recipients: {
+        Args: { p_event_id: string }
+        Returns: { person_id: string; reason: string }[]
+      }
+      create_document: {
+        Args: { p_organization_id: string; p_location_id: string | null; p_category_id: string; p_title: string; p_description: string | null; p_audience: string; p_expires_on: string | null; p_client_submission_id: string }
+        Returns: string
+      }
+      update_document: {
+        Args: { p_document_id: string; p_category_id: string; p_title: string; p_description: string | null; p_audience: string; p_expires_on: string | null }
+        Returns: undefined
+      }
+      archive_document: {
+        Args: { p_document_id: string; p_archived?: boolean }
+        Returns: undefined
+      }
+      begin_document_version: {
+        Args: { p_document_id: string; p_file_name: string; p_mime_type: string; p_byte_size: number; p_client_submission_id: string }
+        Returns: { version_id: string; storage_path: string }[]
+      }
+      finish_document_version: {
+        Args: { p_version_id: string }
+        Returns: number
+      }
+      open_document_version: {
+        Args: { p_version_id: string }
+        Returns: { storage_path: string; file_name: string; mime_type: string; byte_size: number }[]
+      }
+      emit_document_expiry_reminders: {
+        Args: { p_limit?: number }
+        Returns: number
+      }
+      worker_document_for_event: {
+        Args: { p_event_id: string }
+        Returns: { document_id: string; location_id: string | null; title: string; category_label: string; location_name: string | null; expires_on: string; step: number; days_left: number; timezone: string }[]
+      }
+      worker_document_expiry_recipients: {
+        Args: { p_event_id: string }
+        Returns: { person_id: string; reason: string }[]
+      }
+      worker_audit_destruction_recipients: {
+        Args: { p_event_id: string }
+        Returns: { person_id: string; reason: string }[]
+      }
+      report_checklists: {
+        Args: { p_location_id: string; p_from: string; p_to: string }
+        Returns: Json
+      }
+      report_incidents: {
+        Args: { p_location_id: string; p_from: string; p_to: string }
+        Returns: Json
+      }
+      report_accidents: {
+        Args: { p_location_id: string; p_from: string; p_to: string }
+        Returns: Json
+      }
+      report_daily_log: {
+        Args: { p_location_id: string; p_from: string; p_to: string }
+        Returns: Json
+      }
+      report_headcounts: {
+        Args: { p_location_id: string; p_from: string; p_to: string }
+        Returns: Json
+      }
+      report_tasks: {
+        Args: { p_location_id: string; p_from: string; p_to: string }
+        Returns: Json
+      }
+      report_bookings: {
+        Args: { p_location_id: string; p_from: string; p_to: string }
+        Returns: Json
+      }
+      report_work_orders: {
+        Args: { p_location_id: string; p_from: string; p_to: string }
+        Returns: Json
+      }
+      report_time_clock: {
+        Args: { p_location_id: string; p_from: string; p_to: string }
+        Returns: Json
+      }
+      report_export: {
+        Args: { p_location_id: string; p_report: string; p_from: string; p_to: string; p_format: string }
+        Returns: Json
+      }
+      emit_period_report_events: {
+        Args: { p_limit?: number }
+        Returns: number
+      }
+      worker_period_report_for_event: {
+        Args: { p_event_id: string }
+        Returns: { run_id: string; organization_id: string; location_id: string; location_name: string; location_timezone: string; period: string; start_date: string; end_date: string; sent_at: string | null }[]
+      }
+      worker_period_report_recipients: {
+        Args: { p_event_id: string }
+        Returns: { person_id: string; modules: string[] }[]
+      }
+      worker_period_report_summary: {
+        Args: { p_event_id: string }
+        Returns: Json
+      }
+      worker_send_period_report: {
+        Args: { p_event_id: string; p_person_ids: string[]; p_title: string; p_body: string; p_link: string }
+        Returns: number
+      }
+      period_report_people: {
+        Args: { p_location_id: string }
+        Returns: { person_id: string; name: string; is_default_recipient: boolean; week: boolean; month: boolean; quarter: boolean; year: boolean }[]
+      }
+      set_period_report_recipient: {
+        Args: { p_location_id: string; p_person_id: string; p_period: string; p_enabled: boolean }
+        Returns: undefined
       }
       save_import_source: {
         Args: { p_source_id: string | null; p_location_id: string; p_name: string; p_provider: string; p_default_space_id?: string | null; p_default_kind?: string | null; p_window_past_days?: number | null; p_window_future_days?: number | null; p_daysmart_company?: string | null }

@@ -39,6 +39,36 @@ export const NO_CHANGE_ERROR =
 
 // Trigger messages raised by our migrations, matched by a lowercase fragment.
 const TRIGGER_MESSAGES: ReadonlyArray<readonly [string, string]> = [
+  // Slices 7b and 7c (20261222000200, 20261222000300): certification expiry and documents. First,
+  // because "invalid days" would otherwise match the older "invalid day". No text repeats a title,
+  // a file name or a description.
+  ['invalid days', 'Choose 0 to 366 days.'],
+  ['enter a title (1 to 200 characters)', 'Enter a title (1 to 200 characters).'],
+  ['the description is at most 2000 characters', 'The description is at most 2000 characters.'],
+  ['choose who can see it', 'Choose who can see it.'],
+  [
+    'this organization has 5000 documents already',
+    'There are 5,000 documents already. Archive some first.',
+  ],
+  ['this document is archived', 'This document is archived. Restore it first.'],
+  [
+    'that file type is not allowed',
+    'That file type is not allowed. Use PDF, Word, Excel, PowerPoint, text, CSV, PNG or JPEG.',
+  ],
+  ['a file is at most 4 mb', 'A file is at most 4 MB.'],
+  [
+    'enter a file name (1 to 200 characters)',
+    'Rename the file (1 to 200 characters) and try again.',
+  ],
+  ['this upload took too long; add the file again', 'That took too long. Add the file again.'],
+  ['versions already', 'This document has 200 versions already.'],
+  [
+    'wait for the other uploads of this document to finish',
+    'Another file for this document is still uploading. Wait a minute and try again.',
+  ],
+  ['the file did not arrive', 'The file did not arrive. Try again.'],
+  ['the file is not what was sent; add it again', 'The file did not arrive whole. Add it again.'],
+  ['this file has changed since it was added', 'This file has changed since it was added.'],
   // Phase 4b (20261209000100): incidents and accidents. No text here ever holds a value from a
   // report, and none of these sentences repeats one. They come first because a few share a
   // shorter older fragment ("this location is archived", "that change is not allowed").
@@ -605,6 +635,58 @@ const TRIGGER_MESSAGES: ReadonlyArray<readonly [string, string]> = [
   ['a photo must be a jpeg of at most 2 mb', 'The photo is too big. Try a smaller one.'],
   ['this upload took too long; add the photo again', 'That took too long. Add the photo again.'],
   ['this photo has changed since it was added', 'This photo has changed since it was added.'],
+  // Slice 7a (20261222000100): retention and legal hold.
+  ['this record type has a fixed keep period', 'This kind of record has a fixed keep period.'],
+  [
+    'this record type is set for the whole organization',
+    'This kind of record is set for the whole organization, not per location.',
+  ],
+  ['unknown record type', 'Choose a kind of record.'],
+  ['unknown location', 'Choose a location.'],
+  ['record not found', 'No record with that id here. Copy the id from the record page.'],
+  ['a reason of 3 to 1000 characters is required', 'Say why (3 to 1000 characters).'],
+  ['choose a first and a last day', 'Choose a first and a last day.'],
+  [
+    'a record hold needs a record type and a record, and no dates',
+    'Choose a kind of record and paste its id.',
+  ],
+  ['active legal holds', 'There are already 500 active legal holds. Release one first.'],
+  ['this hold was released already', 'This hold was released already. Reload the page.'],
+  [
+    'this destruction is no longer pending',
+    'This deletion is no longer waiting for approval. Reload the page.',
+  ],
+  ['a second admin must approve', 'You approved already. A second admin must approve.'],
+  // Records review fixes (20261222000700).
+  [
+    'the second approval opens 24 hours after the first',
+    'The second approval opens 24 hours after the first. Try again later.',
+  ],
+  [
+    'only an admin who had audit log admin before this deletion was proposed',
+    'Only an admin who already had this access when the deletion was proposed can give the second approval.',
+  ],
+  ['this record is under a legal hold', 'This record is under a legal hold. It cannot be deleted.'],
+  [
+    'this report is under a legal hold',
+    'This report is under a legal hold. Its photos cannot be removed.',
+  ],
+  [
+    'this work order is under a legal hold',
+    'This work order is under a legal hold. Its photos cannot be removed.',
+  ],
+  // Slice 7d: reports and exports (20261222000400).
+  ['a report covers at most 400 days', 'A report covers at most 400 days. Pick a shorter range.'],
+  ['an export covers at most 366 days', 'An export covers at most 366 days. Pick a shorter range.'],
+  ['the end date is before the start date', 'The end date is before the start date.'],
+  ['pick a start and an end date', 'Pick a start and an end date.'],
+  ['unknown report', 'That report is not available.'],
+  ['unknown file type', 'Pick CSV, Excel or PDF.'],
+  // Slice 7e: report emails (20261222000500).
+  ['pick week, month, quarter or year', 'Pick week, month, quarter or year.'],
+  [
+    'this person cannot see reports at this location',
+    'This person cannot see reports at this location.',
   // Lane 10 (20261224000100): outside schedule imports. The names of sources and spaces appear
   // only in the two "as written" refusals below (mapDbError); no text repeats a link or a key.
   ['active net is not available yet', 'ACTIVE Net is not available yet.'],
@@ -726,6 +808,8 @@ function clashText(message: string | null | undefined): string {
   return plain ? text : BOOKING_CLASH_ERROR;
 }
 
+/** "keep <kind> for at least <n> days": a keep period below the floor (slice 7a). */
+const KEEP_FLOOR = /^keep ([a-z ]{1,60}) for at least (\d{1,6}) days$/;
 /**
  * 22023 refusals of the billing functions (20261223000100). Their messages are already plain
  * sentences ("that is more than the balance of $50.00", "Court A has no price: ..."). They name an
@@ -804,6 +888,10 @@ export function mapDbError(
   const clockedIn = CLOCKED_IN_AT.exec((error.message ?? '').trim());
   if (clockedIn) return `You are already clocked in at ${clockedIn[1]}. Clock out there first.`;
 
+  // set_retention_setting names the kind of record and its floor (20261222000100).
+  const floor = KEEP_FLOOR.exec((error.message ?? '').trim());
+  if (floor)
+    return `Keep ${floor[1]} for at least ${Number(floor[2]).toLocaleString('en-US')} days.`;
   const needAt = NEED_TO_BE_AT.exec((error.message ?? '').trim());
   if (needAt) return `You need to be at ${needAt[1]} to clock in.`;
   const elsewhere = CLOCKED_IN_ELSEWHERE.exec((error.message ?? '').trim());

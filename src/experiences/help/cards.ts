@@ -437,6 +437,35 @@ export const HELP_CARDS: readonly HelpCard[] = [
     note: 'Without the skip box, nothing is booked if any date clashes.',
   },
 
+  {
+    slug: 'read-documents',
+    title: 'Read a document',
+    summary: 'Policies, plans and forms for your place.',
+    audience: 'staff',
+    modules: ['documents'],
+    needs: [staff('documents')],
+    routes: ['/app/documents'],
+    steps: [
+      'Tap "Documents" in the menu.',
+      'Documents are grouped by kind. Find the one you need.',
+      'Tap "Open" to read the file.',
+    ],
+  },
+  {
+    slug: 'see-reports',
+    title: 'See a report',
+    summary: 'Counts and charts for a place and a range of dates.',
+    audience: 'staff',
+    modules: ['reports'],
+    needs: [staff('reports')],
+    routes: ['/app/reports'],
+    steps: [
+      'Tap "Reports" in the menu.',
+      'Pick the report you want at the top.',
+      'Choose the dates in "From" and "To", then tap "Show". "Last 30 days" goes back to the last month.',
+      'Some reports can be downloaded as a file, at most 2,000 rows.',
+    ],
+  },
   // ---- For managers -------------------------------------------------------------------------
   {
     slug: 'needs-attention',
@@ -727,6 +756,52 @@ export const HELP_CARDS: readonly HelpCard[] = [
       'Narrow it with "What changed", "Kind of change" and "Location".',
       'Tap "Show".',
     ],
+  },
+  {
+    slug: 'manage-documents',
+    title: 'Add and update documents',
+    summary: 'Put a file up for staff, replace it, or archive it.',
+    audience: 'manager',
+    modules: ['documents'],
+    needs: [admin('canDocuments')],
+    routes: ['/app/admin/documents', '/app/admin/documents/[id]'],
+    steps: [
+      'Open "Documents" and tap "Add a document".',
+      'Fill in the details and tap "Add document".',
+      'Then tap "Add the file" and pick the file.',
+      'To change the file later, open the document and tap "Replace file". Older files stay under "Versions".',
+      'No longer needed? Tap "Archive".',
+    ],
+  },
+  {
+    slug: 'expiring-qualifications',
+    title: 'See who needs to renew',
+    summary: 'Qualifications that run out soon, or already did.',
+    audience: 'manager',
+    modules: ['certifications'],
+    needs: [admin('canCertifications')],
+    routes: ['/app/admin/qualifications'],
+    steps: [
+      'Open "Qualifications" and tap "Expiring".',
+      'The list shows who needs to renew, soonest first.',
+      'If no one does, it says "Nothing is expiring."',
+    ],
+    note: 'People get a reminder 30, 7 and 1 days before, and on the day.',
+  },
+  {
+    slug: 'report-emails',
+    title: 'Choose who gets report emails',
+    summary: 'A summary after each week, month, quarter and year.',
+    audience: 'manager',
+    modules: ['reports'],
+    needs: [admin('canReportEmails')],
+    routes: ['/app/admin/report-emails'],
+    steps: [
+      'Open "Report emails" and pick the location.',
+      'Everyone who can see reports there is listed. People marked "Manages reports" get every email unless you turn it off.',
+      'Tick the emails each person should get and tap "Save".',
+    ],
+    note: 'Each email only counts the parts that person can see.',
   },
 ];
 

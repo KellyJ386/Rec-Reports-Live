@@ -542,6 +542,53 @@ select pg_temp.id(v.org), pg_temp.id(v.person), '$2a$08$y0eGoXZqeeiqQjOYlw1gLO2m
 from (values ('org_a', 'p_staff_a1'), ('org_b', 'p_staff_b1')) v (org, person);
 -- END SLICE 5E ROWS
 
+-- BEGIN PHASE 7A ROWS: byte-identical in every file that uses it (020, 050, 090, 100).
+-- Slice 7a rows: in each organization one retention setting (tasks), one date-range legal hold on days long past (it holds
+-- nothing the other files use) and one pending audit log destruction, written with the owner's rights (the API roles cannot
+-- write these tables), and one archive of each organization's tasks.
+insert into public.retention_settings (organization_id, record_type, keep_days, auto_purge)
+select pg_temp.id(v.org), 'tasks', 365, false from (values ('org_a'), ('org_b')) v (org);
+insert into public.legal_holds (organization_id, scope, from_date, until_date, covers_from, covers_until, reason, placed_by_person_id)
+select pg_temp.id(v.org), 'range', date '2001-01-01', date '2001-01-02', timestamptz '2001-01-01 00:00+00', timestamptz '2001-01-03 00:00+00',
+       'Fixture hold ' || v.k, pg_temp.id(v.admin)
+from (values ('a', 'org_a', 'p_orgadmin_a'), ('b', 'org_b', 'p_orgadmin_b')) v (k, org, admin);
+insert into public.audit_destructions (organization_id, covers_from, covers_until, row_count, archive_ids)
+select pg_temp.id(v.org), timestamptz '2001-01-01 00:00+00', timestamptz '2001-01-31 00:00+00', 1, '{}'::uuid[]
+from (values ('org_a'), ('org_b')) v (org);
+insert into private.retention_archives (organization_id, record_type, access, month, covers_from, covers_until, row_count, byte_size,
+                                        sha256, csv)
+select pg_temp.id(v.org), 'tasks', 'module', date '2001-01-01', timestamptz '2001-01-01 00:00+00', timestamptz '2001-01-02 00:00+00', 1,
+       octet_length(c.csv), encode(sha256(convert_to(c.csv, 'UTF8')), 'hex'), c.csv
+from (values ('org_a'), ('org_b')) v (org), (select private.retention_csv_header() || E'\r\n' as csv) c;
+-- END PHASE 7A ROWS
+-- BEGIN PHASE 7C ROWS: byte-identical in every file that uses it (020, 050, 090, 100).
+-- Slice 7c rows: in each organization one document of its first location (A1, B1) for everyone, with one finished
+-- version added by the organization admin, written with the owner's rights (the API roles cannot write these tables).
+-- No Storage file. The document categories are seeded for every organization.
+insert into public.documents (id, organization_id, location_id, category_id, title, audience, expires_on, current_version_no,
+                              created_by_person_id, client_submission_id)
+select pg_temp.id('doc_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), c.id, 'Pool safety plan ' || v.k, 'everyone',
+       date '2030-01-31', 1, pg_temp.id(v.admin), pg_temp.id('doc_csid_' || v.k)
+from (values ('a', 'org_a', 'loc_a1', 'p_orgadmin_a'), ('b', 'org_b', 'loc_b1', 'p_orgadmin_b')) v (k, org, loc, admin)
+join public.document_categories c on c.organization_id = pg_temp.id(v.org) and c.key = 'safety';
+insert into public.document_versions (id, organization_id, document_id, version_no, storage_path, file_name, mime_type,
+                                      byte_size, status, uploaded_by_person_id, client_submission_id, ready_at)
+select pg_temp.id('docv_' || v.k), pg_temp.id(v.org), pg_temp.id('doc_' || v.k), 1,
+       pg_temp.id(v.org)::text || '/' || pg_temp.id('doc_' || v.k)::text || '/' || pg_temp.id('docv_' || v.k)::text || '.pdf',
+       'safety-plan.pdf', 'application/pdf', 1000, 'ready', pg_temp.id(v.admin), pg_temp.id('docv_csid_' || v.k), now()
+from (values ('a', 'org_a', 'p_orgadmin_a'), ('b', 'org_b', 'p_orgadmin_b')) v (k, org, admin);
+-- END PHASE 7C ROWS
+-- BEGIN SLICE 7E ROWS: byte-identical in every file that uses it (020, 050, 090, 100).
+-- Slice 7e rows: in each organization (A1, B1) one report email setting (staff turned on for the weekly email) and one run of
+-- a far-future week, written with the owner's rights (the API roles cannot write these tables).
+insert into public.period_report_recipients (organization_id, location_id, person_id, period, enabled)
+select pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id(v.person), 'week', true
+from (values ('org_a', 'loc_a1', 'p_staff_a1'), ('org_b', 'loc_b1', 'p_staff_b1')) v (org, loc, person);
+insert into public.period_report_runs (id, organization_id, location_id, period, start_date, end_date)
+select pg_temp.id('prr_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), 'week', date '2030-01-07', date '2030-01-13'
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+-- END SLICE 7E ROWS
+
 -- Tables that are private by design: only the person they belong to (sender/recipient/owner) reads them.
 -- No role of the organization (not even an organization admin) and no platform admin can.
 create temp view private_tt as

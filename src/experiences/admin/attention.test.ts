@@ -29,6 +29,13 @@ describe('attentionItems', () => {
         overdue_work_orders: 12,
         no_shows_today: 13,
         open_punches_over_16h: 14,
+        audit_destruction_pending: 1,
+        qualifications_expiring_30d: 0,
+        documents_expiring_30d: 2,
+      },
+      LOC,
+    );
+    expect(items).toHaveLength(18);
         import_sources_failing: 15,
       },
       LOC,
@@ -53,7 +60,13 @@ describe('attentionItems', () => {
     );
     expect(href.no_shows_today).toBe(`/app/admin/time?location=${LOC}`);
     expect(href.open_punches_over_16h).toBe(`/app/admin/time?view=open&location=${LOC}`);
+    expect(href.audit_destruction_pending).toBe(`/app/admin/retention?location=${LOC}`);
+    expect(href.qualifications_expiring_30d).toBe(
+      `/app/admin/qualifications?view=expiring&location=${LOC}`,
+    );
+    expect(href.documents_expiring_30d).toBe(`/app/admin/documents?view=expiring&location=${LOC}`);
     expect(items.find((i) => i.key === 'missed_checklists_today')?.count).toBe(0);
+    expect(items.find((i) => i.key === 'qualifications_expiring_30d')?.count).toBe(0);
   });
 
   it('knows when everything the caller sees is zero', () => {

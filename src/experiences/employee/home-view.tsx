@@ -26,6 +26,7 @@ export function HomeView({
   hasAdmin,
   clock,
   queue,
+  expiring,
   account,
 }: {
   access: StaffAccess | null;
@@ -39,6 +40,8 @@ export function HomeView({
   clock: React.ReactNode;
   /** The offline banner and queue, or null. */
   queue: React.ReactNode;
+  /** The person's own expiring certifications, or null. */
+  expiring?: React.ReactNode;
   /** Organization, roles and sign out. */
   account: React.ReactNode;
 }) {
@@ -129,6 +132,13 @@ export function HomeView({
             hint: 'My reports and work orders',
             tone: 'brand',
           },
+          access.documents && {
+            href: '/app/documents',
+            icon: 'document',
+            label: 'Documents',
+            hint: 'Plans, policies and permits',
+            tone: 'brand',
+          },
         ] as (QuickProps | false)[]
       ).filter((q): q is QuickProps => q !== false)
     : [];
@@ -147,6 +157,7 @@ export function HomeView({
       {clock}
 
       {access?.schedule ? <ShiftCard shift={nextShift} /> : null}
+      {expiring ?? null}
 
       {waiting.length > 0 ? (
         <section aria-labelledby="home-waiting" className="mb-6">

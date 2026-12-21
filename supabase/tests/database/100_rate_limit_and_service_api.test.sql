@@ -5,6 +5,7 @@
 begin;
 -- Needed by `supabase test db` (a no-op if pgTAP is already there, as in scripts/db/test-local.sh).
 create extension if not exists pgtap with schema extensions;
+select plan(514);
 select plan(475);
 select plan(453);
 
@@ -570,6 +571,53 @@ select pg_temp.id(v.org), pg_temp.id(v.person), '$2a$08$y0eGoXZqeeiqQjOYlw1gLO2m
 from (values ('org_a', 'p_staff_a1'), ('org_b', 'p_staff_b1')) v (org, person);
 -- END SLICE 5E ROWS
 
+-- BEGIN PHASE 7A ROWS: byte-identical in every file that uses it (020, 050, 090, 100).
+-- Slice 7a rows: in each organization one retention setting (tasks), one date-range legal hold on days long past (it holds
+-- nothing the other files use) and one pending audit log destruction, written with the owner's rights (the API roles cannot
+-- write these tables), and one archive of each organization's tasks.
+insert into public.retention_settings (organization_id, record_type, keep_days, auto_purge)
+select pg_temp.id(v.org), 'tasks', 365, false from (values ('org_a'), ('org_b')) v (org);
+insert into public.legal_holds (organization_id, scope, from_date, until_date, covers_from, covers_until, reason, placed_by_person_id)
+select pg_temp.id(v.org), 'range', date '2001-01-01', date '2001-01-02', timestamptz '2001-01-01 00:00+00', timestamptz '2001-01-03 00:00+00',
+       'Fixture hold ' || v.k, pg_temp.id(v.admin)
+from (values ('a', 'org_a', 'p_orgadmin_a'), ('b', 'org_b', 'p_orgadmin_b')) v (k, org, admin);
+insert into public.audit_destructions (organization_id, covers_from, covers_until, row_count, archive_ids)
+select pg_temp.id(v.org), timestamptz '2001-01-01 00:00+00', timestamptz '2001-01-31 00:00+00', 1, '{}'::uuid[]
+from (values ('org_a'), ('org_b')) v (org);
+insert into private.retention_archives (organization_id, record_type, access, month, covers_from, covers_until, row_count, byte_size,
+                                        sha256, csv)
+select pg_temp.id(v.org), 'tasks', 'module', date '2001-01-01', timestamptz '2001-01-01 00:00+00', timestamptz '2001-01-02 00:00+00', 1,
+       octet_length(c.csv), encode(sha256(convert_to(c.csv, 'UTF8')), 'hex'), c.csv
+from (values ('org_a'), ('org_b')) v (org), (select private.retention_csv_header() || E'\r\n' as csv) c;
+-- END PHASE 7A ROWS
+-- BEGIN PHASE 7C ROWS: byte-identical in every file that uses it (020, 050, 090, 100).
+-- Slice 7c rows: in each organization one document of its first location (A1, B1) for everyone, with one finished
+-- version added by the organization admin, written with the owner's rights (the API roles cannot write these tables).
+-- No Storage file. The document categories are seeded for every organization.
+insert into public.documents (id, organization_id, location_id, category_id, title, audience, expires_on, current_version_no,
+                              created_by_person_id, client_submission_id)
+select pg_temp.id('doc_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), c.id, 'Pool safety plan ' || v.k, 'everyone',
+       date '2030-01-31', 1, pg_temp.id(v.admin), pg_temp.id('doc_csid_' || v.k)
+from (values ('a', 'org_a', 'loc_a1', 'p_orgadmin_a'), ('b', 'org_b', 'loc_b1', 'p_orgadmin_b')) v (k, org, loc, admin)
+join public.document_categories c on c.organization_id = pg_temp.id(v.org) and c.key = 'safety';
+insert into public.document_versions (id, organization_id, document_id, version_no, storage_path, file_name, mime_type,
+                                      byte_size, status, uploaded_by_person_id, client_submission_id, ready_at)
+select pg_temp.id('docv_' || v.k), pg_temp.id(v.org), pg_temp.id('doc_' || v.k), 1,
+       pg_temp.id(v.org)::text || '/' || pg_temp.id('doc_' || v.k)::text || '/' || pg_temp.id('docv_' || v.k)::text || '.pdf',
+       'safety-plan.pdf', 'application/pdf', 1000, 'ready', pg_temp.id(v.admin), pg_temp.id('docv_csid_' || v.k), now()
+from (values ('a', 'org_a', 'p_orgadmin_a'), ('b', 'org_b', 'p_orgadmin_b')) v (k, org, admin);
+-- END PHASE 7C ROWS
+-- BEGIN SLICE 7E ROWS: byte-identical in every file that uses it (020, 050, 090, 100).
+-- Slice 7e rows: in each organization (A1, B1) one report email setting (staff turned on for the weekly email) and one run of
+-- a far-future week, written with the owner's rights (the API roles cannot write these tables).
+insert into public.period_report_recipients (organization_id, location_id, person_id, period, enabled)
+select pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id(v.person), 'week', true
+from (values ('org_a', 'loc_a1', 'p_staff_a1'), ('org_b', 'loc_b1', 'p_staff_b1')) v (org, loc, person);
+insert into public.period_report_runs (id, organization_id, location_id, period, start_date, end_date)
+select pg_temp.id('prr_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), 'week', date '2030-01-07', date '2030-01-13'
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+-- END SLICE 7E ROWS
+
 
 create function pg_temp.val(p_expr text) returns text language plpgsql as $$
 declare v text;
@@ -798,6 +846,15 @@ insert into public.outbox_events (id, organization_id, location_id, type, entity
   (pg_temp.id('ev_wo'), pg_temp.id('org_a'), pg_temp.id('loc_a1'), 'work_order.assigned', 'work_orders', pg_temp.id('wo_a'), pg_temp.id('ev_wo'), jsonb_build_object('work_order_id', pg_temp.id('wo_a'), 'location_id', pg_temp.id('loc_a1'), 'assigned_person_id', pg_temp.id('p_staff_a1'))),
   -- 20261213000100: staff A2 has been clocked in at A2 for 20 hours (they and the time_clock admins at A2 are told)
   (pg_temp.id('ev_tp'), pg_temp.id('org_a'), pg_temp.id('loc_a2'), 'time_punch.missed_clock_out', 'time_punches', pg_temp.id('tp_open_a'), pg_temp.id('ev_tp'), jsonb_build_object('punch_id', pg_temp.id('tp_open_a'), 'location_id', pg_temp.id('loc_a2'), 'person_id', pg_temp.id('p_staff_a2'))),
+  -- 20261222000200: staff A1's Phase 3 qualification (last valid day 2031-01-01) is in its 30-day step (they and the
+  -- certifications admins over them are told)
+  (pg_temp.id('ev_qx'), pg_temp.id('org_a'), null, 'qualification.expiring', 'person_qualifications',
+   (select x.id from public.person_qualifications x where x.person_id = pg_temp.id('p_staff_a1') and x.qualification_id = pg_temp.id('q_a')),
+   pg_temp.id('ev_qx'), jsonb_build_object('person_qualification_id', (select x.id from public.person_qualifications x where x.person_id = pg_temp.id('p_staff_a1') and x.qualification_id = pg_temp.id('q_a')),
+                                           'person_id', pg_temp.id('p_staff_a1'), 'qualification_id', pg_temp.id('q_a'), 'expires_on', '2031-01-01', 'step', 30)),
+  -- 20261222000300: the Phase 7c document doc_a of A1 (last valid day 2030-01-31; the documents admins at A1 are told)
+  (pg_temp.id('ev_doc'), pg_temp.id('org_a'), pg_temp.id('loc_a1'), 'document.expiring', 'documents', pg_temp.id('doc_a'), pg_temp.id('ev_doc'),
+   jsonb_build_object('document_id', pg_temp.id('doc_a'), 'location_id', pg_temp.id('loc_a1'), 'expires_on', '2030-01-31', 'step', 30));
   -- 20261224000100: the A1 league feed failed (the facility_schedule admins at A1 are told)
   (pg_temp.id('ev_imp'), pg_temp.id('org_a'), pg_temp.id('loc_a1'), 'schedule_import.failed', 'schedule_import_sources', pg_temp.id('isrc_a'), pg_temp.id('ev_imp'), jsonb_build_object('source_id', pg_temp.id('isrc_a'), 'location_id', pg_temp.id('loc_a1'), 'run_id', pg_temp.id('irun_a'), 'status', 'failed'));
 update public.schedule_import_sources set last_status = 'failed', last_error = 'The feed could not be read.', consecutive_failures = 1, alerted_at = now()
@@ -808,6 +865,11 @@ values (pg_temp.id('del_a_push'), pg_temp.id('org_a'), pg_temp.id('notif_a'), pg
 -- the server key cannot read push_subscriptions since 20261221000100: take the id now, as the owner
 create temp table svc_push_id as select id from public.push_subscriptions order by id limit 1;
 grant all on svc_push_id to public;
+-- 20261222000500: the period_report.due event of org A's run (the org admin, a reports admin at A1, is a recipient)
+insert into public.outbox_events (id, organization_id, location_id, type, entity_table, entity_id, correlation_id, payload)
+values (pg_temp.id('ev_prr'), pg_temp.id('org_a'), pg_temp.id('loc_a1'), 'period_report.due', 'period_report_runs', pg_temp.id('prr_a'),
+        pg_temp.id('ev_prr'), jsonb_build_object('run_id', pg_temp.id('prr_a'), 'location_id', pg_temp.id('loc_a1'), 'period', 'week',
+                                                 'start_date', '2030-01-07', 'end_date', '2030-01-13'));
 create temp table svc_calls (n int, fn text, expr text, is_set boolean);
 grant all on svc_calls to public;
 insert into svc_calls values
@@ -876,6 +938,24 @@ insert into svc_calls values
   (53, 'worker_time_clock_recipients',  $$(select count(*) from public.worker_time_clock_recipients(pg_temp.id('ev_tp')))$$, true),
   -- 20261221000100 (service-role lockdown): mock logins for scripts/seed-users.mjs (rows checked in 580)
   (54, 'worker_seed_login_candidates',  $$(select count(*) from public.worker_seed_login_candidates())$$, false),
+  -- 20261222000100 (retention and legal hold): the retention job
+  (55, 'worker_run_retention',          $$(select count(*) from public.worker_run_retention(1, 1))$$, false),
+  -- 20261222000200 (certification expiry): the sweep and the worker reads
+  (56, 'emit_qualification_expiry_reminders', $$public.emit_qualification_expiry_reminders(1)$$, false),
+  (57, 'worker_qualification_for_event', $$(select count(*) from public.worker_qualification_for_event(pg_temp.id('ev_qx')))$$, true),
+  (58, 'worker_qualification_expiry_recipients', $$(select count(*) from public.worker_qualification_expiry_recipients(pg_temp.id('ev_qx')))$$, true),
+  -- 20261222000300 (documents): the sweep and the worker reads
+  (59, 'emit_document_expiry_reminders', $$public.emit_document_expiry_reminders(1)$$, false),
+  (60, 'worker_document_for_event',     $$(select count(*) from public.worker_document_for_event(pg_temp.id('ev_doc')))$$, true),
+  (61, 'worker_document_expiry_recipients', $$(select count(*) from public.worker_document_expiry_recipients(pg_temp.id('ev_doc')))$$, true),
+  -- 20261222000500 (report emails): the sweep, the worker reads and the send
+  (62, 'emit_period_report_events',     $$public.emit_period_report_events(1)$$, false),
+  (63, 'worker_period_report_for_event', $$(select count(*) from public.worker_period_report_for_event(pg_temp.id('ev_prr')))$$, true),
+  (64, 'worker_period_report_recipients', $$(select count(*) from public.worker_period_report_recipients(pg_temp.id('ev_prr')))$$, true),
+  (65, 'worker_period_report_summary',  $$jsonb_typeof(public.worker_period_report_summary(pg_temp.id('ev_prr')))$$, false),
+  (66, 'worker_send_period_report',     $$public.worker_send_period_report(pg_temp.id('ev_prr'), array[]::uuid[], 'Weekly report', null, '/app/reports')$$, false),
+  -- 20261222000700 (records review fixes): who to tell about a first approval of an audit log deletion (cases in 700)
+  (67, 'worker_audit_destruction_recipients', $$(select count(*) from public.worker_audit_destruction_recipients(pg_temp.id('ev_a')))$$, false);
   -- Lane 10 (20261224000100): the sync and the failure notification lookups. irun_a is finished, so the server key
   -- gets "not running" (55000) from import_run_secret and the stored answer from apply_import_run.
   (55, 'import_run_secret',             $$public.import_run_secret(pg_temp.id('irun_a'))$$, false),

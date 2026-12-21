@@ -410,6 +410,111 @@ Migration `20261214000100_photos_and_incident_pdf`. Photos of incidents, acciden
 
 No table changes. `service_role` holds no table, column or sequence privilege in `public` except SELECT and INSERT on `accounts`, and no default privilege of `postgres` gives it new ones. New function `worker_seed_login_candidates()` (mock `@example.com` people, for `scripts/seed-users.mjs`). See `docs/SECURITY.md` ("Service-role lockdown").
 
+## Slice 7a schema (built): retention and legal hold
+
+Migration `20261222000100_retention_and_legal_hold`. How long records are kept, their archives, the nightly purge, legal holds and the two-admin deletion of audit log rows. "Organization admin" below means `audit_log` = `admin` at organization scope (aal2).
+
+- `private.retention_registry` (migrations only): one row per record type, with its root table, timestamp column, governing module, `floor_days`, `default_days`, `archivable`, `configurable`, `location_mode` (required / optional / none), `access` (module / restricted) and the SQL pieces the purge uses (`identity_sql`, `filter_sql`, `blocked_sql`, `related_sql`, `drop_columns`). The types are listed in the table below. Later lanes register their own types here.
+- `retention_settings`: `organization_id`, `location_id` (null = the organization's setting), `record_type` (FK to the registry), `keep_days` (0 = forever, else 1 to 36,500), `auto_purge` (default false), `updated_by_person_id`. `unique nulls not distinct (organization_id, location_id, record_type)`. The trigger `tg_retention_settings_floor` holds the floor and the fixed types for every role (23514). No setting means the registry default, with auto purge off.
+- `legal_holds`: `scope` record / range. A record hold has `record_type` + `record_id` (uuid text) and no dates. A range hold has `from_date` / `until_date`, optional `record_type` (null = every type) and optional `location_id` (null = every location), and `covers_from` / `covers_until`: the local midnights in the location's time zone (else the organization's default). `reason` (3 to 1000 characters), `placed_by_person_id`, `placed_at`; on release, `released_by_person_id`, `released_at` and `release_reason` are set together. The reasons are redacted in the audit log. At most 500 active holds per organization.
+- `private.retention_archives`: `organization_id`, `location_id`, `record_type`, `access` (module / restricted / sealed), `month` (the UTC month of the rows), `covers_from` / `covers_until`, `row_count`, `byte_size`, `sha256`, `csv` (text, in the database, not in Storage). One row per purge batch. Archives are never deleted automatically.
+- `private.retention_archive_state`: per (organization, location, record type): `archived_until` (the watermark), the last run, the last purge and its count.
+- `private.retention_kept_rows`: rows that were archived but kept (held), with the sha256 of the archived payload. A held row is archived once. When it is released, it is archived again only if it changed.
+- `audit_destructions`: `status` pending / destroyed / cancelled, `covers_from` / `covers_until`, `row_count`, `archive_ids`, `first_approved_*`, `second_approved_*` (a different person, by CHECK), `cancelled_*`, `destroyed_at`, `destroyed_count`. At most one pending row per organization (a unique partial index). `private.audit_destruction_rows (destruction_id, row_ids bigint[])` holds the exact ids.
+- `private.retention_purge_tokens (txid, token)`: the purge bypass (see `docs/SECURITY.md`, "Retention and legal hold").
+- Trigger `zz_legal_hold` (BEFORE DELETE) on every archivable root table: inside a purge a held row is skipped (the trigger returns NULL). Outside a purge, deleting a held row raises 55006 `this record is under a legal hold`; it is let through once its organization is gone. `remove_incident_photo` and `remove_work_order_photo` refuse while their report or work order is held.
+- RPCs (authenticated): `set_retention_setting`, `retention_overview`, `list_retention_archives`, `download_retention_archive`, `approve_audit_destruction`, `cancel_audit_destruction`, `place_legal_hold`, `release_legal_hold`. Service only: `worker_run_retention(p_max_rows, p_max_seconds)`, which calls `private.run_retention`. Write limits (in `private.retention_write_limits()`): `retention_config` 60 per 10 minutes, `retention_download` 20, `legal_hold` 30, `audit_destruction` 30.
+- Events (since `20261222000700`): `audit_destruction.approved_once` (entity `audit_destructions`, payload `destruction_id`), written by the first approval; drained by `notify_audit_destruction_approved_once` -> `worker_audit_destruction_recipients` (service only: the active organization-scope `audit_log` admins except the first approver, while the deletion waits for its second approval).
+- Review fixes (`20261222000700_records_review_fixes`):
+  - `legal_holds.placed_scope` text not null, `organization` / `location` (default `organization`, which every hold placed before it got), immutable; CHECK `legal_holds_placed_scope`: `organization` or a location. `place_legal_hold` sets it from the placer's scope; `release_legal_hold` lets only an organization-scope `audit_log` admin release an `organization` hold.
+  - `private.retention_archive_state.last_error_at`, `last_error_code` (a SQLSTATE, `^[0-9A-Z]{5}$`): the last failed batch, cleared by the next successful one (`private.retention_note_failure`, `private.retention_note_state`).
+  - `private.retention_purge_batch` returns `skipped` too; `private.run_retention` and `worker_run_retention` return `failed` too; `retention_overview` returns `last_error_at` and `last_error_code` too.
+  - `approve_audit_destruction`: aal2; the second approval at least 24 hours after the first (`private.audit_destruction_second_approval_wait()`), from an admin whose account, person and grant source predate `requested_at` (`private.audit_admin_granted_before`). `cancel_audit_destruction`: aal2.
+  - `private.audit_row_under_record_hold(org, schema, table, row_id, new_row, old_row)`: used by `retention_queue_audit` and `retention_destroy_audit` to leave out audit rows of a record under a record hold and of its child tables.
+
+| Record type | Table | Time column | Module | Floor / default (days) | What can be purged |
+| --- | --- | --- | --- | --- | --- |
+| `work_orders` | `work_orders` (+ updates, photos, the accepted request) | `created_at` | maintenance | 30 / 1095 | done or cancelled |
+| `maintenance_requests` | `maintenance_requests` | `created_at` | maintenance | 30 / 730 | declined, with no work order |
+| `checklist_runs` | `checklist_runs` | `created_at` | checklists | 30 / 730 | completed or missed, with no work order pointing to it |
+| `incidents` | `incidents` kind incident (+ history, people, photos) | `occurred_at` | incidents | 2555 / 2555 | any |
+| `accidents` | `incidents` kind accident (+ the same, + injury details) | `occurred_at` | accidents (restricted) | 2555 / 2555 | any |
+| `daily_log` | `daily_log_entries` | `created_at` | daily_log | 30 / 730 | not corrected by a later entry |
+| `headcounts` | `headcounts` | `counted_at` | headcounts | 30 / 730 | any |
+| `tasks` | `tasks` (+ events) | `created_at` | tasks | 30 / 730 | done or cancelled |
+| `notices` | `notices` (location optional) | `created_at` | communications | 30 / 730 | archived or expired |
+| `bookings` | `bookings` (contact name and note are left out of the archive) | `end_at` | facility_schedule | 30 / 730 | any |
+| `time_punches` | `time_punches` (+ fixes) | `clock_in_at` | time_clock | 1095 / 1095 | closed |
+| `notifications` | `notifications` | `created_at` | (housekeeping) | 90, fixed | any; never archived |
+| `outbox_events` | `outbox_events` | `created_at` | (housekeeping) | 30, fixed | done or dead; never archived |
+| `audit_log` | `audit_log` | `occurred_at` | audit_log | 2555 / 2555 | archived, then deleted after two approvals |
+
+Messages and `message_recipients` are not in the registry and are never purged or archived.
+
+The archive CSV has the header `record_type,id,location_id,recorded_at,held,record,related`. `record` and `related` are JSON. Every field is quoted, and a field that starts with `=`, `+`, `-`, `@`, a tab or CR gets a leading apostrophe (formula injection). The file name is `<type>-YYYY-MM-<8 hex>.csv`.
+
+## Slices 7b and 7c schema (built)
+
+Migrations `20261222000200_certification_expiry` (7b) and `20261222000300_documents` (7c); plan `docs/plans/phase-7-records.md`. Same conventions as Phase 5: composite FKs, immutable ids and scope columns, server timestamps, RLS with SELECT policies only (every write is a SECURITY DEFINER RPC), `zz_audit` on every public table, no table privileges for service_role (the worker uses `worker_*` functions). Access rules and RPC contracts: `docs/SECURITY.md` ("Certification expiry and documents").
+
+| Table | Scope | Notes that differ from the obvious |
+| --- | --- | --- |
+| `private.qualification_expiry_reminders` | organization (private schema) | The 7b ledger: one row per reminder sent, `unique (person_qualification_id, expires_on, step)`, `event_id`. FK to `person_qualifications` with `on delete cascade`. RLS on, no policy, no grant. A renewed date (a new `expires_on`) has no rows, so it starts fresh. |
+| `document_categories` | organization | `key` (`^[a-z][a-z0-9_]{0,62}$`, unique per organization), `label` 1-100, `sort_order`, `archived_at`. Eleven seeded for every organization (emergency action plan, employee handbook, staff manual, policy, safety, SOP, permit, inspection certificate, insurance, warranty, other) by `private.seed_document_categories`, run from its own AFTER INSERT trigger on `organizations` (`organizations_document_categories`; the bootstrap trigger is unchanged) and backfilled. No screen edits them yet. |
+| `documents` | organization or location | `location_id` null = the whole organization. `category_id`, `title` 1-200, `description` <= 2000, `audience` everyone / admins, `expires_on` (the last valid day, or null), `current_version_no` 0-200 (0 = no file yet), `created_by_person_id`, `client_submission_id` (unique per creator), `archived_at` / `archived_by_person_id`. Immutable: `id`, `organization_id`, `location_id`, `created_by_person_id`, `client_submission_id`. At most 5,000 per organization. |
+| `document_versions` | the document's | Append-only once ready (`private.tg_document_versions_append_only`; `tg_append_only` on delete and truncate, cascade-aware). `version_no` 1-200 (null while pending; `unique (document_id, version_no)`), `storage_path` (unique; `<organization>/<document>/<version>.<ext>` by CHECK), `file_name` (no slash, backslash or control character), `mime_type`, `byte_size` 1-4,194,304 (declared at reserve, checked at finish), `object_etag`, `status` pending / ready, `uploaded_by_person_id`, `client_submission_id` (unique per uploader), `ready_at`. At most 5 pending per document. |
+| `private.document_expiry_reminders` | the document's (private schema) | The 7c ledger, `unique (document_id, expires_on, step)`, like the 7b one. |
+
+**File types** (`private.document_file_types()`, mirrored in `src/domains/documents/logic.ts` and the bucket's `allowed_mime_types`): pdf, doc, docx, xls, xlsx, ppt, pptx, txt, csv, png, jpg (jpeg). 4 MB (4,194,304 bytes) a file. Bucket `documents` (private).
+
+**Reminder steps.** `private.expiry_step_for(days)`: 0 on the last valid day, 1 the day before, 7 for 2-7 days, 30 for 8-30 days, none otherwise. Days are counted in the organization's time zone for qualifications (`private.organization_today`) and in the location's (or the organization's for an organization-wide document) for documents (`private.document_today`). So a sweep that missed a day sends the step it is now in (one at 6 days left sends the 7-day step), and each (row, expires_on, step) is sent once.
+
+**Sweeps** (service_role only, not scheduled by these migrations; meant for `/api/cron/records`, daily):
+
+- `emit_qualification_expiry_reminders(p_limit default 500)` (1-5000): person qualifications with a step today, of an active member, a qualification and a person not archived, without a ledger row; at most 200 events per organization per hour (bucket `qualification.expiring`). The cap is checked before the ledger row is written, so a held-back reminder is sent by a later run. Returns the number of events.
+- `emit_document_expiry_reminders(p_limit default 500)`: documents not archived, at an active location with `documents` on (or organization-wide), with a step today and no ledger row; at most 100 per location (or per organization for organization-wide ones) per hour (bucket `document.expiring`), same cap rule.
+
+**Counts for the admin home** (not added here; the wiring migration adds them to `admin_attention`): see `docs/SECURITY.md`.
+
+Seeded defaults (restated): `certifications` view / admin / admin and `documents` view / edit / admin (staff / manager / admin). Write limits added: `document_edit` 60 / 10 min (create, update, archive), `document_upload` 30 / 10 min (begin a version).
+
+### Outbox event types emitted by slices 7b and 7c (schema_version 1)
+
+Neither is a workflow trigger. No payload carries a name, a title, a description or a file name.
+
+| Type | Entity | Emitted by | Payload |
+| --- | --- | --- | --- |
+| `qualification.expiring` | `person_qualifications` (location null) | `emit_qualification_expiry_reminders`, once per (row, expires_on, step) | `person_qualification_id, person_id, qualification_id, expires_on, step` |
+| `document.expiring` | `documents` (the document's location) | `emit_document_expiry_reminders`, once per (document, expires_on, step) | `document_id, location_id, expires_on, step` |
+
+Handlers (drained by `/api/cron/drain-outbox`): `qualification.expiring` -> `worker_qualification_expiry_recipients` (the person, reason `own`, when they hold `certifications` view; certifications admins over the person, reason `certifications_admin`; nobody once the row is gone, renewed, archived or the person left), titled "Your <qualification> expires in 7 days" / "Someone's <qualification> expires in 7 days" (`src/domains/staffing/worker/qualification-expiry.ts`). `document.expiring` -> `worker_document_expiry_recipients` (documents admins of the document's scope; nobody once it is archived or its date changed), titled "<title> expires in 7 days (<location>)" (`src/domains/documents/worker/expiry.ts`).
+
+## Slices 7d and 7e schema (built)
+
+Migrations `20261222000400_reports` (7d: reports, trends and exports; no table) and `20261222000500_report_emails` (7e).
+
+- Report RPCs (SECURITY DEFINER, `authenticated` only): `report_checklists`, `report_incidents`, `report_accidents`, `report_daily_log`, `report_headcounts`, `report_tasks`, `report_bookings`, `report_work_orders`, `report_time_clock`, each `(p_location_id, p_from, p_to)`, returning one jsonb value: a `days` array (every local day of the range in the location's time zone) and totals and breakdowns. Counts, hours and dates only. `report_time_clock` adds `people` (name, punches, hours, at most 500) only for a `time_clock` admin. At most 400 days (`private.report_max_days()`).
+- `report_export(p_location_id, p_report, p_from, p_to, p_format)`: at most 2,000 rows (`private.export_max_rows()`), newest first, of at most 366 days (`private.export_max_days()`), as `{location_name, timezone, rows, row_count, truncated}`. The columns per report are listed in `EXPORT_COLUMNS` (`src/domains/reports/logic.ts`). Write limit `report_export` (shared with the incident PDF).
+- `period_report_recipients`: `organization_id`, `location_id`, `person_id`, `period` (week / month / quarter / year), `enabled`, `updated_by_person_id`. Unique `(location_id, person_id, period)`. Only a difference from the default is stored (the default: people with `reports` admin at the location get every period); setting the default deletes the row.
+- `period_report_runs`: `organization_id`, `location_id`, `period`, `start_date`, `end_date`, `event_id`, `recipient_count`, `sent_at`. Unique `(location_id, period, start_date)`: the idempotency key of the sweep. `sent_at` and `recipient_count` are set together by the first send.
+- Sweep `emit_period_report_events(p_limit)` (service only; `private.emit_period_reports_due(p_now, p_limit)` does the work): per non-archived location with `reports` on, in its time zone, a week ends on `organization_settings.week_starts_on`, a month on the 1st, a quarter on Jan / Apr / Jul / Oct 1, a year on Jan 1; a period is due on that day and the 2 days after (catch-up), never for a period that ended before the location existed. Not scheduled by this migration: the orchestrator's wiring migration adds `/api/cron/report-emails` to `private.install_job_schedule()`.
+- Worker functions (service only): `worker_period_report_for_event`, `worker_period_report_recipients` (person ids and the report keys each may see), `worker_period_report_summary` (totals per report whose module is on), `worker_send_period_report` (one `period_report` notification per current recipient, in-app and email; the push delivery is skipped).
+- Admin RPCs: `period_report_people(p_location_id)` and `set_period_report_recipient(p_location_id, p_person_id, p_period, p_enabled)` (`reports` admin at the location; 120 changes per 10 minutes per person through `consume_rate_limit('write.report_email_config', ...)`).
+
+### Outbox event types emitted by slice 7e (schema_version 1)
+
+| Type | Entity | Payload |
+| --- | --- | --- |
+| `period_report.due` | `period_report_runs` | `run_id`, `location_id`, `period`, `start_date`, `end_date` |
+
+Handler `send_period_report` (`src/domains/reports/worker/handlers.ts`).
+
+## Records lane wiring (`20261222000600`)
+
+No table changes.
+
+- `public.admin_attention(uuid)` gains three counts at the end (every earlier column unchanged, in order): `audit_destruction_pending` (`audit_log` admin at organization scope: the organization's `audit_destructions` still `pending`; the same number at every location), `qualifications_expiring_30d` (`certifications` admin at the location: `person_qualifications` whose `expires_on` is between `private.organization_today(org)` and 30 days later, qualification and person not archived, the person an active member with a role assignment at the location) and `documents_expiring_30d` (`documents` admin at the location: the location's documents, not archived, with `expires_on` at most `private.document_today(org, location)` + 30, so expired ones count too). Null when the caller lacks the level, as for every other count.
+- `private.install_job_schedule()` schedules eleven jobs: the eight before, plus `rec-reports-retention` (`23 7 * * *`, `/api/cron/retention`), `rec-reports-records` (`30 10 * * *`, `/api/cron/records`) and `rec-reports-report-emails` (`5 11 * * *`, `/api/cron/report-emails`). `vercel.json` has a daily backup for each.
 ## Billing schema (built)
 
 Migration `20261223000100_billing` (plan: `docs/plans/billing.md`; its "Deviations" section lists where the schema differs). Access rules, levels and RPC contracts are in `docs/SECURITY.md` ("Billing"). Same conventions as Phase 5: composite tenant FKs, immutable `id` / `organization_id` / `location_id` (`private.tg_immutable_columns`), server timestamps, `finite_<column>` CHECKs, length CHECKs and `private.no_card_number` on free text, RLS with SELECT policies only, `zz_audit`. No API role has INSERT, UPDATE or DELETE on any billing table and service_role has no SELECT: every write is a SECURITY DEFINER RPC (the job is `make_contract_invoices`). Money is integer cents (`bigint`) everywhere; every total is worked out in the database (`private.refresh_invoice_totals` is the only writer of an invoice's money columns), so no client ever sends a total.

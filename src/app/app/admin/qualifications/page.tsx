@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { notFound } from 'next/navigation';
 import { requireAdminArea } from '@/experiences/admin/access';
 import { ActionForm } from '@/experiences/admin/action-form';
 import {
@@ -14,8 +15,10 @@ import { firstParam, parsePage } from '@/lib/paging';
 import { searchWords } from '@/lib/text';
 import { displayName, listPeople } from '@/domains/identity';
 import { getOrganizationSettings } from '@/domains/organizations';
+import { expiresLabel } from '@/lib/expiry-text';
 import {
   dateRangeText,
+  listExpiringQualifications,
   listQualificationHolders,
   listQualifications,
   qualificationState,
@@ -31,8 +34,13 @@ export default async function QualificationsPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const { orgId } = await requireAdminArea('canScheduleAdmin');
+  const { orgId, access } = await requireAdminArea();
+  if (!access.canScheduleAdmin && !access.canCertifications) notFound();
   const sp = await searchParams;
+  // A certifications admin without staff_schedule admin sees only the "Expiring" view.
+  if (firstParam(sp.view) === 'expiring' || !access.canScheduleAdmin) {
+    return <ExpiringView orgId={orgId} sp={sp} showAll={access.canScheduleAdmin} />;
+  }
   const [quals, settings] = await Promise.all([
     listQualifications(orgId, true),
     getOrganizationSettings(orgId),
@@ -58,6 +66,11 @@ export default async function QualificationsPage({
     <main>
       <h1>Qualifications</h1>
       <p>A qualification is something a person holds, such as a lifeguard certificate.</p>
+      {access.canCertifications ? (
+        <p>
+          <Link href={`${PATH}?view=expiring`}>Expiring</Link>: who needs to renew soon.
+        </p>
+      ) : null}
       {quals.data.length === 0 ? <p>No qualifications yet.</p> : null}
       <ul>
         {quals.data.map((item) => (
@@ -178,6 +191,89 @@ export default async function QualificationsPage({
             </ActionForm>
           ) : null}
         </section>
+      ) : null}
+    </main>
+  );
+}
+
+const WINDOWS = [30, 60, 90] as const;
+
+/**
+ * Qualifications that expire soon, or already have, of the people the caller holds certifications
+ * admin over (expiring_qualifications). Reminders go out at 30, 7 and 1 days and on the day.
+ */
+async function ExpiringView({
+  orgId,
+  sp,
+  showAll,
+}: {
+  orgId: string;
+  sp: Record<string, string | string[] | undefined>;
+  showAll: boolean;
+}) {
+  const asked = Number(firstParam(sp.within));
+  const within = (WINDOWS as readonly number[]).includes(asked) ? asked : 60;
+  const res = await listExpiringQualifications(orgId, within);
+  const all = res.ok ? res.data : [];
+  // Soonest first (expired ones lead); 50 a page, so every name on the page can be looked up.
+  const pageSize = 50;
+  const pages = Math.max(1, Math.ceil(all.length / pageSize));
+  const page = Math.min(parsePage(sp.page), pages);
+  const rows = all.slice((page - 1) * pageSize, page * pageSize);
+  const names = await loadNames(
+    orgId,
+    rows.map((r) => r.personId),
+  );
+  const expiredCount = all.filter((r) => r.daysLeft < 0).length;
+  const item = (r: (typeof rows)[number]) => (
+    <li key={r.personQualificationId}>
+      <p>
+        <strong>{nameOf(names, r.personId)}</strong>: {r.qualificationName}.{' '}
+        {r.daysLeft < 0 ? <strong>{expiresLabel(r.daysLeft)}</strong> : expiresLabel(r.daysLeft)}{' '}
+        (last valid day {dateRangeText(r.expiresOn, r.expiresOn)}).{' '}
+        {showAll ? <Link href={`${PATH}?id=${r.qualificationId}`}>Renew</Link> : null}
+      </p>
+    </li>
+  );
+  return (
+    <main>
+      <h1>Expiring qualifications</h1>
+      {showAll ? (
+        <p>
+          <Link href={PATH}>All qualifications</Link>
+        </p>
+      ) : null}
+      <p>
+        Reminders go to the person and to you 30, 7 and 1 days before, and on the last valid day. To
+        renew, give the person the qualification again with the new last valid day.
+      </p>
+      <p>
+        Show the next{' '}
+        {WINDOWS.map((w, i) => (
+          <span key={w}>
+            {i > 0 ? ' | ' : null}
+            {w === within ? (
+              <strong>{w} days</strong>
+            ) : (
+              <Link href={`${PATH}?view=expiring&within=${w}`}>{w} days</Link>
+            )}
+          </span>
+        ))}
+      </p>
+      {!res.ok ? <ErrorMessage message={res.message} /> : null}
+      <p>
+        {expiredCount} expired, {all.length - expiredCount} expiring in the next {within} days.
+      </p>
+      {res.ok && all.length === 0 ? <p>Nothing is expiring.</p> : null}
+      <ul>{rows.map(item)}</ul>
+      {all.length > pageSize ? (
+        <Pager
+          path={PATH}
+          page={page}
+          total={all.length}
+          pageSize={pageSize}
+          params={{ view: 'expiring', within: String(within) }}
+        />
       ) : null}
     </main>
   );

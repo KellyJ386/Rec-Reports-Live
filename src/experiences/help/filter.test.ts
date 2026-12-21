@@ -30,6 +30,11 @@ const NO_ADMIN: AdminAccess = {
   canAssetCategories: false,
   canMaintenance: false,
   canTimeClock: false,
+  canRetention: false,
+  canLegalHold: false,
+  canDocuments: false,
+  canCertifications: false,
+  canReportEmails: false,
   canBilling: false,
   canBillingAdmin: false,
 };
