@@ -384,6 +384,15 @@ select is((select coalesce(string_agg(sig, ', ' order by sig), '') from gf
                                  'begin_incident_photo', 'finish_incident_photo', 'open_incident_photo', 'remove_incident_photo',
                                  'record_incident_export', 'begin_work_order_photo', 'finish_work_order_photo',
                                  'open_work_order_photo', 'remove_work_order_photo',
+                                 -- Slice 5e (timesheets, kiosk, location check, 20261221000300): each checks sign-in and the
+                                 -- time_clock level in its body; my_* and set_my_* act on the caller's own person only; approve /
+                                 -- reopen / clear refuse the caller's own person and apply the tier rule
+                                 'time_clock_settings_get', 'set_time_clock_settings', 'time_clock_location_settings_get',
+                                 'set_time_clock_location_settings', 'pay_period_for', 'pay_periods_near', 'timesheet_summary',
+                                 'timesheet_status', 'timesheet_detail', 'my_timesheets', 'confirm_timesheet', 'approve_timesheet',
+                                 'approve_timesheets', 'reopen_timesheet', 'payroll_report', 'set_my_time_clock_pin',
+                                 'my_time_clock_pin', 'clear_time_clock_pin', 'time_clock_pin_people', 'create_time_clock_kiosk',
+                                 'time_clock_kiosks_list', 'revoke_time_clock_kiosk', 'unlock_time_clock_kiosk',
                                  -- Billing (20261223000100): each checks sign-in and the billing level in its body (settings:
                                  -- billing admin at organization scope; customers: billing edit anywhere in the organization);
                                  -- money columns are written only inside them; invoice_detail, billing_aging,
@@ -395,15 +404,6 @@ select is((select coalesce(string_agg(sig, ', ' order by sig), '') from gf
                                  'record_payment', 'reverse_payment', 'save_season_contract', 'activate_season_contract',
                                  'cancel_season_contract', 'attach_contract_bookings', 'generate_contract_invoice_now',
                                  'invoice_detail', 'billing_aging', 'uninvoiced_bookings')),
-                                 -- Slice 5e (timesheets, kiosk, location check, 20261221000300): each checks sign-in and the
-                                 -- time_clock level in its body; my_* and set_my_* act on the caller's own person only; approve /
-                                 -- reopen / clear refuse the caller's own person and apply the tier rule
-                                 'time_clock_settings_get', 'set_time_clock_settings', 'time_clock_location_settings_get',
-                                 'set_time_clock_location_settings', 'pay_period_for', 'pay_periods_near', 'timesheet_summary',
-                                 'timesheet_status', 'timesheet_detail', 'my_timesheets', 'confirm_timesheet', 'approve_timesheet',
-                                 'approve_timesheets', 'reopen_timesheet', 'payroll_report', 'set_my_time_clock_pin',
-                                 'my_time_clock_pin', 'clear_time_clock_pin', 'time_clock_pin_people', 'create_time_clock_kiosk',
-                                 'time_clock_kiosks_list', 'revoke_time_clock_kiosk', 'unlock_time_clock_kiosk')),
   '', 'only the reviewed SECURITY DEFINER functions in public are callable by authenticated through /rpc (add new ones here on purpose)');
 
 select is((select coalesce(string_agg(x, ', '), '') from unnest(array[
@@ -458,6 +458,13 @@ select is((select coalesce(string_agg(x, ', '), '') from unnest(array[
              'begin_incident_photo', 'finish_incident_photo', 'open_incident_photo', 'remove_incident_photo',
              'record_incident_export', 'begin_work_order_photo', 'finish_work_order_photo',
              'open_work_order_photo', 'remove_work_order_photo',
+             -- Slice 5e (20261221000300)
+             'time_clock_settings_get', 'set_time_clock_settings', 'time_clock_location_settings_get',
+             'set_time_clock_location_settings', 'pay_period_for', 'pay_periods_near', 'timesheet_summary',
+             'timesheet_status', 'timesheet_detail', 'my_timesheets', 'confirm_timesheet', 'approve_timesheet',
+             'approve_timesheets', 'reopen_timesheet', 'payroll_report', 'set_my_time_clock_pin',
+             'my_time_clock_pin', 'clear_time_clock_pin', 'time_clock_pin_people', 'create_time_clock_kiosk',
+             'time_clock_kiosks_list', 'revoke_time_clock_kiosk', 'unlock_time_clock_kiosk',
              -- Billing (20261223000100)
              'save_billing_settings', 'save_customer', 'archive_customer', 'save_rate_card', 'archive_rate_card',
              'quote_booking', 'set_booking_customer', 'set_series_customer', 'set_booking_price',
@@ -466,13 +473,6 @@ select is((select coalesce(string_agg(x, ', '), '') from unnest(array[
              'record_payment', 'reverse_payment', 'save_season_contract', 'activate_season_contract',
              'cancel_season_contract', 'attach_contract_bookings', 'generate_contract_invoice_now',
              'invoice_detail', 'billing_aging', 'uninvoiced_bookings']) x
-             -- Slice 5e (20261221000300)
-             'time_clock_settings_get', 'set_time_clock_settings', 'time_clock_location_settings_get',
-             'set_time_clock_location_settings', 'pay_period_for', 'pay_periods_near', 'timesheet_summary',
-             'timesheet_status', 'timesheet_detail', 'my_timesheets', 'confirm_timesheet', 'approve_timesheet',
-             'approve_timesheets', 'reopen_timesheet', 'payroll_report', 'set_my_time_clock_pin',
-             'my_time_clock_pin', 'clear_time_clock_pin', 'time_clock_pin_people', 'create_time_clock_kiosk',
-             'time_clock_kiosks_list', 'revoke_time_clock_kiosk', 'unlock_time_clock_kiosk']) x
            where not exists (select 1 from gf where gf.nspname = 'public' and gf.proname = x and gf.prosecdef)),
   '', 'the /rpc allowlist has no stale entries');
 

@@ -77,7 +77,7 @@
 -- Limits and constants
 -- ===========================================================================
 
--- Same signature as 20261221000200, every earlier row kept, billing rows added.
+-- Same signature as 20261221000300 (slice 5e), every earlier row kept, billing rows added.
 create or replace function private.write_limits()
 returns table (action text, max_hits integer, window_seconds integer)
 language sql
@@ -139,7 +139,7 @@ as $$
     ('work_order_update', 60, 600),   -- add_work_order_update: 60 per 10 minutes
     ('maintenance_config', 120, 600), -- save / archive maintenance plans: 120 per 10 minutes
     -- Phase 5c (20261213000100)
-    ('time_clock_punch', 20,  3600),  -- clock_in, clock_out (a replay is free): 20 per hour
+    ('time_clock_punch', 20,  3600),  -- clock_in, clock_out, kiosk_clock_in, kiosk_clock_out (a replay is free): 20 per hour
     ('time_clock_fix',  120,  600),   -- admin_fix_punch, admin_add_punch: 120 per 10 minutes
     -- Slice 4d (20261214000100)
     ('photo_add',       30,   600),   -- begin_incident_photo, begin_work_order_photo (a replay is free): 30 per 10 minutes
@@ -148,6 +148,11 @@ as $$
     -- Function review fixes (20261221000200)
     ('profile_edit',    30,   600),   -- update_own_profile: 30 per 10 minutes
     ('person_create',   60,   600),   -- create_person_with_assignment: 60 per 10 minutes
+    -- Slice 5e (20261221000300)
+    ('time_clock_settings', 30, 600), -- set_time_clock_settings, set_time_clock_location_settings: 30 per 10 minutes
+    ('timesheet_review', 600, 600),   -- confirm, approve, approve_timesheets (once a call), reopen: 600 per 10 minutes
+    ('time_clock_pin',  10,   3600),  -- set_my_time_clock_pin: 10 per hour
+    ('time_clock_kiosk_admin', 30, 3600), -- create / revoke / unlock a kiosk, clear_time_clock_pin: 30 per hour
     -- Billing (20261223000100)
     ('billing_config',  120,  600),   -- settings, customers, rate cards, booking and series customers, prices, contracts: 120 per 10 minutes
     ('invoice_edit',    300,  600),   -- make, edit and delete draft invoices and their lines, contract invoice now (a replay is free): 300 per 10 minutes

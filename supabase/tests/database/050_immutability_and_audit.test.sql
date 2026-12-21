@@ -437,6 +437,31 @@ select pg_temp.id('wph_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.
 from (values ('a', 'org_a', 'loc_a1', 'p_staff_a1'), ('b', 'org_b', 'loc_b1', 'p_staff_b1')) v (k, org, loc, person);
 -- END PHASE 4D ROWS
 
+-- BEGIN SLICE 5E ROWS: byte-identical in every file that uses it (020, 050, 090, 100).
+-- Slice 5e rows: in each organization (A1, B1) the pay period settings, the location's clock settings (location check off,
+-- with a map point), one kiosk made by the organization admin, staff's confirmed timesheet for a far-future period with its
+-- 'confirmed' history row, and staff's kiosk PIN, written with the owner's rights (the API roles cannot write these tables).
+insert into public.time_clock_settings (organization_id, pay_period_kind, pay_period_anchor, week_starts_on, weekly_overtime_minutes)
+select pg_temp.id(v.org), 'biweekly', date '2026-01-04', 0, 2400
+from (values ('org_a'), ('org_b')) v (org);
+insert into public.time_clock_location_settings (location_id, organization_id, geo_mode, latitude, longitude, radius_m, phone_clock_in)
+select pg_temp.id(v.loc), pg_temp.id(v.org), 'off', v.lat, v.lng, 150, true
+from (values ('org_a', 'loc_a1', 44.000000, -93.000000), ('org_b', 'loc_b1', 40.000000, -105.000000)) v (org, loc, lat, lng);
+insert into public.time_clock_kiosks (id, organization_id, location_id, name, token_hash, created_by_person_id)
+select pg_temp.id('kiosk_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), 'Front desk ' || v.k,
+       sha256(convert_to('kiosk-token-' || v.k, 'UTF8')), pg_temp.id(v.admin)
+from (values ('a', 'org_a', 'loc_a1', 'p_orgadmin_a'), ('b', 'org_b', 'loc_b1', 'p_orgadmin_b')) v (k, org, loc, admin);
+insert into public.timesheets (id, organization_id, location_id, person_id, period_start, period_end, status, confirmed_at)
+select pg_temp.id('ts_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id(v.person), date '2031-01-05', date '2031-01-18',
+       'confirmed', now()
+from (values ('a', 'org_a', 'loc_a1', 'p_staff_a1'), ('b', 'org_b', 'loc_b1', 'p_staff_b1')) v (k, org, loc, person);
+insert into public.timesheet_events (organization_id, location_id, timesheet_id, kind, actor_person_id)
+select t.organization_id, t.location_id, t.id, 'confirmed', t.person_id
+from (values ('a'), ('b')) v (k) join public.timesheets t on t.id = pg_temp.id('ts_' || v.k);
+insert into public.time_clock_pins (organization_id, person_id, pin_hash)
+select pg_temp.id(v.org), pg_temp.id(v.person), '$2a$08$y0eGoXZqeeiqQjOYlw1gLO2muRWTfHriaO92WwcnAezztr5Dwl/zW'
+from (values ('org_a', 'p_staff_a1'), ('org_b', 'p_staff_b1')) v (org, person);
+-- END SLICE 5E ROWS
 -- BEGIN BILLING ROWS: byte-identical in every file that uses it (020, 050, 090, 100).
 -- Billing rows: in each organization (A1, B1) settings, a customer, a rate card, an active season contract, the Phase 5a series
 -- and booking on that contract with their charge, an issued contract invoice for January 2030 with the booking's line, one
@@ -487,31 +512,6 @@ from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc)
 set constraints public.billing_totals_match immediate;
 set constraints public.billing_totals_match deferred;
 -- END BILLING ROWS
--- BEGIN SLICE 5E ROWS: byte-identical in every file that uses it (020, 050, 090, 100).
--- Slice 5e rows: in each organization (A1, B1) the pay period settings, the location's clock settings (location check off,
--- with a map point), one kiosk made by the organization admin, staff's confirmed timesheet for a far-future period with its
--- 'confirmed' history row, and staff's kiosk PIN, written with the owner's rights (the API roles cannot write these tables).
-insert into public.time_clock_settings (organization_id, pay_period_kind, pay_period_anchor, week_starts_on, weekly_overtime_minutes)
-select pg_temp.id(v.org), 'biweekly', date '2026-01-04', 0, 2400
-from (values ('org_a'), ('org_b')) v (org);
-insert into public.time_clock_location_settings (location_id, organization_id, geo_mode, latitude, longitude, radius_m, phone_clock_in)
-select pg_temp.id(v.loc), pg_temp.id(v.org), 'off', v.lat, v.lng, 150, true
-from (values ('org_a', 'loc_a1', 44.000000, -93.000000), ('org_b', 'loc_b1', 40.000000, -105.000000)) v (org, loc, lat, lng);
-insert into public.time_clock_kiosks (id, organization_id, location_id, name, token_hash, created_by_person_id)
-select pg_temp.id('kiosk_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), 'Front desk ' || v.k,
-       sha256(convert_to('kiosk-token-' || v.k, 'UTF8')), pg_temp.id(v.admin)
-from (values ('a', 'org_a', 'loc_a1', 'p_orgadmin_a'), ('b', 'org_b', 'loc_b1', 'p_orgadmin_b')) v (k, org, loc, admin);
-insert into public.timesheets (id, organization_id, location_id, person_id, period_start, period_end, status, confirmed_at)
-select pg_temp.id('ts_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id(v.person), date '2031-01-05', date '2031-01-18',
-       'confirmed', now()
-from (values ('a', 'org_a', 'loc_a1', 'p_staff_a1'), ('b', 'org_b', 'loc_b1', 'p_staff_b1')) v (k, org, loc, person);
-insert into public.timesheet_events (organization_id, location_id, timesheet_id, kind, actor_person_id)
-select t.organization_id, t.location_id, t.id, 'confirmed', t.person_id
-from (values ('a'), ('b')) v (k) join public.timesheets t on t.id = pg_temp.id('ts_' || v.k);
-insert into public.time_clock_pins (organization_id, person_id, pin_hash)
-select pg_temp.id(v.org), pg_temp.id(v.person), '$2a$08$y0eGoXZqeeiqQjOYlw1gLO2muRWTfHriaO92WwcnAezztr5Dwl/zW'
-from (values ('org_a', 'p_staff_a1'), ('org_b', 'p_staff_b1')) v (org, person);
--- END SLICE 5E ROWS
 
 
 -- ===========================================================================
