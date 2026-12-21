@@ -1,6 +1,6 @@
 -- Records lane wiring (20261222000600_records_wiring): the three admin home counts that admin_attention gains at the end
 -- (audit_destruction_pending, qualifications_expiring_30d, documents_expiring_30d), who sees each (allowed and denied,
--- every deny with an allowed twin), what each counts, and the eleven jobs of private.install_job_schedule().
+-- every deny with an allowed twin), what each counts, and the jobs of private.install_job_schedule() (thirteen with billing and schedule imports).
 begin;
 -- Needed by `supabase test db` (a no-op if pgTAP is already there, as in scripts/db/test-local.sh).
 create extension if not exists pgtap with schema extensions;
@@ -239,8 +239,9 @@ select is((select array_agg(n order by o) from pg_proc p,
   array['overdue_tasks', 'uncovered_shifts_48h', 'missed_checklists_today', 'open_checklists_now', 'incidents_waiting',
         'accidents_waiting', 'pending_time_off', 'pending_swaps_and_claims', 'handoffs_unread_by_me', 'over_capacity_today',
         'coverage_gaps_48h', 'open_urgent_requests', 'overdue_work_orders', 'no_shows_today', 'open_punches_over_16h',
-        'audit_destruction_pending', 'qualifications_expiring_30d', 'documents_expiring_30d']::text[],
-  'admin_attention returns the fifteen earlier counts in order, then the three records counts');
+        'audit_destruction_pending', 'qualifications_expiring_30d', 'documents_expiring_30d', 'overdue_invoices',
+        'unpriced_bookings', 'import_sources_failing']::text[],
+  'admin_attention returns the fifteen earlier counts in order, then the three records counts, the two billing counts and the schedule imports count');
 select is((select prosecdef from pg_proc where oid = 'public.admin_attention(uuid)'::regprocedure), true,
   'admin_attention is still SECURITY DEFINER');
 select ok(has_function_privilege('authenticated', 'public.admin_attention(uuid)', 'execute')
@@ -303,7 +304,7 @@ select is(pg_temp.rec('loc_a1'), '(0,1,1)',
   'after cancelling the deletion, archiving a document and renewing a qualification: 0, 1 and 1 (zero, not null)');
 
 -- ---------------------------------------------------------------------------
--- The eleven jobs (stand-ins for pg_cron, pg_net and Vault, as in 300)
+-- The thirteen jobs (stand-ins for pg_cron, pg_net and Vault, as in 300)
 -- ---------------------------------------------------------------------------
 select pg_temp.act_as('postgres');
 create schema cron;
@@ -336,8 +337,8 @@ end $f$;
 select pg_temp.set_secret('rec_reports_app_url', 'https://rec.example.com');
 select pg_temp.set_secret('rec_reports_cron_secret', repeat('s', 40));
 
-select matches(private.install_job_schedule(), '^scheduled 11 jobs: ', 'the installer schedules eleven jobs');
-select is((select count(*)::int from cron.job), 11, 'and leaves exactly eleven');
+select matches(private.install_job_schedule(), '^scheduled 13 jobs: ', 'the installer schedules thirteen jobs (with billing and schedule imports)');
+select is((select count(*)::int from cron.job), 13, 'and leaves exactly thirteen');
 select is((select schedule from cron.job where jobname = 'rec-reports-retention'), '23 7 * * *',
   'rec-reports-retention runs nightly at 07:23 UTC');
 select is((select schedule from cron.job where jobname = 'rec-reports-records'), '30 10 * * *',

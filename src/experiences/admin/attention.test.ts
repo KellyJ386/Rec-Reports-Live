@@ -32,15 +32,11 @@ describe('attentionItems', () => {
         audit_destruction_pending: 1,
         qualifications_expiring_30d: 0,
         documents_expiring_30d: 2,
-      },
-      LOC,
-    );
-    expect(items).toHaveLength(18);
         import_sources_failing: 15,
       },
       LOC,
     );
-    expect(items).toHaveLength(16);
+    expect(items).toHaveLength(19);
     const href = Object.fromEntries(items.map((i) => [i.key, i.href]));
     expect(href.overdue_tasks).toBe(`/app/admin/tasks?location=${LOC}`);
     expect(href.uncovered_shifts_48h).toBe(`/app/admin/schedule?location=${LOC}`);

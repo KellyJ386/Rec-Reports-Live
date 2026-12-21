@@ -110,8 +110,6 @@ const logEntry = (csid = SUB3): SyncRequest['items'][number] => ({
   ],
 });
 
-// An hour ago, whole seconds: inside the 12-hour window whatever day the suite runs.
-const COUNTED_AT = new Date(Math.floor(Date.now() / 1000) * 1000 - 60 * 60 * 1000).toISOString();
 // An hour ago, whole seconds: inside the 12-hour window whatever the clock says when the suite runs.
 const COUNTED_AT = new Date(Math.floor((Date.now() - 60 * 60 * 1000) / 1000) * 1000).toISOString();
 

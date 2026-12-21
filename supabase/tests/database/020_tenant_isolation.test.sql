@@ -516,6 +516,7 @@ from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc)
 set constraints public.billing_totals_match immediate;
 set constraints public.billing_totals_match deferred;
 -- END BILLING ROWS
+
 -- BEGIN SLICE 5E ROWS: byte-identical in every file that uses it (020, 050, 090, 100).
 -- Slice 5e rows: in each organization (A1, B1) the pay period settings, the location's clock settings (location check off,
 -- with a map point), one kiosk made by the organization admin, staff's confirmed timesheet for a far-future period with its

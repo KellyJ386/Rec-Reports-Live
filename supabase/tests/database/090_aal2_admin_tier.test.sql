@@ -5,10 +5,7 @@
 begin;
 -- Needed by `supabase test db` (a no-op if pgTAP is already there, as in scripts/db/test-local.sh).
 create extension if not exists pgtap with schema extensions;
-select plan(400 + 18 * (select count(*)::int from pg_class c
-select plan(410 + 18 * (select count(*)::int from pg_class c
-select plan(400 + 18 * (select count(*)::int from pg_class c
-select plan(390 + 18 * (select count(*)::int from pg_class c
+select plan(522 + 18 * (select count(*)::int from pg_class c
   where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p') and (c.relname = 'organizations'
     or exists (select 1 from pg_attribute a where a.attrelid = c.oid and a.attname = 'organization_id' and not a.attisdropped))));
 
@@ -517,6 +514,7 @@ from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc)
 set constraints public.billing_totals_match immediate;
 set constraints public.billing_totals_match deferred;
 -- END BILLING ROWS
+
 -- BEGIN SLICE 5E ROWS: byte-identical in every file that uses it (020, 050, 090, 100).
 -- Slice 5e rows: in each organization (A1, B1) the pay period settings, the location's clock settings (location check off,
 -- with a map point), one kiosk made by the organization admin, staff's confirmed timesheet for a far-future period with its
@@ -1092,38 +1090,75 @@ insert into cases values
   (164, 'report_time_clock',           $$public.report_time_clock(pg_temp.id('loc_a1'), current_date - 30, current_date)::text$$, '^ERR 42501$', '^\{"days": \['),
   (165, 'report_export',               $$public.report_export(pg_temp.id('loc_a1'), 'checklists', current_date - 30, current_date, 'csv') ->> 'truncated'$$, '^ERR 42501$', '^false$'),
   (166, 'period_report_people',        $$(select count(*) from public.period_report_people(pg_temp.id('loc_a1')))$$, '^ERR 42501$', '^[1-9][0-9]*$'),
-  (167, 'set_period_report_recipient', $$public.set_period_report_recipient(pg_temp.id('loc_a1'), pg_temp.id('p_manager_a1'), 'month', true)$$, '^ERR 42501$', '^$');
+  (167, 'set_period_report_recipient', $$public.set_period_report_recipient(pg_temp.id('loc_a1'), pg_temp.id('p_manager_a1'), 'month', true)$$, '^ERR 42501$', '^$'),
   -- Billing (20261223000100): the org admin is a billing admin at organization scope; the billing rows: customer cust_a,
   -- contract con_a, booking bk_a on the partly paid invoice inv_a; bk_mx (below) is a priced booking of cust_a at A1 on
   -- no invoice. The Matrix invoice is made, issued, paid, reversed and voided in turn.
-  (140, 'save_billing_settings',       $$public.save_billing_settings(pg_temp.id('org_a'), 'INV', 30, 0)$$, '^ERR 42501$', '^$'),
-  (141, 'save_customer',               $$public.save_customer(pg_temp.id('org_a'), 'Matrix customer')$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
-  (142, 'archive_customer',            $$public.archive_customer((select c.id from public.customers c where c.name = 'Matrix customer'))$$, '^ERR 42501$', '^$'),
-  (143, 'save_rate_card',              $$public.save_rate_card(pg_temp.id('loc_a1'), 'Matrix card', 5000, pg_temp.id('space_a1_lane'))$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
-  (144, 'archive_rate_card',           $$public.archive_rate_card((select r.id from public.rate_cards r where r.name = 'Matrix card'))$$, '^ERR 42501$', '^$'),
-  (145, 'quote_booking',               $$(select count(*) from public.quote_booking(pg_temp.id('bk_a')))$$, '^ERR 42501$', '^1$'),
-  (146, 'set_booking_customer',        $$(select count(*) from public.set_booking_customer(pg_temp.id('bk_mx'), pg_temp.id('cust_a')))$$, '^ERR 42501$', '^1$'),
-  (147, 'set_series_customer',         $$public.set_series_customer(pg_temp.id('bser_a'), pg_temp.id('cust_a'))$$, '^ERR 42501$', '^0$'),
-  (148, 'set_booking_price',           $$(select count(*) from public.set_booking_price(pg_temp.id('bk_mx'), 5000))$$, '^ERR 42501$', '^1$'),
-  (149, 'create_manual_invoice',       $$public.create_manual_invoice(pg_temp.id('loc_a1'), pg_temp.id('cust_a'), pg_temp.id('mx_inv_csid'), 'Matrix invoice')$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
-  (150, 'add_invoice_line',            $$public.add_invoice_line((select i.id from public.invoices i where i.notes = 'Matrix invoice'), 'Matrix line', 1000, 2500)$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
-  (151, 'update_invoice_line',         $$public.update_invoice_line((select l.id from public.invoice_lines l where l.description = 'Matrix line'), 'Matrix line', 2000, 2500)$$, '^ERR 42501$', '^$'),
-  (152, 'update_invoice_notes',        $$public.update_invoice_notes((select i.id from public.invoices i where i.notes = 'Matrix invoice'), 'Matrix invoice')$$, '^ERR 42501$', '^$'),
-  (153, 'issue_invoice',               $$public.issue_invoice((select i.id from public.invoices i where i.notes = 'Matrix invoice'))$$, '^ERR 42501$', '^INV-[0-9]{4}-[0-9]{4}$'),
-  (154, 'record_payment',              $$public.record_payment((select i.id from public.invoices i where i.notes = 'Matrix invoice'), 1000, (now() at time zone 'America/New_York')::date, 'cash', null, pg_temp.id('mx_pay_key'))$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
-  (155, 'reverse_payment',             $$public.reverse_payment((select p.id from public.payments p where p.client_payment_key = pg_temp.id('mx_pay_key')), 'Matrix reversal')$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
-  (156, 'void_invoice',                $$public.void_invoice((select i.id from public.invoices i where i.notes = 'Matrix invoice'), 'Matrix void')$$, '^ERR 42501$', '^$'),
-  (157, 'create_invoice_from_bookings', $$public.create_invoice_from_bookings(pg_temp.id('loc_a1'), pg_temp.id('cust_a'), array[pg_temp.id('bk_mx')], pg_temp.id('mx_inv2_csid'))$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
-  (158, 'remove_invoice_line',         $$public.remove_invoice_line((select l.id from public.invoice_lines l where l.booking_id = pg_temp.id('bk_mx') and l.live))$$, '^ERR 42501$', '^$'),
-  (159, 'delete_draft_invoice',        $$public.delete_draft_invoice((select i.id from public.invoices i where i.client_submission_id = pg_temp.id('mx_inv2_csid')))$$, '^ERR 42501$', '^$'),
-  (160, 'save_season_contract',        $$public.save_season_contract(pg_temp.id('loc_a1'), pg_temp.id('cust_a'), 'Matrix contract', date '2030-02-01', date '2030-04-30', 7000, 5)$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
-  (161, 'activate_season_contract',    $$public.activate_season_contract((select c.id from public.season_contracts c where c.name = 'Matrix contract'))$$, '^ERR 42501$', '^$'),
-  (162, 'attach_contract_bookings',    $$public.attach_contract_bookings((select c.id from public.season_contracts c where c.name = 'Matrix contract'), array[pg_temp.id('bk_mx')])$$, '^ERR 42501$', '^\(1,0\)$'),
-  (163, 'generate_contract_invoice_now', $$public.generate_contract_invoice_now((select c.id from public.season_contracts c where c.name = 'Matrix contract'))$$, '^ERR 42501$', '^ERR 22023$'),
-  (164, 'cancel_season_contract',      $$public.cancel_season_contract((select c.id from public.season_contracts c where c.name = 'Matrix contract'))$$, '^ERR 42501$', '^$'),
-  (165, 'invoice_detail',              $$jsonb_typeof(public.invoice_detail(pg_temp.id('inv_a')))$$, '^ERR 42501$', '^object$'),
-  (166, 'billing_aging',               $$(select count(*) from public.billing_aging(pg_temp.id('loc_a1')))$$, '^ERR 42501$', '^1$'),
-  (167, 'uninvoiced_bookings',         $$(select count(*) from public.uninvoiced_bookings(pg_temp.id('loc_a1')))$$, '^ERR 42501$', '^1$');
+  (168, 'save_billing_settings',       $$public.save_billing_settings(pg_temp.id('org_a'), 'INV', 30, 0)$$, '^ERR 42501$', '^$'),
+  (169, 'save_customer',               $$public.save_customer(pg_temp.id('org_a'), 'Matrix customer')$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
+  (170, 'archive_customer',            $$public.archive_customer((select c.id from public.customers c where c.name = 'Matrix customer'))$$, '^ERR 42501$', '^$'),
+  (171, 'save_rate_card',              $$public.save_rate_card(pg_temp.id('loc_a1'), 'Matrix card', 5000, pg_temp.id('space_a1_lane'))$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
+  (172, 'archive_rate_card',           $$public.archive_rate_card((select r.id from public.rate_cards r where r.name = 'Matrix card'))$$, '^ERR 42501$', '^$'),
+  (173, 'quote_booking',               $$(select count(*) from public.quote_booking(pg_temp.id('bk_a')))$$, '^ERR 42501$', '^1$'),
+  (174, 'set_booking_customer',        $$(select count(*) from public.set_booking_customer(pg_temp.id('bk_mx'), pg_temp.id('cust_a')))$$, '^ERR 42501$', '^1$'),
+  (175, 'set_series_customer',         $$public.set_series_customer(pg_temp.id('bser_a'), pg_temp.id('cust_a'))$$, '^ERR 42501$', '^0$'),
+  (176, 'set_booking_price',           $$(select count(*) from public.set_booking_price(pg_temp.id('bk_mx'), 5000))$$, '^ERR 42501$', '^1$'),
+  (177, 'create_manual_invoice',       $$public.create_manual_invoice(pg_temp.id('loc_a1'), pg_temp.id('cust_a'), pg_temp.id('mx_inv_csid'), 'Matrix invoice')$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
+  (178, 'add_invoice_line',            $$public.add_invoice_line((select i.id from public.invoices i where i.notes = 'Matrix invoice'), 'Matrix line', 1000, 2500)$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
+  (179, 'update_invoice_line',         $$public.update_invoice_line((select l.id from public.invoice_lines l where l.description = 'Matrix line'), 'Matrix line', 2000, 2500)$$, '^ERR 42501$', '^$'),
+  (180, 'update_invoice_notes',        $$public.update_invoice_notes((select i.id from public.invoices i where i.notes = 'Matrix invoice'), 'Matrix invoice')$$, '^ERR 42501$', '^$'),
+  (181, 'issue_invoice',               $$public.issue_invoice((select i.id from public.invoices i where i.notes = 'Matrix invoice'))$$, '^ERR 42501$', '^INV-[0-9]{4}-[0-9]{4}$'),
+  (182, 'record_payment',              $$public.record_payment((select i.id from public.invoices i where i.notes = 'Matrix invoice'), 1000, (now() at time zone 'America/New_York')::date, 'cash', null, pg_temp.id('mx_pay_key'))$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
+  (183, 'reverse_payment',             $$public.reverse_payment((select p.id from public.payments p where p.client_payment_key = pg_temp.id('mx_pay_key')), 'Matrix reversal')$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
+  (184, 'void_invoice',                $$public.void_invoice((select i.id from public.invoices i where i.notes = 'Matrix invoice'), 'Matrix void')$$, '^ERR 42501$', '^$'),
+  (185, 'create_invoice_from_bookings', $$public.create_invoice_from_bookings(pg_temp.id('loc_a1'), pg_temp.id('cust_a'), array[pg_temp.id('bk_mx')], pg_temp.id('mx_inv2_csid'))$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
+  (186, 'remove_invoice_line',         $$public.remove_invoice_line((select l.id from public.invoice_lines l where l.booking_id = pg_temp.id('bk_mx') and l.live))$$, '^ERR 42501$', '^$'),
+  (187, 'delete_draft_invoice',        $$public.delete_draft_invoice((select i.id from public.invoices i where i.client_submission_id = pg_temp.id('mx_inv2_csid')))$$, '^ERR 42501$', '^$'),
+  (188, 'save_season_contract',        $$public.save_season_contract(pg_temp.id('loc_a1'), pg_temp.id('cust_a'), 'Matrix contract', date '2030-02-01', date '2030-04-30', 7000, 5)$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
+  (189, 'activate_season_contract',    $$public.activate_season_contract((select c.id from public.season_contracts c where c.name = 'Matrix contract'))$$, '^ERR 42501$', '^$'),
+  (190, 'attach_contract_bookings',    $$public.attach_contract_bookings((select c.id from public.season_contracts c where c.name = 'Matrix contract'), array[pg_temp.id('bk_mx')])$$, '^ERR 42501$', '^\(1,0\)$'),
+  (191, 'generate_contract_invoice_now', $$public.generate_contract_invoice_now((select c.id from public.season_contracts c where c.name = 'Matrix contract'))$$, '^ERR 42501$', '^ERR 22023$'),
+  (192, 'cancel_season_contract',      $$public.cancel_season_contract((select c.id from public.season_contracts c where c.name = 'Matrix contract'))$$, '^ERR 42501$', '^$'),
+  (193, 'invoice_detail',              $$jsonb_typeof(public.invoice_detail(pg_temp.id('inv_a')))$$, '^ERR 42501$', '^object$'),
+  (194, 'billing_aging',               $$(select count(*) from public.billing_aging(pg_temp.id('loc_a1')))$$, '^ERR 42501$', '^1$'),
+  (195, 'uninvoiced_bookings',         $$(select count(*) from public.uninvoiced_bookings(pg_temp.id('loc_a1')))$$, '^ERR 42501$', '^1$'),
+  -- Slice 5e (20261221000300): timesheets, payroll, PINs and kiosks (the org admin is a time_clock admin; staff A1 has a closed
+  -- punch tp_m_past in the ended pay period 2026-10-25 to 2026-11-07, inserted below; the Slice 5e rows: kiosk kiosk_a).
+  -- confirm_timesheet at aal2: allowed, then 22023 (the org admin has no hours in that period).
+  (196, 'time_clock_settings_get',       $$(select pay_period_kind from public.time_clock_settings_get(pg_temp.id('org_a')))$$, '^ERR 42501$', '^biweekly$'),
+  (197, 'set_time_clock_settings',       $$public.set_time_clock_settings(pg_temp.id('org_a'), 'biweekly', date '2026-01-04', 0, 2400)$$, '^ERR 42501$', '^$'),
+  (198, 'time_clock_location_settings_get', $$(select geo_mode from public.time_clock_location_settings_get(pg_temp.id('loc_a1')))$$, '^ERR 42501$', '^off$'),
+  (199, 'set_time_clock_location_settings', $$public.set_time_clock_location_settings(pg_temp.id('loc_a1'), 'off', 44.0, -93.0, 150, true)$$, '^ERR 42501$', '^$'),
+  (200, 'pay_period_for',                $$(select starts_on from public.pay_period_for(pg_temp.id('org_a'), date '2026-10-27'))$$, '^ERR 42501$', '^2026-10-25$'),
+  (201, 'pay_periods_near',              $$(select count(*) from public.pay_periods_near(pg_temp.id('org_a'), date '2026-10-27'))$$, '^ERR 42501$', '^[1-9][0-9]*$'),
+  (202, 'timesheet_summary',             $$(select count(*) from public.timesheet_summary(pg_temp.id('loc_a1'), date '2026-10-25'))$$, '^ERR 42501$', '^[1-9][0-9]*$'),
+  (203, 'timesheet_status',              $$(select status from public.timesheet_status(pg_temp.id('loc_a1'), pg_temp.id('p_staff_a1'), date '2026-10-25'))$$, '^ERR 42501$', '^open$'),
+  (204, 'timesheet_detail',              $$(select count(*) from public.timesheet_detail(pg_temp.id('loc_a1'), pg_temp.id('p_staff_a1'), date '2026-10-25'))$$, '^ERR 42501$', '^1$'),
+  (205, 'my_timesheets',                 $$(select count(*) from public.my_timesheets(date '2026-10-25'))$$, '^0$', '^[0-9]+$'),
+  (206, 'confirm_timesheet',             $$public.confirm_timesheet(pg_temp.id('loc_a1'), date '2026-10-25')$$, '^ERR 42501$', '^ERR 22023$'),
+  (207, 'approve_timesheet',             $$public.approve_timesheet(pg_temp.id('loc_a1'), pg_temp.id('p_staff_a1'), date '2026-10-25')$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
+  (208, 'approve_timesheets',            $$(select string_agg(result, ',') from public.approve_timesheets(pg_temp.id('loc_a1'), date '2026-10-25', array[pg_temp.id('p_staff_a1')]))$$, '^ERR 42501$', '^[a-z_]+$'),
+  (209, 'reopen_timesheet',              $$public.reopen_timesheet(pg_temp.id('loc_a1'), pg_temp.id('p_staff_a1'), date '2026-10-25', 'Matrix reopen')$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
+  (210, 'payroll_report',                $$(select count(*) from public.payroll_report(pg_temp.id('org_a'), null, date '2026-10-25'))$$, '^ERR 42501$', '^[1-9][0-9]*$'),
+  (211, 'set_my_time_clock_pin',         $$public.set_my_time_clock_pin(pg_temp.id('org_a'), '480213')$$, '^ERR 42501$', '^$'),
+  (212, 'my_time_clock_pin',             $$(select has_pin from public.my_time_clock_pin(pg_temp.id('org_a')))$$, '^(ERR 42501|false)$', '^true$'),
+  (213, 'clear_time_clock_pin',          $$public.clear_time_clock_pin(pg_temp.id('p_staff_a1'))$$, '^ERR 42501$', '^$'),
+  (214, 'time_clock_pin_people',         $$(select count(*) from public.time_clock_pin_people(pg_temp.id('loc_a1')))$$, '^ERR 42501$', '^[1-9][0-9]*$'),
+  (215, 'create_time_clock_kiosk',       $$(select kiosk_id from public.create_time_clock_kiosk(pg_temp.id('loc_a1'), 'Matrix kiosk'))$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
+  (216, 'time_clock_kiosks_list',        $$(select count(*) from public.time_clock_kiosks_list(pg_temp.id('loc_a1')))$$, '^ERR 42501$', '^[1-9][0-9]*$'),
+  (217, 'revoke_time_clock_kiosk',       $$public.revoke_time_clock_kiosk(pg_temp.id('kiosk_a'))$$, '^ERR 42501$', '^$'),
+  (218, 'unlock_time_clock_kiosk',       $$public.unlock_time_clock_kiosk((select k.id from public.time_clock_kiosks k where k.name = 'Matrix kiosk'))$$, '^ERR 42501$', '^$'),
+  -- Lane 10 (schedule imports, 20261224000100): facility_schedule admin (the status banner: view) at the source's location
+  (219, 'save_import_source',          $$public.save_import_source(null, pg_temp.id('loc_a1'), 'Matrix file', 'file')$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
+  (220, 'set_import_source_secret',    $$public.set_import_source_secret(pg_temp.id('isrc_a'), 'https://calendar.example.com/matrix.ics')$$, '^ERR 42501$', '^$'),
+  (221, 'save_import_place_rule',      $$public.save_import_place_rule(null, pg_temp.id('isrc_a'), 'exact', 'Matrix', pg_temp.id('space_imp_a'))$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
+  (222, 'delete_import_place_rule',    $$public.delete_import_place_rule(coalesce((select r.id from public.schedule_import_place_rules r where r.pattern = 'Matrix'), pg_temp.id('iplr_a')))$$, '^ERR 42501$', '^$'),
+  (223, 'save_import_kind_rule',       $$public.save_import_kind_rule(null, pg_temp.id('isrc_a'), 'exact', 'Matrix', 'game')$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
+  (224, 'delete_import_kind_rule',     $$public.delete_import_kind_rule(pg_temp.id('iknr_a'))$$, '^ERR 42501$', '^$'),
+  (225, 'confirm_import_removal',      $$public.confirm_import_removal(pg_temp.id('isrc_a'), 10)$$, '^ERR 42501$', '^ERR 55000$'),
+  (226, 'start_import_run',            $$public.start_import_run(pg_temp.id('isrc_a'), 'manual') ->> 'status'$$, '^ERR 42501$', '^started$'),
+  (227, 'import_schedule_status',      $$(select count(*) from public.import_schedule_status(pg_temp.id('loc_a1')))$$, '^ERR 42501$', '^2$'),
+  (228, 'set_import_source_status',    $$public.set_import_source_status(pg_temp.id('isrc_a'), 'paused')$$, '^ERR 42501$', '^$');
 -- bk_mx: a booking of the lane at A1 (far future) with a charge for cust_a and a price by hand, on no invoice (owner rights).
 insert into public.bookings (id, organization_id, location_id, space_id, title, kind, start_at, end_at, created_by_person_id,
                              client_submission_id)
@@ -1131,43 +1166,6 @@ values (pg_temp.id('bk_mx'), pg_temp.id('org_a'), pg_temp.id('loc_a1'), pg_temp.
         '2030-02-05 18:00-05', '2030-02-05 19:00-05', pg_temp.id('p_orgadmin_a'), pg_temp.id('bk_mx_csid'));
 insert into public.booking_charges (organization_id, location_id, booking_id, customer_id, amount_cents, price_source, priced_at)
 values (pg_temp.id('org_a'), pg_temp.id('loc_a1'), pg_temp.id('bk_mx'), pg_temp.id('cust_a'), 5000, 'manual', now());
-  -- Slice 5e (20261221000300): timesheets, payroll, PINs and kiosks (the org admin is a time_clock admin; staff A1 has a closed
-  -- punch tp_m_past in the ended pay period 2026-10-25 to 2026-11-07, inserted below; the Slice 5e rows: kiosk kiosk_a).
-  -- confirm_timesheet at aal2: allowed, then 22023 (the org admin has no hours in that period).
-  (140, 'time_clock_settings_get',       $$(select pay_period_kind from public.time_clock_settings_get(pg_temp.id('org_a')))$$, '^ERR 42501$', '^biweekly$'),
-  (141, 'set_time_clock_settings',       $$public.set_time_clock_settings(pg_temp.id('org_a'), 'biweekly', date '2026-01-04', 0, 2400)$$, '^ERR 42501$', '^$'),
-  (142, 'time_clock_location_settings_get', $$(select geo_mode from public.time_clock_location_settings_get(pg_temp.id('loc_a1')))$$, '^ERR 42501$', '^off$'),
-  (143, 'set_time_clock_location_settings', $$public.set_time_clock_location_settings(pg_temp.id('loc_a1'), 'off', 44.0, -93.0, 150, true)$$, '^ERR 42501$', '^$'),
-  (144, 'pay_period_for',                $$(select starts_on from public.pay_period_for(pg_temp.id('org_a'), date '2026-10-27'))$$, '^ERR 42501$', '^2026-10-25$'),
-  (145, 'pay_periods_near',              $$(select count(*) from public.pay_periods_near(pg_temp.id('org_a'), date '2026-10-27'))$$, '^ERR 42501$', '^[1-9][0-9]*$'),
-  (146, 'timesheet_summary',             $$(select count(*) from public.timesheet_summary(pg_temp.id('loc_a1'), date '2026-10-25'))$$, '^ERR 42501$', '^[1-9][0-9]*$'),
-  (147, 'timesheet_status',              $$(select status from public.timesheet_status(pg_temp.id('loc_a1'), pg_temp.id('p_staff_a1'), date '2026-10-25'))$$, '^ERR 42501$', '^open$'),
-  (148, 'timesheet_detail',              $$(select count(*) from public.timesheet_detail(pg_temp.id('loc_a1'), pg_temp.id('p_staff_a1'), date '2026-10-25'))$$, '^ERR 42501$', '^1$'),
-  (149, 'my_timesheets',                 $$(select count(*) from public.my_timesheets(date '2026-10-25'))$$, '^0$', '^[0-9]+$'),
-  (150, 'confirm_timesheet',             $$public.confirm_timesheet(pg_temp.id('loc_a1'), date '2026-10-25')$$, '^ERR 42501$', '^ERR 22023$'),
-  (151, 'approve_timesheet',             $$public.approve_timesheet(pg_temp.id('loc_a1'), pg_temp.id('p_staff_a1'), date '2026-10-25')$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
-  (152, 'approve_timesheets',            $$(select string_agg(result, ',') from public.approve_timesheets(pg_temp.id('loc_a1'), date '2026-10-25', array[pg_temp.id('p_staff_a1')]))$$, '^ERR 42501$', '^[a-z_]+$'),
-  (153, 'reopen_timesheet',              $$public.reopen_timesheet(pg_temp.id('loc_a1'), pg_temp.id('p_staff_a1'), date '2026-10-25', 'Matrix reopen')$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
-  (154, 'payroll_report',                $$(select count(*) from public.payroll_report(pg_temp.id('org_a'), null, date '2026-10-25'))$$, '^ERR 42501$', '^[1-9][0-9]*$'),
-  (155, 'set_my_time_clock_pin',         $$public.set_my_time_clock_pin(pg_temp.id('org_a'), '480213')$$, '^ERR 42501$', '^$'),
-  (156, 'my_time_clock_pin',             $$(select has_pin from public.my_time_clock_pin(pg_temp.id('org_a')))$$, '^(ERR 42501|false)$', '^true$'),
-  (157, 'clear_time_clock_pin',          $$public.clear_time_clock_pin(pg_temp.id('p_staff_a1'))$$, '^ERR 42501$', '^$'),
-  (158, 'time_clock_pin_people',         $$(select count(*) from public.time_clock_pin_people(pg_temp.id('loc_a1')))$$, '^ERR 42501$', '^[1-9][0-9]*$'),
-  (159, 'create_time_clock_kiosk',       $$(select kiosk_id from public.create_time_clock_kiosk(pg_temp.id('loc_a1'), 'Matrix kiosk'))$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
-  (160, 'time_clock_kiosks_list',        $$(select count(*) from public.time_clock_kiosks_list(pg_temp.id('loc_a1')))$$, '^ERR 42501$', '^[1-9][0-9]*$'),
-  (161, 'revoke_time_clock_kiosk',       $$public.revoke_time_clock_kiosk(pg_temp.id('kiosk_a'))$$, '^ERR 42501$', '^$'),
-  (162, 'unlock_time_clock_kiosk',       $$public.unlock_time_clock_kiosk((select k.id from public.time_clock_kiosks k where k.name = 'Matrix kiosk'))$$, '^ERR 42501$', '^$'),
-  -- Lane 10 (schedule imports, 20261224000100): facility_schedule admin (the status banner: view) at the source's location
-  (163, 'save_import_source',          $$public.save_import_source(null, pg_temp.id('loc_a1'), 'Matrix file', 'file')$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
-  (164, 'set_import_source_secret',    $$public.set_import_source_secret(pg_temp.id('isrc_a'), 'https://calendar.example.com/matrix.ics')$$, '^ERR 42501$', '^$'),
-  (165, 'save_import_place_rule',      $$public.save_import_place_rule(null, pg_temp.id('isrc_a'), 'exact', 'Matrix', pg_temp.id('space_imp_a'))$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
-  (166, 'delete_import_place_rule',    $$public.delete_import_place_rule(coalesce((select r.id from public.schedule_import_place_rules r where r.pattern = 'Matrix'), pg_temp.id('iplr_a')))$$, '^ERR 42501$', '^$'),
-  (167, 'save_import_kind_rule',       $$public.save_import_kind_rule(null, pg_temp.id('isrc_a'), 'exact', 'Matrix', 'game')$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
-  (168, 'delete_import_kind_rule',     $$public.delete_import_kind_rule(pg_temp.id('iknr_a'))$$, '^ERR 42501$', '^$'),
-  (169, 'confirm_import_removal',      $$public.confirm_import_removal(pg_temp.id('isrc_a'), 10)$$, '^ERR 42501$', '^ERR 55000$'),
-  (170, 'start_import_run',            $$public.start_import_run(pg_temp.id('isrc_a'), 'manual') ->> 'status'$$, '^ERR 42501$', '^started$'),
-  (171, 'import_schedule_status',      $$(select count(*) from public.import_schedule_status(pg_temp.id('loc_a1')))$$, '^ERR 42501$', '^2$'),
-  (172, 'set_import_source_status',    $$public.set_import_source_status(pg_temp.id('isrc_a'), 'paused')$$, '^ERR 42501$', '^$');
 insert into public.time_punches (id, organization_id, location_id, person_id, clock_in_at, clock_out_at, break_minutes, source, client_submission_id)
 values (pg_temp.id('tp_m_past'), pg_temp.id('org_a'), pg_temp.id('loc_a1'), pg_temp.id('p_staff_a1'), timestamptz '2026-10-27 09:00-04',
         timestamptz '2026-10-27 13:00-04', 0, 'app', gen_random_uuid());

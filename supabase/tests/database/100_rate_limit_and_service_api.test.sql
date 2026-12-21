@@ -5,9 +5,7 @@
 begin;
 -- Needed by `supabase test db` (a no-op if pgTAP is already there, as in scripts/db/test-local.sh).
 create extension if not exists pgtap with schema extensions;
-select plan(514);
-select plan(475);
-select plan(453);
+select plan(556);
 
 -- Independent of supabase/seed.sql: clear the mock Phase 2 business rows a seeded database may hold, so counts below see only this file's rows.
 -- Triggers are skipped (replica role) so neither the audit log nor the append-only guards see the cleanup; children go first.
@@ -545,6 +543,7 @@ from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc)
 set constraints public.billing_totals_match immediate;
 set constraints public.billing_totals_match deferred;
 -- END BILLING ROWS
+
 -- BEGIN SLICE 5E ROWS: byte-identical in every file that uses it (020, 050, 090, 100).
 -- Slice 5e rows: in each organization (A1, B1) the pay period settings, the location's clock settings (location check off,
 -- with a map point), one kiosk made by the organization admin, staff's confirmed timesheet for a far-future period with its
@@ -854,7 +853,7 @@ insert into public.outbox_events (id, organization_id, location_id, type, entity
                                            'person_id', pg_temp.id('p_staff_a1'), 'qualification_id', pg_temp.id('q_a'), 'expires_on', '2031-01-01', 'step', 30)),
   -- 20261222000300: the Phase 7c document doc_a of A1 (last valid day 2030-01-31; the documents admins at A1 are told)
   (pg_temp.id('ev_doc'), pg_temp.id('org_a'), pg_temp.id('loc_a1'), 'document.expiring', 'documents', pg_temp.id('doc_a'), pg_temp.id('ev_doc'),
-   jsonb_build_object('document_id', pg_temp.id('doc_a'), 'location_id', pg_temp.id('loc_a1'), 'expires_on', '2030-01-31', 'step', 30));
+   jsonb_build_object('document_id', pg_temp.id('doc_a'), 'location_id', pg_temp.id('loc_a1'), 'expires_on', '2030-01-31', 'step', 30)),
   -- 20261224000100: the A1 league feed failed (the facility_schedule admins at A1 are told)
   (pg_temp.id('ev_imp'), pg_temp.id('org_a'), pg_temp.id('loc_a1'), 'schedule_import.failed', 'schedule_import_sources', pg_temp.id('isrc_a'), pg_temp.id('ev_imp'), jsonb_build_object('source_id', pg_temp.id('isrc_a'), 'location_id', pg_temp.id('loc_a1'), 'run_id', pg_temp.id('irun_a'), 'status', 'failed'));
 update public.schedule_import_sources set last_status = 'failed', last_error = 'The feed could not be read.', consecutive_failures = 1, alerted_at = now()
@@ -955,19 +954,19 @@ insert into svc_calls values
   (65, 'worker_period_report_summary',  $$jsonb_typeof(public.worker_period_report_summary(pg_temp.id('ev_prr')))$$, false),
   (66, 'worker_send_period_report',     $$public.worker_send_period_report(pg_temp.id('ev_prr'), array[]::uuid[], 'Weekly report', null, '/app/reports')$$, false),
   -- 20261222000700 (records review fixes): who to tell about a first approval of an audit log deletion (cases in 700)
-  (67, 'worker_audit_destruction_recipients', $$(select count(*) from public.worker_audit_destruction_recipients(pg_temp.id('ev_a')))$$, false);
+  (67, 'worker_audit_destruction_recipients', $$(select count(*) from public.worker_audit_destruction_recipients(pg_temp.id('ev_a')))$$, false),
+  -- 20261223000100 (billing): the contract-invoice job (a far-past day: nothing is due, so it drafts nothing)
+  (68, 'make_contract_invoices',        $$public.make_contract_invoices(date '2000-01-01')$$, false),
+  -- 20261223000100 (billing review fixes, L5): the locations the job visits (none in this file: an empty list)
+  (69, 'billing_job_locations',         $$(select count(*) from public.billing_job_locations(10))$$, false),
   -- Lane 10 (20261224000100): the sync and the failure notification lookups. irun_a is finished, so the server key
   -- gets "not running" (55000) from import_run_secret and the stored answer from apply_import_run.
-  (55, 'import_run_secret',             $$public.import_run_secret(pg_temp.id('irun_a'))$$, false),
-  (56, 'apply_import_run',              $$public.apply_import_run(pg_temp.id('irun_a'), '[]'::jsonb, now(), now() + interval '1 day', false)$$, false),
-  (57, 'fail_import_run',               $$public.fail_import_run(pg_temp.id('irun_a'), 'matrix')$$, false),
-  (58, 'import_sources_due',            $$(select count(*) from public.import_sources_due(1))$$, false),
-  (59, 'worker_import_alert_for_event', $$(select count(*) from public.worker_import_alert_for_event(pg_temp.id('ev_imp')))$$, true),
-  (60, 'worker_import_alert_recipients', $$(select count(*) from public.worker_import_alert_recipients(pg_temp.id('ev_imp')))$$, true);
-  -- 20261223000100 (billing): the contract-invoice job (a far-past day: nothing is due, so it drafts nothing)
-  (55, 'make_contract_invoices',        $$public.make_contract_invoices(date '2000-01-01')$$, false),
-  -- 20261223000100 (billing review fixes, L5): the locations the job visits (none in this file: an empty list)
-  (56, 'billing_job_locations',         $$(select count(*) from public.billing_job_locations(10))$$, false);
+  (70, 'import_run_secret',             $$public.import_run_secret(pg_temp.id('irun_a'))$$, false),
+  (71, 'apply_import_run',              $$public.apply_import_run(pg_temp.id('irun_a'), '[]'::jsonb, now(), now() + interval '1 day', false)$$, false),
+  (72, 'fail_import_run',               $$public.fail_import_run(pg_temp.id('irun_a'), 'matrix')$$, false),
+  (73, 'import_sources_due',            $$(select count(*) from public.import_sources_due(1))$$, false),
+  (74, 'worker_import_alert_for_event', $$(select count(*) from public.worker_import_alert_for_event(pg_temp.id('ev_imp')))$$, true),
+  (75, 'worker_import_alert_recipients', $$(select count(*) from public.worker_import_alert_recipients(pg_temp.id('ev_imp')))$$, true);
 -- every one of them is in the call list (the catalog list minus the two grant-only ones)
 select is((select coalesce(string_agg(p.proname, ', ' order by p.proname), '') from pg_proc p
            where p.pronamespace = 'public'::regnamespace and has_function_privilege('service_role', p.oid, 'execute')

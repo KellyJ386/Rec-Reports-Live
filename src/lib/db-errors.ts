@@ -687,6 +687,7 @@ const TRIGGER_MESSAGES: ReadonlyArray<readonly [string, string]> = [
   [
     'this person cannot see reports at this location',
     'This person cannot see reports at this location.',
+  ],
   // Lane 10 (20261224000100): outside schedule imports. The names of sources and spaces appear
   // only in the two "as written" refusals below (mapDbError); no text repeats a link or a key.
   ['active net is not available yet', 'ACTIVE Net is not available yet.'],
@@ -731,6 +732,7 @@ const TRIGGER_MESSAGES: ReadonlyArray<readonly [string, string]> = [
   [
     'the source was paused or archived during the sync',
     'The source was paused or archived during the sync.',
+  ],
   // Billing review fixes (20261223000100, L6): a platform admin with no person in the organization.
   [
     'billing changes need a staff profile in this organization',
@@ -810,6 +812,7 @@ function clashText(message: string | null | undefined): string {
 
 /** "keep <kind> for at least <n> days": a keep period below the floor (slice 7a). */
 const KEEP_FLOOR = /^keep ([a-z ]{1,60}) for at least (\d{1,6}) days$/;
+
 /**
  * 22023 refusals of the billing functions (20261223000100). Their messages are already plain
  * sentences ("that is more than the balance of $50.00", "Court A has no price: ..."). They name an
@@ -853,6 +856,7 @@ function billingWritten(error: DbErrorLike): string | null {
   const sentence = text.charAt(0).toUpperCase() + text.slice(1);
   return /[.!?]$/.test(sentence) ? sentence : `${sentence}.`;
 }
+
 /** "you need to be at <location> to clock in": the check is on and the phone is outside the circle. */
 const NEED_TO_BE_AT = /^you need to be at (.{1,200}) to clock in$/;
 
@@ -892,6 +896,7 @@ export function mapDbError(
   const floor = KEEP_FLOOR.exec((error.message ?? '').trim());
   if (floor)
     return `Keep ${floor[1]} for at least ${Number(floor[2]).toLocaleString('en-US')} days.`;
+
   const needAt = NEED_TO_BE_AT.exec((error.message ?? '').trim());
   if (needAt) return `You need to be at ${needAt[1]} to clock in.`;
   const elsewhere = CLOCKED_IN_ELSEWHERE.exec((error.message ?? '').trim());
