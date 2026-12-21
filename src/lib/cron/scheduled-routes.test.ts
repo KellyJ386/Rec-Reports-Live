@@ -28,6 +28,7 @@ const hasRoute = (name: string) =>
 
 describe('scheduled job paths', () => {
   it('finds the nine jobs', () => {
+    expect(scheduled.size).toBeGreaterThanOrEqual(9);
     expect(scheduled.size).toBeGreaterThanOrEqual(8);
     expect(backups.size).toBe(9);
   });

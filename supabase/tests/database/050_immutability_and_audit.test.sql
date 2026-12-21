@@ -436,6 +436,30 @@ select pg_temp.id('wph_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.
        pg_temp.id(v.person), pg_temp.id('wph_csid_' || v.k), 'ready', 1000, now()
 from (values ('a', 'org_a', 'loc_a1', 'p_staff_a1'), ('b', 'org_b', 'loc_b1', 'p_staff_b1')) v (k, org, loc, person);
 -- END PHASE 4D ROWS
+-- BEGIN SCHEDULE IMPORT ROWS: byte-identical in every file that uses it (020, 050, 090, 100).
+-- Lane 10 rows: in each organization (A1, B1) its own space "Rink" (so native bookings of the other spaces stay
+-- free), one calendar feed source into it with one place rule, one kind rule and one finished run, written with
+-- the owner's rights (the API roles cannot write these tables). No secret.
+insert into public.spaces (id, organization_id, location_id, space_kind_id, name)
+select pg_temp.id(v.sp), pg_temp.id(v.org), pg_temp.id(v.loc), k.id, v.nm
+from (values ('space_imp_a', 'org_a', 'loc_a1', 'A1 Rink'), ('space_imp_b', 'org_b', 'loc_b1', 'B1 Rink')) v (sp, org, loc, nm)
+join public.space_kinds k on k.organization_id = pg_temp.id(v.org) and k.key = 'pool';
+insert into public.schedule_import_sources (id, organization_id, location_id, name, provider, default_space_id,
+                                            created_by_person_id)
+select pg_temp.id('isrc_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), 'League feed', 'ical_feed',
+       pg_temp.id('space_imp_' || v.k), pg_temp.id(v.person)
+from (values ('a', 'org_a', 'loc_a1', 'p_orgadmin_a'), ('b', 'org_b', 'loc_b1', 'p_orgadmin_b')) v (k, org, loc, person);
+insert into public.schedule_import_place_rules (id, organization_id, location_id, source_id, match_type, pattern, space_id)
+select pg_temp.id('iplr_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('isrc_' || v.k), 'contains', 'Rink',
+       pg_temp.id('space_imp_' || v.k)
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+insert into public.schedule_import_kind_rules (id, organization_id, location_id, source_id, match_type, pattern, kind)
+select pg_temp.id('iknr_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('isrc_' || v.k), 'prefix', 'Game', 'game'
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+insert into public.schedule_import_runs (id, organization_id, location_id, source_id, trigger, status, finished_at)
+select pg_temp.id('irun_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('isrc_' || v.k), 'cron', 'ok', now()
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+-- END SCHEDULE IMPORT ROWS
 
 -- BEGIN BILLING ROWS: byte-identical in every file that uses it (020, 050, 090, 100).
 -- Billing rows: in each organization (A1, B1) settings, a customer, a rate card, an active season contract, the Phase 5a series

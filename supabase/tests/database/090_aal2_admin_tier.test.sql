@@ -5,6 +5,7 @@
 begin;
 -- Needed by `supabase test db` (a no-op if pgTAP is already there, as in scripts/db/test-local.sh).
 create extension if not exists pgtap with schema extensions;
+select plan(410 + 18 * (select count(*)::int from pg_class c
 select plan(400 + 18 * (select count(*)::int from pg_class c
 select plan(390 + 18 * (select count(*)::int from pg_class c
   where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p') and (c.relname = 'organizations'
@@ -440,6 +441,30 @@ select pg_temp.id('wph_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.
        pg_temp.id(v.person), pg_temp.id('wph_csid_' || v.k), 'ready', 1000, now()
 from (values ('a', 'org_a', 'loc_a1', 'p_staff_a1'), ('b', 'org_b', 'loc_b1', 'p_staff_b1')) v (k, org, loc, person);
 -- END PHASE 4D ROWS
+-- BEGIN SCHEDULE IMPORT ROWS: byte-identical in every file that uses it (020, 050, 090, 100).
+-- Lane 10 rows: in each organization (A1, B1) its own space "Rink" (so native bookings of the other spaces stay
+-- free), one calendar feed source into it with one place rule, one kind rule and one finished run, written with
+-- the owner's rights (the API roles cannot write these tables). No secret.
+insert into public.spaces (id, organization_id, location_id, space_kind_id, name)
+select pg_temp.id(v.sp), pg_temp.id(v.org), pg_temp.id(v.loc), k.id, v.nm
+from (values ('space_imp_a', 'org_a', 'loc_a1', 'A1 Rink'), ('space_imp_b', 'org_b', 'loc_b1', 'B1 Rink')) v (sp, org, loc, nm)
+join public.space_kinds k on k.organization_id = pg_temp.id(v.org) and k.key = 'pool';
+insert into public.schedule_import_sources (id, organization_id, location_id, name, provider, default_space_id,
+                                            created_by_person_id)
+select pg_temp.id('isrc_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), 'League feed', 'ical_feed',
+       pg_temp.id('space_imp_' || v.k), pg_temp.id(v.person)
+from (values ('a', 'org_a', 'loc_a1', 'p_orgadmin_a'), ('b', 'org_b', 'loc_b1', 'p_orgadmin_b')) v (k, org, loc, person);
+insert into public.schedule_import_place_rules (id, organization_id, location_id, source_id, match_type, pattern, space_id)
+select pg_temp.id('iplr_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('isrc_' || v.k), 'contains', 'Rink',
+       pg_temp.id('space_imp_' || v.k)
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+insert into public.schedule_import_kind_rules (id, organization_id, location_id, source_id, match_type, pattern, kind)
+select pg_temp.id('iknr_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('isrc_' || v.k), 'prefix', 'Game', 'game'
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+insert into public.schedule_import_runs (id, organization_id, location_id, source_id, trigger, status, finished_at)
+select pg_temp.id('irun_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('isrc_' || v.k), 'cron', 'ok', now()
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+-- END SCHEDULE IMPORT ROWS
 
 -- BEGIN BILLING ROWS: byte-identical in every file that uses it (020, 050, 090, 100).
 -- Billing rows: in each organization (A1, B1) settings, a customer, a rate card, an active season contract, the Phase 5a series
@@ -1048,7 +1073,18 @@ values (pg_temp.id('org_a'), pg_temp.id('loc_a1'), pg_temp.id('bk_mx'), pg_temp.
   (159, 'create_time_clock_kiosk',       $$(select kiosk_id from public.create_time_clock_kiosk(pg_temp.id('loc_a1'), 'Matrix kiosk'))$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
   (160, 'time_clock_kiosks_list',        $$(select count(*) from public.time_clock_kiosks_list(pg_temp.id('loc_a1')))$$, '^ERR 42501$', '^[1-9][0-9]*$'),
   (161, 'revoke_time_clock_kiosk',       $$public.revoke_time_clock_kiosk(pg_temp.id('kiosk_a'))$$, '^ERR 42501$', '^$'),
-  (162, 'unlock_time_clock_kiosk',       $$public.unlock_time_clock_kiosk((select k.id from public.time_clock_kiosks k where k.name = 'Matrix kiosk'))$$, '^ERR 42501$', '^$');
+  (162, 'unlock_time_clock_kiosk',       $$public.unlock_time_clock_kiosk((select k.id from public.time_clock_kiosks k where k.name = 'Matrix kiosk'))$$, '^ERR 42501$', '^$'),
+  -- Lane 10 (schedule imports, 20261224000100): facility_schedule admin (the status banner: view) at the source's location
+  (163, 'save_import_source',          $$public.save_import_source(null, pg_temp.id('loc_a1'), 'Matrix file', 'file')$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
+  (164, 'set_import_source_secret',    $$public.set_import_source_secret(pg_temp.id('isrc_a'), 'https://calendar.example.com/matrix.ics')$$, '^ERR 42501$', '^$'),
+  (165, 'save_import_place_rule',      $$public.save_import_place_rule(null, pg_temp.id('isrc_a'), 'exact', 'Matrix', pg_temp.id('space_imp_a'))$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
+  (166, 'delete_import_place_rule',    $$public.delete_import_place_rule(coalesce((select r.id from public.schedule_import_place_rules r where r.pattern = 'Matrix'), pg_temp.id('iplr_a')))$$, '^ERR 42501$', '^$'),
+  (167, 'save_import_kind_rule',       $$public.save_import_kind_rule(null, pg_temp.id('isrc_a'), 'exact', 'Matrix', 'game')$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
+  (168, 'delete_import_kind_rule',     $$public.delete_import_kind_rule(pg_temp.id('iknr_a'))$$, '^ERR 42501$', '^$'),
+  (169, 'confirm_import_removal',      $$public.confirm_import_removal(pg_temp.id('isrc_a'), 10)$$, '^ERR 42501$', '^ERR 55000$'),
+  (170, 'start_import_run',            $$public.start_import_run(pg_temp.id('isrc_a'), 'manual') ->> 'status'$$, '^ERR 42501$', '^started$'),
+  (171, 'import_schedule_status',      $$(select count(*) from public.import_schedule_status(pg_temp.id('loc_a1')))$$, '^ERR 42501$', '^2$'),
+  (172, 'set_import_source_status',    $$public.set_import_source_status(pg_temp.id('isrc_a'), 'paused')$$, '^ERR 42501$', '^$');
 insert into public.time_punches (id, organization_id, location_id, person_id, clock_in_at, clock_out_at, break_minutes, source, client_submission_id)
 values (pg_temp.id('tp_m_past'), pg_temp.id('org_a'), pg_temp.id('loc_a1'), pg_temp.id('p_staff_a1'), timestamptz '2026-10-27 09:00-04',
         timestamptz '2026-10-27 13:00-04', 0, 'app', gen_random_uuid());

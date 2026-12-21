@@ -19,7 +19,7 @@ import {
 import { buildHref } from '@/lib/paging';
 import { addDays } from '@/lib/time';
 import { Icon } from '@/experiences/ui/icons';
-import { PageHeader, SectionTitle, StatusNote } from '@/experiences/ui/shell';
+import { AlertNote, PageHeader, SectionTitle, StatusNote } from '@/experiences/ui/shell';
 import { MonthGridView } from './month-view';
 import { DayGrid, KindLegend, LocationLinks, kindClass } from './ui';
 
@@ -39,6 +39,8 @@ export type FacilityViewProps = {
   /** The day view (day mode only). */
   layout: DayLayout | null;
   nowPct: number | null;
+  /** From import_schedule_status: a stale or failing outside schedule (never a name or an error). */
+  importBanner?: { tone: 'failed' | 'stale'; message: string } | null;
   /** The month grid (month mode only). */
   month: MonthDay<BookingRow>[][] | null;
   weekStartsOn: number;
@@ -103,6 +105,15 @@ export function FacilityView(p: FacilityViewProps) {
         path={PATH}
         params={{ date, view }}
       />
+      {p.importBanner ? (
+        p.importBanner.tone === 'failed' ? (
+          <AlertNote>{p.importBanner.message}</AlertNote>
+        ) : (
+          <p role="status" className="mb-4 rounded-xl bg-surface-2 px-4 py-3 text-sm font-semibold">
+            {p.importBanner.message}
+          </p>
+        )
+      ) : null}
       {p.added ? <StatusNote>Booked.</StatusNote> : null}
       {p.cancelled !== undefined && /^\d{1,4}$/.test(p.cancelled) ? (
         <StatusNote>
@@ -288,6 +299,16 @@ function BookingCard({
             {kindLabel(b.kind)}
           </span>
           <span className="text-muted">{spaceName(b.space_id)}</span>
+          {b.source === 'imported' ? (
+            <span className="rounded-full border border-line px-2 py-0.5 font-semibold">
+              Imported
+            </span>
+          ) : null}
+          {b.import_clash ? (
+            <span className="rounded-full bg-danger-soft px-2 py-0.5 font-semibold text-danger">
+              Clash
+            </span>
+          ) : null}
         </span>
       </span>
       <span className="grid place-items-center pr-3 text-muted">

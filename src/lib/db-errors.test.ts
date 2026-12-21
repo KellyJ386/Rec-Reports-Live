@@ -11,6 +11,17 @@ import {
   requireChanged,
 } from './db-errors';
 
+describe('mapDbError: schedule import removal waiver', () => {
+  it('shows both waiver refusals as written', () => {
+    const msg = 'The last sync would have removed 12 bookings. Confirm 12 or fewer.';
+    expect(mapDbError({ code: '22023', details: 'removal_waiver_too_big', message: msg })).toBe(
+      msg,
+    );
+    const none = 'The last sync was not held back for removals, so there is nothing to confirm.';
+    expect(mapDbError({ code: '55000', details: 'no_refused_removal', message: none })).toBe(none);
+  });
+});
+
 describe('mapDbError', () => {
   it('maps 42501 and RLS messages to a permission message', () => {
     expect(mapDbError({ code: '42501', message: 'x' })).toBe(DENIED_ERROR);
@@ -817,6 +828,108 @@ describe('mapDbError: equipment and maintenance (Phase 5b)', () => {
     expect(
       mapDbError({ code: '22023', message: 'invalid form fields', details: 'field 2: x' }),
     ).toBe('The form fields are not valid.');
+  });
+});
+
+describe('mapDbError: outside schedule imports', () => {
+  it('shows a write on an imported booking as the database wrote it, whatever the code text', () => {
+    expect(
+      mapDbError({
+        code: '42501',
+        message: 'This booking comes from an outside schedule. Change it there.',
+        details: 'imported_booking',
+      }),
+    ).toBe('This booking comes from an outside schedule. Change it there.');
+    expect(mapDbError({ code: '42501', message: 'x', details: 'imported_booking' })).toBe(
+      'This booking comes from an outside schedule. Change it there.',
+    );
+  });
+
+  it('shows a native booking on an imported space with the space and the source named', () => {
+    expect(
+      mapDbError({
+        code: '42501',
+        message: 'Main Rink gets its schedule from Town calendar. Book it there.',
+        details: 'imported_space',
+      }),
+    ).toBe('Main Rink gets its schedule from Town calendar. Book it there.');
+    // A blank or very long message never becomes the answer.
+    expect(mapDbError({ code: '42501', message: '', details: 'imported_space' })).toBe(
+      'This booking comes from an outside schedule. Change it there.',
+    );
+    expect(mapDbError({ code: '42501', message: 'x'.repeat(301), details: 'imported_space' })).toBe(
+      'This booking comes from an outside schedule. Change it there.',
+    );
+  });
+
+  it('an ordinary 42501 is still a plain refusal', () => {
+    expect(mapDbError({ code: '42501', message: 'not allowed' })).toBe(DENIED_ERROR);
+    expect(mapDbError({ code: '42501', message: 'x', details: 'something_else' })).toBe(
+      DENIED_ERROR,
+    );
+  });
+
+  it('shows the native-bookings-on-space refusal as written and the limits as sentences', () => {
+    expect(
+      mapDbError({
+        code: '23514',
+        message: 'Main Rink has 3 bookings made here. Cancel or move them first.',
+        details: 'native_bookings_on_space',
+      }),
+    ).toBe('Main Rink has 3 bookings made here. Cancel or move them first.');
+    expect(mapDbError({ code: '23514', message: 'x', details: 'too_many_import_sources' })).toBe(
+      'This location already has 10 schedule sources. Archive one first.',
+    );
+    expect(mapDbError({ code: '23514', message: 'x', details: 'too_many_import_rules' })).toMatch(
+      /200 rules/,
+    );
+  });
+
+  it('answers the per-person write limit with the too-fast sentence', () => {
+    expect(mapDbError({ code: 'PT429', message: 'too many' })).toBe(TOO_FAST_ERROR);
+  });
+
+  it('turns every plain 22023 text of the import functions into a sentence', () => {
+    const texts: [string, RegExp][] = [
+      ['ACTIVE Net is not available yet', /ACTIVE Net is not available/],
+      ['choose where the schedule comes from', /feed link, a file or DaySmart/],
+      ['look back 0 to 31 days', /0 to 31/],
+      ['look ahead 1 to 400 days', /1 to 400/],
+      ['a DaySmart company is only for DaySmart sources', /only for DaySmart/],
+      ['a DaySmart company has at most 100 characters', /100 characters/],
+      ['this source is archived', /archived/],
+      ['the kind of source cannot change', /cannot change/],
+      ['a source with that name already exists here', /already exists/],
+      ['a file source has no link or key', /file source/],
+      ['a calendar feed takes a link only', /link only/],
+      ['DaySmart takes a key and a secret, not a link', /key and a secret/],
+      ['enter the DaySmart key and secret', /DaySmart key and secret/],
+      ['add the calendar link', /feed link/],
+      ['the link is at most 2,000 characters', /too long/],
+      ['the link cannot contain spaces', /spaces/],
+      ['the link must start with https://', /https:\/\//],
+      ['the link has no address', /no address/],
+      ['the link cannot hold a user name or password', /user name/],
+      ['choose is, starts with or contains', /starts with/],
+      ['a pattern needs 1 to 200 characters', /1 to 200/],
+      ['the priority is 0 to 1000', /0 to 1000/],
+      ['choose how many bookings may be removed (1 to 5,000)', /5,000/],
+      ['this source reads a link, not a file', /link, not a file/],
+      ['upload a file for this source', /Upload a file/],
+      ['choose active, paused or archived', /paused/],
+      ['unknown space at this location', /not at this location/],
+      ['a rule like that already exists', /already exists/],
+    ];
+    for (const [message, expected] of texts) {
+      const mapped = mapDbError({ code: '22023', message });
+      expect(mapped, message).toMatch(expected);
+      expect(mapped, message).not.toBe('A value is not in the right format.');
+    }
+  });
+
+  it('never repeats a link a person typed', () => {
+    const link = 'https://calendar.example.com/private/abcdef/basic.ics';
+    expect(mapDbError({ code: '22023', message: `bad ${link}` })).not.toContain('example.com');
   });
 });
 

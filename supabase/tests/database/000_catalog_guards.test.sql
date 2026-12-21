@@ -403,7 +403,13 @@ select is((select coalesce(string_agg(sig, ', ' order by sig), '') from gf
                                  'timesheet_status', 'timesheet_detail', 'my_timesheets', 'confirm_timesheet', 'approve_timesheet',
                                  'approve_timesheets', 'reopen_timesheet', 'payroll_report', 'set_my_time_clock_pin',
                                  'my_time_clock_pin', 'clear_time_clock_pin', 'time_clock_pin_people', 'create_time_clock_kiosk',
-                                 'time_clock_kiosks_list', 'revoke_time_clock_kiosk', 'unlock_time_clock_kiosk')),
+                                 'time_clock_kiosks_list', 'revoke_time_clock_kiosk', 'unlock_time_clock_kiosk',
+                                 -- Lane 10 (schedule imports, 20261224000100): each checks sign-in and facility_schedule
+                                 -- admin (import_schedule_status: view) at the source's location in its body; no secret
+                                 -- is ever returned; start_import_run refuses 'cron' from a signed-in caller
+                                 'save_import_source', 'set_import_source_secret', 'set_import_source_status', 'save_import_place_rule',
+                                 'delete_import_place_rule', 'save_import_kind_rule', 'delete_import_kind_rule',
+                                 'confirm_import_removal', 'start_import_run', 'import_schedule_status')),
   '', 'only the reviewed SECURITY DEFINER functions in public are callable by authenticated through /rpc (add new ones here on purpose)');
 
 select is((select coalesce(string_agg(x, ', '), '') from unnest(array[
@@ -472,7 +478,11 @@ select is((select coalesce(string_agg(x, ', '), '') from unnest(array[
              'timesheet_status', 'timesheet_detail', 'my_timesheets', 'confirm_timesheet', 'approve_timesheet',
              'approve_timesheets', 'reopen_timesheet', 'payroll_report', 'set_my_time_clock_pin',
              'my_time_clock_pin', 'clear_time_clock_pin', 'time_clock_pin_people', 'create_time_clock_kiosk',
-             'time_clock_kiosks_list', 'revoke_time_clock_kiosk', 'unlock_time_clock_kiosk']) x
+             'time_clock_kiosks_list', 'revoke_time_clock_kiosk', 'unlock_time_clock_kiosk',
+             -- Lane 10 (20261224000100)
+             'save_import_source', 'set_import_source_secret', 'set_import_source_status', 'save_import_place_rule',
+             'delete_import_place_rule', 'save_import_kind_rule', 'delete_import_kind_rule',
+             'confirm_import_removal', 'start_import_run', 'import_schedule_status']) x
            where not exists (select 1 from gf where gf.nspname = 'public' and gf.proname = x and gf.prosecdef)),
   '', 'the /rpc allowlist has no stale entries');
 
@@ -533,6 +543,10 @@ insert into svc_only values
   ('public', 'flag_time_clock_exceptions'), ('public', 'worker_time_clock_for_event'), ('public', 'worker_time_clock_recipients'),
   -- Service-role lockdown (20261221000100): mock logins for scripts/seed-users.mjs (@example.com people only)
   ('public', 'worker_seed_login_candidates'),
+  -- Lane 10 (20261224000100): the sync (the feed link or key only while a run holds the lock) and the
+  -- failure notification lookups (ids and names only)
+  ('public', 'import_run_secret'), ('public', 'apply_import_run'), ('public', 'fail_import_run'),
+  ('public', 'import_sources_due'), ('public', 'worker_import_alert_for_event'), ('public', 'worker_import_alert_recipients');
   -- Billing (20261223000100): the contract-invoice job (drafts only; ids and amounts in its events)
   ('public', 'make_contract_invoices'),
   -- Billing review fixes (20261223000100, L5): the locations the job visits, one call per location
