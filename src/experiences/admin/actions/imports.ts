@@ -143,8 +143,12 @@ export async function setFeedLinkAction(
 ): Promise<AdminFormState> {
   const at = await sourceAt(formData);
   if (!at.ok) return at.state;
-  if (at.source.provider !== 'ical_feed') return refuse(formData, 'This source does not use a link.');
-  const result = await setFeedLink({ source_id: at.source.id, feed_url: str(formData, 'feed_url') });
+  if (at.source.provider !== 'ical_feed')
+    return refuse(formData, 'This source does not use a link.');
+  const result = await setFeedLink({
+    source_id: at.source.id,
+    feed_url: str(formData, 'feed_url'),
+  });
   if (result.ok) revalidate(at.source.id);
   return answer(formData, result, 'Link saved.');
 }
@@ -182,7 +186,11 @@ export async function setSourceStatusAction(
   return answer(
     formData,
     result,
-    status === 'archived' ? 'Archived. Its future bookings were removed.' : status === 'paused' ? 'Paused.' : 'Turned on.',
+    status === 'archived'
+      ? 'Archived. Its future bookings were removed.'
+      : status === 'paused'
+        ? 'Paused.'
+        : 'Turned on.',
   );
 }
 
@@ -268,9 +276,11 @@ export async function uploadFileAction(
 ): Promise<SyncState> {
   const at = await sourceAt(formData);
   if (!at.ok) return at.state;
-  if (at.source.provider !== 'file') return refuse(formData, 'This source reads a link, not a file.');
+  if (at.source.provider !== 'file')
+    return refuse(formData, 'This source reads a link, not a file.');
   const file = formData.get('file');
-  if (!(file instanceof File) || file.size === 0) return refuse(formData, 'Choose a file to import.');
+  if (!(file instanceof File) || file.size === 0)
+    return refuse(formData, 'Choose a file to import.');
   if (file.size > UPLOAD_ACTION_MAX_BYTES) {
     return refuse(formData, 'That file is larger than 2.9 MB. Split it into two files.');
   }
@@ -305,7 +315,8 @@ async function ruleBelongs(
   ruleId: string,
   type: RuleKind,
 ): Promise<boolean> {
-  const rows = type === 'place' ? await listPlaceRules(orgId, sourceId) : await listKindRules(orgId, sourceId);
+  const rows =
+    type === 'place' ? await listPlaceRules(orgId, sourceId) : await listKindRules(orgId, sourceId);
   return rows.ok && rows.data.some((r) => r.id === ruleId);
 }
 
@@ -384,4 +395,3 @@ export async function deleteKindRuleAction(
   if (result.ok) revalidate(at.source.id);
   return answer(formData, result, 'Deleted.');
 }
-

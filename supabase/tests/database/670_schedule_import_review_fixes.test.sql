@@ -228,7 +228,7 @@ insert into public.person_job_titles (id, organization_id, person_id, job_title_
 -- END SHARED FIXTURE
 
 -- ---------------------------------------------------------------------------
--- Helpers for this file (the same in 580, 590 and 600)
+-- Helpers for this file (the same in 640, 650 and 660)
 -- ---------------------------------------------------------------------------
 -- v: the value of an expression as text ('' for null / void), or 'ERR <sqlstate> <message>'.
 create function pg_temp.v(p_sql text) returns text language plpgsql as $f$
@@ -319,6 +319,11 @@ grant execute on function pg_temp.evs(text, text) to public;
 create function pg_temp.src(p_k text) returns public.schedule_import_sources language sql stable security definer
 set search_path = '' as $f$ select s from public.schedule_import_sources s where s.id = pg_temp.gid(p_k) $f$;
 grant execute on function pg_temp.src(text) to public;
+-- evid: the id of the one event of a type (and entity), with owner rights (service_role reads no table since 20261221000100).
+create function pg_temp.evid(p_type text, p_entity_id uuid default null) returns uuid language sql stable security definer
+set search_path = '' as $f$ select e.id from public.outbox_events e where e.type = p_type
+                          and (p_entity_id is null or e.entity_id = p_entity_id) $f$;
+grant execute on function pg_temp.evid(text, uuid) to public;
 
 
 delete from private.import_event_hours;
@@ -440,7 +445,7 @@ select is(public.create_booking_tasks(pg_temp.gid('m1_conf')), 1, 'and gets its 
 select is(pg_temp.sc(pg_temp.sync('src', pg_temp.base() || jsonb_build_array(pg_temp.ev('m1', -3, -2, 'rink', 'Game', 'game', 2)))), 'ok 0/1/0/0/0',
   'the feed moves it into the past');
 select pg_temp.act_as('postgres');
-insert into ids values ('m1_cancel', (select e.id from public.outbox_events e where e.type = 'booking.cancelled' and e.entity_id = (pg_temp.ib('m1')).id));
+insert into ids values ('m1_cancel', pg_temp.evid('booking.cancelled', (pg_temp.ib('m1')).id));
 select is((select (e.payload ->> 'imported') || ' ' || (e.payload ->> 'moved_to_past') || ' ' || ((e.payload ->> 'confirmed_event_id')::uuid = pg_temp.gid('m1_conf'))::text
            from public.outbox_events e where e.id = pg_temp.gid('m1_cancel')), 'true true true',
   'one booking.cancelled, imported, moved_to_past, naming its confirmation');
@@ -650,8 +655,7 @@ select pg_temp.act_as('u_manager_a1');
 select is(pg_temp.confirm(25), '', 'confirmed');
 select pg_temp.act_as('service_role');
 select is(pg_temp.sc(pg_temp.sync('src', pg_temp.base())), 'ok 0/0/25/0/0', 'the waiver lets the 25 go');
-select is((select count(*) from public.match_workflow_rules((select e.id from public.outbox_events e
-                                                               where e.type = 'booking.cancelled' and e.entity_id = (pg_temp.ib('w1')).id))), 1::bigint,
+select is((select count(*) from public.match_workflow_rules(pg_temp.evid('booking.cancelled', (pg_temp.ib('w1')).id))), 1::bigint,
   'a real cancellation still matches the workflow rule on booking.cancelled');
 select pg_temp.act_as('u_manager_a1');
 select is(pg_temp.confirm(25), 'ERR 55000 The last sync was not held back for removals, so there is nothing to confirm.', 'and is used up');

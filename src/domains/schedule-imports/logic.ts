@@ -299,14 +299,21 @@ export function importBanner(rows: readonly BannerRow[], nowMs: number): ImportB
 
 /** A source's state in a list: "Paused", "Failing", "Stale" or "Working"; "Not run yet" before a first run. */
 export function sourceState(
-  s: { status: string; last_status: string | null; last_synced_at: string | null; provider: string },
+  s: {
+    status: string;
+    last_status: string | null;
+    last_synced_at: string | null;
+    provider: string;
+  },
   nowMs: number,
 ): 'archived' | 'paused' | 'failing' | 'stale' | 'ok' | 'new' {
   if (s.status === 'archived') return 'archived';
   if (s.status === 'paused') return 'paused';
   if (s.last_status === 'failed' || s.last_status === 'refused') return 'failing';
   if (s.last_status === null && s.last_synced_at === null) return 'new';
-  if (isStale({ provider: s.provider as Provider, lastSyncedAt: s.last_synced_at }, new Date(nowMs))) {
+  if (
+    isStale({ provider: s.provider as Provider, lastSyncedAt: s.last_synced_at }, new Date(nowMs))
+  ) {
     return 'stale';
   }
   return 'ok';

@@ -611,14 +611,8 @@ const TRIGGER_MESSAGES: ReadonlyArray<readonly [string, string]> = [
   ['choose where the schedule comes from', 'Choose a feed link, a file or DaySmart.'],
   ['look back 0 to 31 days', 'Days back must be a number from 0 to 31.'],
   ['look ahead 1 to 400 days', 'Days ahead must be a number from 1 to 400.'],
-  [
-    'a daysmart company is only for daysmart sources',
-    'A company code is only for DaySmart.',
-  ],
-  [
-    'a daysmart company has at most 100 characters',
-    'The company code has at most 100 characters.',
-  ],
+  ['a daysmart company is only for daysmart sources', 'A company code is only for DaySmart.'],
+  ['a daysmart company has at most 100 characters', 'The company code has at most 100 characters.'],
   ['this source is archived', 'This source is archived. It cannot be changed.'],
   ['the kind of source cannot change', 'The kind of source cannot change. Add a new source.'],
   [
@@ -627,7 +621,10 @@ const TRIGGER_MESSAGES: ReadonlyArray<readonly [string, string]> = [
   ],
   ['a file source has no link or key', 'A file source has no link or key. Upload a file instead.'],
   ['a calendar feed takes a link only', 'A calendar feed takes a link only.'],
-  ['daysmart takes a key and a secret, not a link', 'DaySmart takes a key and a secret, not a link.'],
+  [
+    'daysmart takes a key and a secret, not a link',
+    'DaySmart takes a key and a secret, not a link.',
+  ],
   ['enter the daysmart key and secret', 'Enter the DaySmart key and secret.'],
   ['add the calendar link', 'Enter the feed link.'],
   ['the link is at most 2,000 characters', 'That link is too long.'],
@@ -649,7 +646,10 @@ const TRIGGER_MESSAGES: ReadonlyArray<readonly [string, string]> = [
   ['upload a file for this source', 'Upload a file for this source.'],
   ['choose active, paused or archived', 'Choose active, paused or archived.'],
   ['this import run is not running', 'That sync is no longer running.'],
-  ['the source was paused or archived during the sync', 'The source was paused or archived during the sync.'],
+  [
+    'the source was paused or archived during the sync',
+    'The source was paused or archived during the sync.',
+  ],
 ];
 
 const RULE_DETAIL_TEXT: Readonly<Record<string, string>> = {
@@ -695,9 +695,15 @@ const SHOW_AS_WRITTEN_DETAILS: ReadonlySet<string> = new Set([
  * never a title or a link; shown as the database wrote them.
  */
 /** Schedule imports: confirm_import_removal refusals ("Confirm N or fewer."). */
-const IMPORT_WAIVER_DETAILS: ReadonlySet<string> = new Set(['no_refused_removal', 'removal_waiver_too_big']);
+const IMPORT_WAIVER_DETAILS: ReadonlySet<string> = new Set([
+  'no_refused_removal',
+  'removal_waiver_too_big',
+]);
 
-const SHOW_AS_WRITTEN_DENIALS: ReadonlySet<string> = new Set(['imported_booking', 'imported_space']);
+const SHOW_AS_WRITTEN_DENIALS: ReadonlySet<string> = new Set([
+  'imported_booking',
+  'imported_space',
+]);
 const IMPORTED_BOOKING_ERROR = 'This booking comes from an outside schedule. Change it there.';
 
 /**

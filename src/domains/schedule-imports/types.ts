@@ -255,9 +255,7 @@ export type StartResult =
 /** `import_run_secret(p_run_id)`: a feed URL, or a DaySmart key pair. Never logged or returned. */
 /** `stopped`: the run was already failed by the database (source paused or archived, module off). */
 export type RunSecret =
-  | { feedUrl: string }
-  | { apiKey: string; apiSecret: string }
-  | { stopped: true };
+  { feedUrl: string } | { apiKey: string; apiSecret: string } | { stopped: true };
 
 /** The arguments of `apply_import_run` (snake_case there; the wiring converts). */
 export type ApplyArgs = {

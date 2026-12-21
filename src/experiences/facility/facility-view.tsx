@@ -20,7 +20,6 @@ import { buildHref } from '@/lib/paging';
 import { addDays } from '@/lib/time';
 import { Icon } from '@/experiences/ui/icons';
 import { AlertNote, PageHeader, SectionTitle, StatusNote } from '@/experiences/ui/shell';
-import { PageHeader, SectionTitle, StatusNote } from '@/experiences/ui/shell';
 import { MonthGridView } from './month-view';
 import { DayGrid, KindLegend, LocationLinks, kindClass } from './ui';
 

@@ -24,7 +24,13 @@ import { pinnedFetch, pinnedFetchBlockedByProxy } from '@/lib/net/pinned-fetch';
 import type { Database } from '@/lib/supabase/database.types';
 
 import { scrubSecrets } from './logic';
-import { runSync, sweepSources, type RunSyncOptions, type SweepResult, type SyncOutcome } from './sync-core';
+import {
+  runSync,
+  sweepSources,
+  type RunSyncOptions,
+  type SweepResult,
+  type SyncOutcome,
+} from './sync-core';
 import {
   BOOKING_KINDS,
   IMPORT_LIMITS,
@@ -181,7 +187,11 @@ export function parseApplyResult(raw: unknown, sentEvents: number): ApplyResult 
     return {
       refused: 'mass_removal',
       ...(wouldRemove !== undefined ? { wouldRemove } : {}),
-      ...(upcoming ? { upcoming: Number(upcoming[1]) } : wouldRemove !== undefined ? { upcoming: wouldRemove } : {}),
+      ...(upcoming
+        ? { upcoming: Number(upcoming[1]) }
+        : wouldRemove !== undefined
+          ? { upcoming: wouldRemove }
+          : {}),
     };
   }
   return {

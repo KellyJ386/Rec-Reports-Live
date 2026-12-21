@@ -6,7 +6,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
 vi.mock('@/lib/supabase/server', () => ({ createClient: vi.fn() }));
 
-const FEED_URL = 'https://calendar.example.com/private/abcdef0123456789/basic.ics?token=s3cr3t-token';
+const FEED_URL =
+  'https://calendar.example.com/private/abcdef0123456789/basic.ics?token=s3cr3t-token';
 const SOURCE = '11111111-1111-4111-8111-111111111111';
 const SPACE = '22222222-2222-4222-8222-222222222222';
 const RUN = '33333333-3333-4333-8333-333333333333';
@@ -33,7 +34,12 @@ vi.mock('@/lib/net/pinned-fetch', () => ({
   pinnedFetchBlockedByProxy: () => false,
   pinnedFetch: async () => {
     if (feedError) throw feedError;
-    return { body: new TextEncoder().encode(feedText), bytes: feedText.length, redirects: 0, headers: {} };
+    return {
+      body: new TextEncoder().encode(feedText),
+      bytes: feedText.length,
+      redirects: 0,
+      headers: {},
+    };
   },
 }));
 
@@ -71,7 +77,11 @@ const started = {
 
 function ics(): string {
   const start = new Date(Date.now() + 3 * 86_400_000);
-  const stamp = (d: Date) => d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+  const stamp = (d: Date) =>
+    d
+      .toISOString()
+      .replace(/[-:]/g, '')
+      .replace(/\.\d{3}/, '');
   return [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
@@ -130,7 +140,16 @@ describe('/api/cron/schedule-imports', () => {
       start_import_run: { data: started, error: null },
       import_run_secret: { data: { feed_url: FEED_URL }, error: null },
       apply_import_run: {
-        data: { status: 'ok', run_id: RUN, events_seen: 1, inserted: 1, updated: 0, removed: 0, skipped: 0, clashes: 0 },
+        data: {
+          status: 'ok',
+          run_id: RUN,
+          events_seen: 1,
+          inserted: 1,
+          updated: 0,
+          removed: 0,
+          skipped: 0,
+          clashes: 0,
+        },
         error: null,
       },
     };
@@ -149,7 +168,12 @@ describe('/api/cron/schedule-imports', () => {
     expect(apply.p_run_id).toBe(RUN);
     expect(apply.p_complete).toBe(true);
     expect(apply.p_events).toEqual([
-      expect.objectContaining({ uid: 'a@test', title: 'Adult Game', space_id: SPACE, kind: 'other' }),
+      expect.objectContaining({
+        uid: 'a@test',
+        title: 'Adult Game',
+        space_id: SPACE,
+        kind: 'other',
+      }),
     ]);
     // Nothing the job answers or logs holds the link.
     expect(JSON.stringify(body)).not.toContain('calendar.example.com');

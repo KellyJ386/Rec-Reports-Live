@@ -1,13 +1,12 @@
--- Lane 10 schedule imports (20261224000100_schedule_imports), part 3: the gates. A second apply of the same events
--- writes nothing (no booking or hold tuple changes, no event, no audit row, no task); one booking.confirmed of an
--- imported booking creates exactly one set of booking tasks (rule 6); a mass removal is refused, alerts once per
--- failure episode and is allowed once with a waiver; the worker lookups, the admin home count and the banner; the
--- sync lock (and an expired one), manual syncs and their 2-minute limit, a pause during a sync; import_sources_due;
--- archiving.
+-- Lane 10 schedule imports (20261224000100_schedule_imports), part 2: start_import_run, import_run_secret,
+-- apply_import_run and fail_import_run. Insert, update, a move that places the holds again, clashes flagged and not
+-- refused, an incomplete read that removes nothing, unreadable uids that are kept, the past never touched or announced,
+-- removal and revival, skipped and cut events, the empty-feed refusal, the 5,000-event cap, a finished run's stored
+-- answer, a plain error without the link, and organizations kept apart.
 begin;
 -- Needed by `supabase test db` (a no-op if pgTAP is already there, as in scripts/db/test-local.sh).
 create extension if not exists pgtap with schema extensions;
-select plan(73);
+select plan(78);
 
 
 -- Independent of supabase/seed.sql: clear the mock Phase 2 business rows a seeded database may hold, so counts below see only this file's rows.
@@ -227,7 +226,7 @@ insert into public.person_job_titles (id, organization_id, person_id, job_title_
 -- END SHARED FIXTURE
 
 -- ---------------------------------------------------------------------------
--- Helpers for this file (the same in 580, 590 and 600)
+-- Helpers for this file (the same in 640, 650 and 660)
 -- ---------------------------------------------------------------------------
 -- v: the value of an expression as text ('' for null / void), or 'ERR <sqlstate> <message>'.
 create function pg_temp.v(p_sql text) returns text language plpgsql as $f$
@@ -318,255 +317,244 @@ grant execute on function pg_temp.evs(text, text) to public;
 create function pg_temp.src(p_k text) returns public.schedule_import_sources language sql stable security definer
 set search_path = '' as $f$ select s from public.schedule_import_sources s where s.id = pg_temp.gid(p_k) $f$;
 grant execute on function pg_temp.src(text) to public;
+-- evid: the id of the one event of a type (and entity), with owner rights (service_role reads no table since 20261221000100).
+create function pg_temp.evid(p_type text, p_entity_id uuid default null) returns uuid language sql stable security definer
+set search_path = '' as $f$ select e.id from public.outbox_events e where e.type = p_type
+                          and (p_entity_id is null or e.entity_id = p_entity_id) $f$;
+grant execute on function pg_temp.evid(text, uuid) to public;
 
--- Spaces of this file at A1: Rink (the League feed's default space). Two task templates for games at A1.
+-- Spaces of this file at A1: Rink with Rink Half under it, and Ice 2. The League feed imports into Rink (its default
+-- space), Rink Half and Ice 2 (place rules). B1: B Rink, for org B's own feed.
 insert into public.spaces (id, organization_id, location_id, space_kind_id, name)
-select pg_temp.id('rink'), pg_temp.id('org_a'), pg_temp.id('loc_a1'), k.id, 'Rink'
+select pg_temp.id(v.k), pg_temp.id(v.org), pg_temp.id(v.loc), k.id, v.nm
+from (values ('rink', 'org_a', 'loc_a1', 'Rink'), ('ice2', 'org_a', 'loc_a1', 'Ice 2'), ('rink_b', 'org_b', 'loc_b1', 'B Rink')) v (k, org, loc, nm)
+join public.space_kinds k on k.organization_id = pg_temp.id(v.org) and k.key = 'pool';
+insert into public.spaces (id, organization_id, location_id, space_kind_id, parent_space_id, name)
+select pg_temp.id('rink_half'), pg_temp.id('org_a'), pg_temp.id('loc_a1'), k.id, pg_temp.id('rink'), 'Rink Half'
 from public.space_kinds k where k.organization_id = pg_temp.id('org_a') and k.key = 'pool';
-insert into public.task_templates (id, organization_id, location_id, title, default_priority) values
-  (pg_temp.id('tt_nets'), pg_temp.id('org_a'), pg_temp.id('loc_a1'), 'Set up nets', 'high'),
-  (pg_temp.id('tt_sweep'), pg_temp.id('org_a'), null, 'Sweep the floor', 'normal');
+
 select pg_temp.act_as('u_manager_a1');
-insert into ids values
-  ('btt_nets', public.save_booking_task_template(pg_temp.id('loc_a1'), 'game', pg_temp.id('tt_nets'), 'before_start', 45)),
-  ('btt_sweep', public.save_booking_task_template(pg_temp.id('loc_a1'), 'game', pg_temp.id('tt_sweep'), 'after_end', 15)),
-  ('src', public.save_import_source(null, pg_temp.id('loc_a1'), 'League', 'ical_feed', pg_temp.id('rink')));
-select is(pg_temp.v(format('public.set_import_source_secret(%L, %L)', pg_temp.gid('src'), 'https://calendar.example.com/league.ics')), '',
-  'manager A1 sets up the League feed into Rink, and two booking tasks for games');
-insert into ids values ('kr', public.save_import_kind_rule(null, pg_temp.gid('src'), 'prefix', 'Game', 'game'));
-
-select pg_temp.act_as('postgres');
--- the feed of this file: a game, a practice, a practice that clashes with it, and one last week
-create function pg_temp.feed() returns jsonb language sql stable as $f$
-  select jsonb_build_array(pg_temp.ev('g1', 24, 26, 'rink', 'Game: Hawks v Owls', 'game'),
-                           pg_temp.ev('g2', 30, 31, 'rink', 'Practice'),
-                           pg_temp.ev('c1', 30.5, 31.5, 'rink', 'Practice overlap'),
-                           pg_temp.ev('p1', -48, -47, 'rink', 'Last week'))
-$f$;
-grant execute on function pg_temp.feed() to public;
--- the feed with 25 more games far ahead
-create function pg_temp.big_feed() returns jsonb language sql stable as $f$
-  select pg_temp.feed() || (select jsonb_agg(pg_temp.ev('m' || g, 100 + 3 * g, 101 + 3 * g, 'rink', 'Game ' || g) order by g)
-                           from generate_series(1, 25) g)
-$f$;
-grant execute on function pg_temp.big_feed() to public;
--- the state a second apply must not touch: every imported booking's tuple (ctid changes on any write), its holds' tuples,
--- the events and the audit rows of bookings and holds.
-create function pg_temp.state() returns text language sql stable security definer set search_path = '' as $f$
-  select concat_ws(' | ',
-    (select string_agg(b.id::text || '@' || b.ctid::text, ',' order by b.id) from public.bookings b where b.import_source_id = pg_temp.gid('src')),
-    (select string_agg(h.id::text || '@' || h.ctid::text, ',' order by h.id) from public.booking_space_holds h
-     join public.bookings b on b.id = h.booking_id where b.import_source_id = pg_temp.gid('src')),
-    (select count(*)::text from public.outbox_events),
-    (select count(*)::text from public.audit_log a where a.table_name in ('bookings', 'booking_space_holds')),
-    (select count(*)::text from public.tasks))
-$f$;
-grant execute on function pg_temp.state() to public;
+insert into ids values ('src', public.save_import_source(null, pg_temp.id('loc_a1'), 'League', 'ical_feed', pg_temp.id('rink')));
+select is(pg_temp.v(format('public.set_import_source_secret(%L, %L)', pg_temp.gid('src'), 'https://calendar.example.com/league/t0ken.ics')), '',
+  'manager A1 sets up the League feed into Rink, with place rules onto Ice 2 and Rink Half');
+insert into ids values ('pr_ice2', public.save_import_place_rule(null, pg_temp.gid('src'), 'exact', 'Ice 2', pg_temp.id('ice2'))),
+                       ('pr_half', public.save_import_place_rule(null, pg_temp.gid('src'), 'prefix', 'Half', pg_temp.id('rink_half')));
+select pg_temp.act_as('u_orgadmin_b');
+insert into ids values ('src_b', public.save_import_source(null, pg_temp.id('loc_b1'), 'B League', 'ical_feed', pg_temp.id('rink_b')));
+select is(pg_temp.v(format('public.set_import_source_secret(%L, %L)', pg_temp.gid('src_b'), 'https://calendar.example.com/b/t0ken.ics')), '',
+  'org admin B sets up a feed into B Rink');
 
 -- ===========================================================================
--- Gate 1: a second apply of the same events changes nothing
+-- start_import_run and import_run_secret
 -- ===========================================================================
 select pg_temp.act_as('service_role');
-select is(pg_temp.sc(pg_temp.sync('src', pg_temp.feed())), 'ok 4/0/0/0/1', 'the first sync imports four bookings, one flagged as a clash');
-select pg_temp.act_as('postgres');
-insert into ids values ('ev_g1', (pg_temp.ib('g1')).confirmed_event_id);
-create temp table snap as select pg_temp.state() as s;
-select pg_temp.act_as('service_role');
-select is(pg_temp.sc(pg_temp.sync('src', pg_temp.feed())), 'ok 0/0/0/0/1', 'gate: the same events again: nothing inserted, updated or removed');
-select pg_temp.act_as('postgres');
-select is(pg_temp.state(), (select s from snap), 'gate: no booking or hold was written, no event or audit row added, no task made');
-select pg_temp.act_as('service_role');
-select is(pg_temp.sc(pg_temp.sync('src', pg_temp.feed())), 'ok 0/0/0/0/1', 'gate: and a third time');
-select pg_temp.act_as('postgres');
-select is(pg_temp.state(), (select s from snap), 'gate: still nothing written');
-select is(pg_temp.evs('booking.confirmed', 'g1'), 1::bigint, 'gate: g1 still has exactly one booking.confirmed');
-select is((select count(*) from public.booking_space_holds h join public.bookings b on b.id = h.booking_id where b.import_source_id = pg_temp.gid('src')),
-  3::bigint, 'gate: three holds in all (g1, g2 and p1; c1 is flagged and holds nothing), no new ones');
-select is((select count(*) from public.schedule_import_runs r where r.source_id = pg_temp.gid('src') and r.status = 'ok'), 3::bigint,
-  'each sync is recorded as a run');
+insert into ids values ('run1', (public.start_import_run(pg_temp.gid('src'), 'cron') ->> 'run_id')::uuid);
+select ok(pg_temp.gid('run1') is not null, 'the server key starts a cron sync of the feed');
+select is(public.start_import_run(pg_temp.gid('src'), 'cron') ->> 'status', 'locked', 'a second start while it runs is locked');
+select cmp_ok((public.start_import_run(pg_temp.gid('src'), 'cron') ->> 'retry_after_seconds')::int, '>', 500, 'and says when to try again');
+select is(public.start_import_run(gen_random_uuid(), 'cron') ->> 'status', 'not_found', 'an unknown source is not found');
+select is(pg_temp.v(format('public.start_import_run(%L, %L)', pg_temp.gid('src'), 'manual')), 'ERR 42501 not allowed',
+  'the server key may start cron syncs only');
+select is(public.import_run_secret(pg_temp.gid('run1')), '{"feed_url": "https://calendar.example.com/league/t0ken.ics"}'::jsonb,
+  'while the run holds the lock, import_run_secret gives the link');
+select is(pg_temp.v(format('public.apply_import_run(%L, %L::jsonb, %L, %L, true)', pg_temp.gid('run1'), '[]', pg_temp.t(10), pg_temp.t(5))),
+  'ERR 22023 invalid window', 'a window that ends before it starts is refused');
+select is(pg_temp.v(format('public.apply_import_run(%L, %L::jsonb, %L, %L, true)', pg_temp.gid('run1'), '{}', pg_temp.t(-168), pg_temp.t(4320))),
+  'ERR 22023 events must be a list', 'events that are not a list are refused');
 
 -- ===========================================================================
--- Gate 2: one booking.confirmed creates exactly one set of booking tasks (rule 6)
+-- Insert
 -- ===========================================================================
-select pg_temp.act_as('service_role');
-select is(public.create_booking_tasks(pg_temp.gid('ev_g1')), 2, 'gate: the handler makes the two game tasks for the imported game');
-select is(public.create_booking_tasks(pg_temp.gid('ev_g1')), 2, 'gate: run again, still the same two');
+select is(pg_temp.sc(public.apply_import_run(pg_temp.gid('run1'),
+  jsonb_build_array(pg_temp.ev('g1', 24, 26, 'rink', 'Game: Hawks v Owls', 'game', p_place => 'Main Rink'),
+                    pg_temp.ev('g2', 30, 31, 'ice2', 'Practice', null, p_place => 'Ice 2'),
+                    pg_temp.ev('p1', -48, -47, 'rink', 'Last week')),
+  pg_temp.t(-168), pg_temp.t(4320), true)), 'ok 3/0/0/0/0', 'the first apply inserts three bookings');
+select is(pg_temp.v(format('public.import_run_secret(%L)', pg_temp.gid('run1'))), 'ERR 55000 this import run is not running',
+  'once it finished, import_run_secret refuses');
 select pg_temp.act_as('postgres');
-select is(pg_temp.ocnt('tasks', format('source_event_id = %L', pg_temp.gid('ev_g1'))), 2::bigint, 'gate: exactly two tasks exist for that event');
-select is((select count(*) from public.tasks t join public.bookings b on b.confirmed_event_id = t.source_event_id
-           where b.import_source_id = pg_temp.gid('src')), 2::bigint, 'and no other imported booking made any (practices have none)');
-select pg_temp.act_as('service_role');
-select is(pg_temp.sc(pg_temp.sync('src', pg_temp.feed())), 'ok 0/0/0/0/1', 'another sync of the same feed');
-select pg_temp.act_as('postgres');
-select is((select count(*) from public.tasks t join public.bookings b on b.confirmed_event_id = t.source_event_id
-           where b.import_source_id = pg_temp.gid('src')), 2::bigint, 'gate: makes no event and so no task');
+select is(pg_temp.v(format($$(select status from public.schedule_import_runs where id = %L)$$, pg_temp.gid('run1'))), 'ok', 'the run finished ok');
+select is(((pg_temp.src('src')).lock_run_id is null and (pg_temp.src('src')).last_status = 'ok' and (pg_temp.src('src')).last_synced_at is not null),
+  true, 'the lock is released and the source records the success');
+select is(((pg_temp.ib('g1')).source, (pg_temp.ib('g1')).created_by_person_id, (pg_temp.ib('g1')).kind, (pg_temp.ib('g1')).title,
+           (pg_temp.ib('g1')).import_place, (pg_temp.ib('g1')).import_clash, (pg_temp.ib('g1')).status)::text,
+  '(imported,,game,"Game: Hawks v Owls","Main Rink",f,confirmed)', 'g1 is an imported game with no author, its place kept');
+select is((pg_temp.ib('g2')).kind, 'other', 'g2 takes the source''s default kind');
+select is(pg_temp.holds('g1'), 2::bigint, 'g1 holds Rink and Rink Half (ADR-0006)');
+select is(pg_temp.holds('g2'), 1::bigint, 'g2 holds Ice 2');
+select is(pg_temp.evs('booking.confirmed', 'g1'), 1::bigint, 'g1 has one booking.confirmed');
+insert into ids values ('g2_ev1', (pg_temp.ib('g2')).confirmed_event_id);
+select is((pg_temp.ib('g1')).confirmed_event_id, pg_temp.evid('booking.confirmed', (pg_temp.ib('g1')).id),
+  'recorded as its confirmation');
+select is((select (e.payload ->> 'imported') || ' ' || (e.payload ? 'title')::text || ' ' || (e.payload ? 'place')::text || ' ' || coalesce(e.payload ->> 'actor_person_id', '-')
+           from public.outbox_events e where e.type = 'booking.confirmed' and e.entity_id = (pg_temp.ib('g1')).id), 'true false false -',
+  'its payload says imported and holds no title, no place and no person');
+select is(pg_temp.evs('booking.confirmed', 'p1'), 0::bigint, 'a booking in the past gets no event');
+select is((pg_temp.ib('p1')).confirmed_event_id, null, 'nor a confirmation');
 
 -- ===========================================================================
--- Gate 3: a mass removal is refused, alerts once, and is allowed once with a waiver
+-- Update, move, clash
 -- ===========================================================================
 select pg_temp.act_as('service_role');
-select is(pg_temp.sc(pg_temp.sync('src', pg_temp.big_feed())), 'ok 25/0/0/0/1', '25 more games are imported');
+select is(pg_temp.sc(pg_temp.sync('src', jsonb_build_array(
+    pg_temp.ev('g1', 24, 26, 'rink', 'Game: Hawks v Eagles', 'game', p_place => 'Main Rink'),
+    pg_temp.ev('g2', 30, 31, 'ice2', 'Practice', null, p_place => 'Ice 2'),
+    pg_temp.ev('p1', -48, -47, 'rink', 'Last week')))), 'ok 0/1/0/0/0', 'a changed title updates one booking');
 select pg_temp.act_as('postgres');
-create temp table evn as select count(*) as n from public.outbox_events;
-select pg_temp.act_as('service_role');
-select is(pg_temp.sync('src', pg_temp.feed()) - 'run_id' - 'error',
-  '{"status": "refused", "events_seen": 4, "inserted": 0, "updated": 0, "removed": 0, "skipped": 0, "clashes": 0, "refused_removals": 25}'::jsonb,
-  'gate: a sync that would remove 25 of 28 upcoming bookings is refused');
-select pg_temp.act_as('postgres');
-select is(pg_temp.ocnt('bookings', format($$import_source_id = %L and status = 'confirmed' and start_at > now()$$, pg_temp.gid('src'))), 28::bigint,
-  'gate: nothing was removed');
-select is((select count(*) from public.outbox_events) - (select n from evn), 1::bigint, 'gate: the refusal wrote one event and nothing else');
-select is((select string_agg(k, ',' order by k) from public.outbox_events e, jsonb_object_keys(e.payload) k where e.type = 'schedule_import.failed'),
-  'location_id,run_id,source_id,status', 'schedule_import.failed carries ids and a status only');
-select is((select e.payload ->> 'status' from public.outbox_events e where e.type = 'schedule_import.failed'), 'refused', 'its status is refused');
-select matches((pg_temp.src('src')).last_error, '^This sync would remove 25 of 28 upcoming bookings, so nothing was changed\.', 'the source says why');
-select pg_temp.act_as('service_role');
-select is(pg_temp.sync('src', pg_temp.feed()) ->> 'status', 'refused', 'refused again');
-select pg_temp.act_as('postgres');
-select is(pg_temp.ocnt('outbox_events', $$type = 'schedule_import.failed'$$), 1::bigint, 'gate: a failure episode alerts once');
-select is((pg_temp.src('src')).consecutive_failures, 2, 'two failures in a row');
+select is((pg_temp.ib('g1')).title, 'Game: Hawks v Eagles', 'g1 has its new title');
+select is(pg_temp.evs('booking.rescheduled', 'g1') + pg_temp.evs('booking.confirmed', 'g1'), 1::bigint, 'a title change emits nothing new');
+select is(pg_temp.holds('g1'), 2::bigint, 'and keeps its holds');
 
--- who is told, and the admin home
 select pg_temp.act_as('service_role');
-select is((select row(x.source_name, x.location_name, x.last_status)::text from public.worker_import_alert_for_event(
-             (select e.id from public.outbox_events e where e.type = 'schedule_import.failed')) x), '(League,"A1 Arena",refused)',
-  'the worker reads the source and location names for the title');
-select is((select string_agg(r.person_id::text || ':' || r.reason, ',' order by r.person_id) from public.worker_import_alert_recipients(
-             (select e.id from public.outbox_events e where e.type = 'schedule_import.failed')) r),
-  (select string_agg(x::text || ':facility_admin', ',' order by x) from unnest(array[pg_temp.id('p_orgadmin_a'), pg_temp.id('p_locadmin_a1'), pg_temp.id('p_manager_a1')]) x),
-  'the facility_schedule admins of A1 are told (org admin A, location admin A1, manager A1), not staff');
-select pg_temp.act_as('u_manager_a1');
-select is((select a.import_sources_failing from public.admin_attention(pg_temp.id('loc_a1')) a), 1::bigint, 'the admin home counts one failing source at A1');
+select is(pg_temp.sc(pg_temp.sync('src', jsonb_build_array(
+    pg_temp.ev('g1', 27, 28, 'ice2', 'Game: Hawks v Eagles', 'game', 24, 'Ice 2'),
+    pg_temp.ev('g2', 30, 31, 'ice2', 'Practice', null, p_place => 'Ice 2'),
+    pg_temp.ev('p1', -48, -47, 'rink', 'Last week')))), 'ok 0/1/0/0/0', 'g1 moves to Ice 2 three hours later (same occurrence)');
+select pg_temp.act_as('postgres');
+select is(((pg_temp.ib('g1')).space_id = pg_temp.id('ice2') and (pg_temp.ib('g1')).start_at = pg_temp.t(27)), true, 'it is on Ice 2 at the new time');
+select is(pg_temp.holds('g1'), 1::bigint, 'its holds are placed again: Ice 2 only');
+select is((select count(*) from public.booking_space_holds h where h.booking_id = (pg_temp.ib('g1')).id and h.space_id in (pg_temp.id('rink'), pg_temp.id('rink_half'))),
+  0::bigint, 'none left on Rink or Rink Half');
+select is(pg_temp.evs('booking.rescheduled', 'g1'), 1::bigint, 'one booking.rescheduled');
+select is((select (e.payload ->> 'previous_space_id')::uuid = pg_temp.id('rink') and (e.payload ->> 'imported')::boolean
+           from public.outbox_events e where e.type = 'booking.rescheduled' and e.entity_id = (pg_temp.ib('g1')).id), true,
+  'with the previous space, marked imported');
+select matches(pg_temp.v(pg_temp.bk('rink', 'Native', 24, 26)), '^ERR 42501', 'Rink is still an imported space (no native booking)');
+
+select pg_temp.act_as('service_role');
+select is(pg_temp.sc(pg_temp.sync('src', jsonb_build_array(
+    pg_temp.ev('g1', 27, 28, 'ice2', 'Game: Hawks v Eagles', 'game', 24, 'Ice 2'),
+    pg_temp.ev('g2', 30, 31, 'ice2', 'Practice', null, p_place => 'Ice 2'),
+    pg_temp.ev('c1', 30.5, 31.5, 'ice2', 'Overlap'),
+    pg_temp.ev('c2', 27.5, 28.5, 'rink_half', 'Half overlap'),
+    pg_temp.ev('c3', 27.5, 28.5, 'rink', 'Parent overlap'),
+    pg_temp.ev('p1', -48, -47, 'rink', 'Last week')))), 'ok 3/0/0/0/2',
+  'bookings that clash with other imported ones are imported and flagged, not refused');
+select pg_temp.act_as('postgres');
+select is(((pg_temp.ib('c1')).status, (pg_temp.ib('c1')).import_clash, pg_temp.holds('c1'))::text, '(confirmed,t,0)', 'c1 is confirmed, flagged, with no holds');
+select is(pg_temp.holds('g2'), 1::bigint, 'g2 keeps its hold');
+select is((pg_temp.holds('c2'), pg_temp.holds('c3'), (pg_temp.ib('c3')).import_clash)::text, '(1,0,t)',
+  'c2 holds Rink Half; c3 on Rink at the same time clashes with its child and is flagged');
+select is(pg_temp.evs('booking.confirmed', 'c1'), 1::bigint, 'a flagged booking still gets its booking.confirmed');
+
+-- ===========================================================================
+-- Removals: incomplete reads, unreadable uids, the past
+-- ===========================================================================
+select pg_temp.act_as('service_role');
+select is(pg_temp.sc(pg_temp.sync('src', jsonb_build_array(pg_temp.ev('c1', 30.5, 31.5, 'ice2', 'Overlap')), false)), 'ok 0/0/0/0/1',
+  'an incomplete read removes nothing');
+select is(pg_temp.sc(pg_temp.sync('src', jsonb_build_array(pg_temp.ev('c1', 30.5, 31.5, 'ice2', 'Overlap'), pg_temp.ev('c2', 27.5, 28.5, 'rink_half', 'Half overlap'),
+                                                           pg_temp.ev('c3', 27.5, 28.5, 'rink', 'Parent overlap')),
+                                  true, array['g1'])), 'ok 0/0/1/0/2',
+  'a complete read that could not read g1 removes only g2');
+select pg_temp.act_as('postgres');
+select is(((pg_temp.ib('g1')).status, (pg_temp.ib('g2')).status, (pg_temp.ib('p1')).status)::text, '(confirmed,cancelled,confirmed)',
+  'g1 (unreadable) stays, g2 is cancelled, and p1 (in the past) is never removed');
+select is(pg_temp.evs('booking.cancelled', 'g2'), 1::bigint, 'g2 has one booking.cancelled');
+select is(pg_temp.holds('g2'), 0::bigint, 'and no active hold');
+select is((pg_temp.ib('g2')).cancelled_by_person_id, null, 'cancelled by the sync, not a person');
+
+select pg_temp.act_as('service_role');
+select is(pg_temp.sc(pg_temp.sync('src', jsonb_build_array(pg_temp.ev('c1', 30.5, 31.5, 'ice2', 'Overlap'), pg_temp.ev('c2', 27.5, 28.5, 'rink_half', 'Half overlap'),
+                                                           pg_temp.ev('c3', 27.5, 28.5, 'rink', 'Parent overlap')))), 'ok 0/1/1/0/1',
+  'without g1 it is removed, and c1 (its clash with g2 gone) gets its hold');
+select pg_temp.act_as('postgres');
+select is(((pg_temp.ib('c1')).import_clash, pg_temp.holds('c1'))::text, '(f,1)', 'c1 is no longer flagged and holds Ice 2');
+select is((pg_temp.ib('g1')).status, 'cancelled', 'g1 is cancelled');
+
+-- revival
+select pg_temp.act_as('service_role');
+select is(pg_temp.sc(pg_temp.sync('src', jsonb_build_array(pg_temp.ev('c1', 30.5, 31.5, 'ice2', 'Overlap'), pg_temp.ev('c2', 27.5, 28.5, 'rink_half', 'Half overlap'),
+                                                           pg_temp.ev('c3', 27.5, 28.5, 'rink', 'Parent overlap'),
+                                                           pg_temp.ev('g2', 30, 31, 'ice2', 'Practice', null, p_place => 'Ice 2')))), 'ok 0/1/0/0/2',
+  'g2 comes back: confirmed again, but now c1 holds Ice 2 then, so g2 is flagged');
+select pg_temp.act_as('postgres');
+select is(((pg_temp.ib('g2')).status, (pg_temp.ib('g2')).import_clash, pg_temp.holds('g2'))::text, '(confirmed,t,0)', 'g2 is confirmed and flagged');
+select is(pg_temp.evs('booking.confirmed', 'g2'), 2::bigint, 'with a second booking.confirmed');
+select is((pg_temp.ib('g2')).confirmed_event_id is not null and (pg_temp.ib('g2')).confirmed_event_id <> pg_temp.gid('g2_ev1'), true,
+  'the new event is recorded as its confirmation');
+
+-- ===========================================================================
+-- What is skipped, cut or refused
+-- ===========================================================================
+select pg_temp.act_as('service_role');
+select is(pg_temp.sync('src', jsonb_build_array(
+    pg_temp.ev('', 40, 41, 'rink'),                                   -- no uid
+    pg_temp.ev(repeat('u', 501), 40, 41, 'rink'),                     -- uid too long
+    pg_temp.ev('s-end', 41, 40, 'rink'),                              -- ends before it starts
+    pg_temp.ev('s-long', 40, 65, 'rink'),                             -- over 24 hours
+    pg_temp.ev('s-past', -200, -199, 'rink'),                         -- before the window
+    pg_temp.ev('s-space', 40, 41, 'space_a1'),                        -- not a space of this source
+    pg_temp.ev('s-kind', 40, 41, 'rink', 'Party', 'party'),           -- unknown kind
+    '"not an object"'::jsonb,
+    jsonb_build_object('uid', 's-time', 'occurrence_start', 'soon', 'start_at', 'soon', 'end_at', 'later', 'space_id', pg_temp.id('rink')),
+    pg_temp.ev('s-dup', 42, 43, 'rink'), pg_temp.ev('s-dup', 42, 43, 'rink'),          -- the same key twice
+    pg_temp.ev('s-title', 44, 45, 'rink', repeat('T', 300)),
+    pg_temp.ev('s-empty', 46, 47, 'rink', '   ')), false, '{}') - 'run_id' - 'error' - 'refused_removals',
+  '{"status": "ok", "events_seen": 13, "inserted": 3, "updated": 0, "removed": 0, "skipped": 10, "clashes": 0}'::jsonb,
+  'ten unusable events are skipped and counted, never raised');
+select pg_temp.act_as('postgres');
+select is(char_length((pg_temp.ib('s-title')).title), 200, 'a long title is cut to 200 characters');
+select is((pg_temp.ib('s-empty')).title, 'Imported booking', 'an empty title becomes "Imported booking"');
+select is(pg_temp.ocnt('bookings', $$import_uid in ('s-end', 's-long', 's-past', 's-space', 's-kind', 's-time')$$), 0::bigint, 'nothing skipped was written');
+
+-- empty feed
+select pg_temp.act_as('service_role');
+select is(pg_temp.sync('src', '[]'::jsonb) ->> 'status', 'refused', 'a complete read with no events at all is refused');
+select pg_temp.act_as('postgres');
+select is(pg_temp.ocnt('bookings', format($$import_source_id = %L and status = 'confirmed' and start_at > now()$$, pg_temp.gid('src'))), 7::bigint,
+  'and nothing was removed');
+select is((select row(r.status, r.refused_removals, r.inserted, r.removed)::text from public.schedule_import_runs r
+           where r.source_id = pg_temp.gid('src') and r.status = 'refused'), '(refused,7,0,0)',
+  'the run is refused, with how many it would have removed');
+select matches((pg_temp.src('src')).last_error, '^The schedule came back empty, so its 7 upcoming bookings were kept', 'the source says why, in plain words');
+select is((pg_temp.src('src')).last_status, 'refused', 'its last status is refused');
+select pg_temp.act_as('service_role');
+select is(pg_temp.sc(pg_temp.sync('src', '[]'::jsonb, false)), 'ok 0/0/0/0/0', 'an empty incomplete read is fine and removes nothing');
+
+-- more than 5,000 events
+select is(pg_temp.sync('src', (select jsonb_agg(pg_temp.ev('', 40, 41, 'rink')) from generate_series(1, 5001))) - 'run_id' - 'error' - 'refused_removals',
+  '{"status": "ok", "events_seen": 5001, "inserted": 0, "updated": 0, "removed": 0, "skipped": 5001, "clashes": 0}'::jsonb,
+  'past 5,000 events the rest are skipped');
+select pg_temp.act_as('postgres');
+select is((select r.warnings from public.schedule_import_runs r where r.source_id = pg_temp.gid('src') and r.events_seen = 5001),
+  array['Only the first 5,000 events were read.'], 'with a warning, and the read counts as incomplete (nothing removed)');
+select is(pg_temp.ocnt('bookings', format($$import_source_id = %L and status = 'confirmed' and start_at > now()$$, pg_temp.gid('src'))), 7::bigint,
+  'still seven upcoming');
+
+-- a finished run answers again with what it stored, and writes nothing
+select pg_temp.act_as('service_role');
+select is(public.apply_import_run(pg_temp.gid('run1'), jsonb_build_array(pg_temp.ev('late', 50, 51, 'rink')), pg_temp.t(-168), pg_temp.t(4320), true) ->> 'inserted',
+  '3', 'applying a finished run again returns its stored answer');
+select is(pg_temp.ocnt('bookings', $$import_uid = 'late'$$), 0::bigint, 'and writes nothing');
+
+-- fail_import_run: a plain error without the link
+insert into ids values ('runf', (public.start_import_run(pg_temp.gid('src'), 'cron') ->> 'run_id')::uuid);
+select is(pg_temp.v(format('public.fail_import_run(%L, %L)', pg_temp.gid('runf'), E'GET https://calendar.example.com/league/t0ken.ics failed:\n 404')), '',
+  'the app fails a run');
+select pg_temp.act_as('postgres');
+select is((select r.error from public.schedule_import_runs r where r.id = pg_temp.gid('runf')), 'GET [secret] failed: 404', 'the error is stored without the link (20261224000200: the link is [secret])');
+select is((select count(*) from public.schedule_import_runs r where r::text like '%t0ken%') + (select count(*) from public.schedule_import_sources s where s::text like '%t0ken%')
+          + (select count(*) from public.audit_log a where a::text like '%t0ken%') + (select count(*) from public.outbox_events e where e::text like '%t0ken%'),
+  0::bigint, 'the link is in no run, source, audit row or event');
+select is(((pg_temp.src('src')).last_status, (pg_temp.src('src')).lock_run_id)::text, '(failed,)', 'the source failed and its lock is released');
+select pg_temp.act_as('service_role');
+select is(pg_temp.v(format('public.fail_import_run(%L, %L)', gen_random_uuid(), 'x')), 'ERR 22023 unknown import run', 'an unknown run is refused');
+select is(pg_temp.v(format('public.apply_import_run(%L, %L::jsonb, %L, %L, true)', gen_random_uuid(), '[]', pg_temp.t(-168), pg_temp.t(4320))),
+  'ERR 22023 unknown import run', 'by apply too');
+
+-- organizations stay apart: org B's feed cannot write into org A's spaces
+select is(pg_temp.sc(pg_temp.sync('src_b', jsonb_build_array(pg_temp.ev('b1', 24, 25, 'rink_b'), pg_temp.ev('b-into-a', 24, 25, 'rink')))), 'ok 1/0/0/1/0',
+  'org B''s feed imports into B Rink and skips an org A space');
+select pg_temp.act_as('postgres');
+select is(pg_temp.ocnt('bookings', format($$import_source_id = %L and organization_id <> %L$$, pg_temp.gid('src_b'), pg_temp.id('org_b'))), 0::bigint,
+  'no booking of org B''s source is outside org B');
+select pg_temp.act_as('u_orgadmin_b');
+select is(pg_temp.cnt('bookings', format('import_source_id = %L', pg_temp.gid('src'))), 0::bigint, 'org admin B reads none of org A''s imported bookings');
 select pg_temp.act_as('u_staff_a1');
-select is((select a.import_sources_failing from public.admin_attention(pg_temp.id('loc_a1')) a), null, 'staff A1 (view) gets no count');
-select is((select row(x.name, x.last_status, x.stale)::text from public.import_schedule_status(pg_temp.id('loc_a1')) x), '(League,refused,f)',
-  'staff A1 sees the source''s last status on the banner (synced within 6 hours, so not stale)');
-
--- a waiver too small is not enough; one big enough is used once
-select pg_temp.act_as('u_manager_a1');
-select is(pg_temp.v(format('public.confirm_import_removal(%L, 10)', pg_temp.gid('src'))), '', 'manager A1 confirms a removal of up to 10');
-select pg_temp.act_as('service_role');
-select is(pg_temp.sync('src', pg_temp.feed()) ->> 'status', 'refused', 'gate: 25 removals are more than the waiver allows: refused');
-select pg_temp.act_as('u_manager_a1');
-select is(pg_temp.v(format('public.confirm_import_removal(%L, 25)', pg_temp.gid('src'))), '', 'manager A1 confirms a removal of up to 25');
-select pg_temp.act_as('service_role');
-select is(pg_temp.sc(pg_temp.sync('src', pg_temp.feed())), 'ok 0/0/25/0/1', 'gate: with the waiver the 25 are removed');
-select pg_temp.act_as('postgres');
-select is(pg_temp.ocnt('bookings', format($$import_source_id = %L and status = 'cancelled' and import_uid like 'm%%'$$, pg_temp.gid('src'))), 25::bigint,
-  'all 25 games are cancelled');
-select is(((pg_temp.src('src')).removal_waiver_max, (pg_temp.src('src')).consecutive_failures, (pg_temp.src('src')).alerted_at,
-           (pg_temp.src('src')).last_status, (pg_temp.src('src')).last_error)::text, '(,0,,ok,)',
-  'the waiver is used up and the failure episode is over');
-select pg_temp.act_as('service_role');
-select is((select count(*) from public.worker_import_alert_recipients((select e.id from public.outbox_events e where e.type = 'schedule_import.failed'))),
-  0::bigint, 'a late delivery of the old alert tells nobody (the source is fine now)');
-select pg_temp.act_as('u_manager_a1');
-select is((select a.import_sources_failing from public.admin_attention(pg_temp.id('loc_a1')) a), 0::bigint, 'the admin home count is back to 0');
-
--- a new failure is a new episode: one more alert
-select pg_temp.act_as('service_role');
-select is(pg_temp.v(format('public.fail_import_run(%L, %L)', public.start_import_run(pg_temp.gid('src'), 'cron') ->> 'run_id', 'The feed answered 500')), '',
-  'the app fails a sync');
-select is(pg_temp.v(format('public.fail_import_run(%L, %L)', public.start_import_run(pg_temp.gid('src'), 'cron') ->> 'run_id', 'The feed answered 500')), '',
-  'and the next one');
-select pg_temp.act_as('postgres');
-select is(pg_temp.ocnt('outbox_events', $$type = 'schedule_import.failed'$$), 2::bigint, 'gate: the new episode alerted once more, not twice');
-select is((pg_temp.src('src')).last_error, 'The feed answered 500', 'the source keeps the plain error');
-
--- ===========================================================================
--- The sync lock, manual syncs, a pause during a sync
--- ===========================================================================
-select pg_temp.act_as('service_role');
-insert into ids values ('stuck', (public.start_import_run(pg_temp.gid('src'), 'cron') ->> 'run_id')::uuid);
-select is(public.start_import_run(pg_temp.gid('src'), 'cron') ->> 'status', 'locked', 'while a sync runs, another is locked out');
-select pg_temp.act_as('postgres');
-update public.schedule_import_sources set lock_expires_at = now() - interval '1 second' where id = pg_temp.gid('src');
-select pg_temp.act_as('service_role');
-insert into ids values ('next', (public.start_import_run(pg_temp.gid('src'), 'cron') ->> 'run_id')::uuid);
-select ok(pg_temp.gid('next') is not null, 'once the lock expired a new sync starts');
-select pg_temp.act_as('postgres');
-select is((select row(r.status, r.error)::text from public.schedule_import_runs r where r.id = pg_temp.gid('stuck')),
-  '(failed,"The last sync stopped before it finished.")', 'and the stuck run is failed');
-select pg_temp.act_as('service_role');
-select is(public.apply_import_run(pg_temp.gid('stuck'), pg_temp.feed(), pg_temp.t(-168), pg_temp.t(4320), true) ->> 'status', 'failed',
-  'a late apply of the stuck run writes nothing and returns its stored answer');
-select is(pg_temp.v(format('public.import_run_secret(%L)', pg_temp.gid('stuck'))), 'ERR 55000 this import run is not running',
-  'and gets no link');
-select is(public.apply_import_run(pg_temp.gid('next'), pg_temp.feed(), pg_temp.t(-168), pg_temp.t(4320), true) ->> 'status', 'ok', 'the new run applies');
-
-select pg_temp.act_as('u_manager_a1');
-select is(pg_temp.v(format('public.start_import_run(%L, %L)', pg_temp.gid('src'), 'cron')), 'ERR 42501 not allowed', 'a person cannot start a cron sync');
-select is(pg_temp.v(format('public.start_import_run(%L, %L)', pg_temp.gid('src'), 'file')), 'ERR 22023 this source reads a link, not a file',
-  'nor a file sync of a feed');
-insert into ids values ('manual', (public.start_import_run(pg_temp.gid('src'), 'manual') ->> 'run_id')::uuid);
-select ok(pg_temp.gid('manual') is not null, 'manager A1 starts a sync now');
-select is((select r.started_by_person_id from public.schedule_import_runs r where r.id = pg_temp.gid('manual')), pg_temp.id('p_manager_a1'),
-  'the run records who started it');
-select is((public.start_import_run(pg_temp.gid('src'), 'manual') ->> 'status'), 'locked', 'a second press while it runs is locked');
-select pg_temp.act_as('service_role');
-select is(public.apply_import_run(pg_temp.gid('manual'), pg_temp.feed(), pg_temp.t(-168), pg_temp.t(4320), true) ->> 'status', 'ok', 'the app applies it');
-select pg_temp.act_as('u_manager_a1');
-select is((public.start_import_run(pg_temp.gid('src'), 'manual') - 'retry_after_seconds'), '{"status": "rate_limited"}'::jsonb,
-  'another manual sync within 2 minutes is rate limited');
-
-select pg_temp.act_as('service_role');
-insert into ids values ('paused_run', (public.start_import_run(pg_temp.gid('src'), 'cron') ->> 'run_id')::uuid);
-select pg_temp.act_as('u_manager_a1');
-select is(pg_temp.v(format('public.set_import_source_status(%L, %L)', pg_temp.gid('src'), 'paused')), '', 'manager A1 pauses the feed during a sync');
-select pg_temp.act_as('postgres');
-create temp table snap2 as select pg_temp.state() as s, (pg_temp.src('src')).consecutive_failures as f;
-select pg_temp.act_as('service_role');
-select is(public.apply_import_run(pg_temp.gid('paused_run'), '[]'::jsonb, pg_temp.t(-168), pg_temp.t(4320), true) ->> 'status', 'failed',
-  'the paused source''s apply fails');
-select pg_temp.act_as('postgres');
-select is(pg_temp.state(), (select s from snap2), 'and writes no booking, hold, event or task');
-select is((pg_temp.src('src')).consecutive_failures, (select f from snap2), 'and is not counted as a failure of the source');
-
--- ===========================================================================
--- import_sources_due: what the hourly job syncs
--- ===========================================================================
-select pg_temp.act_as('u_manager_a1');
-select is(pg_temp.v(format('public.set_import_source_status(%L, %L)', pg_temp.gid('src'), 'active')), '', 'manager A1 resumes the feed');
-insert into ids values ('file', public.save_import_source(null, pg_temp.id('loc_a1'), 'Uploads', 'file'));
-select pg_temp.act_as('service_role');
-select is((select count(*) from public.import_sources_due(100) x where x = pg_temp.gid('src')), 0::bigint, 'a source tried in the last hour is not due');
-select pg_temp.act_as('postgres');
-update public.schedule_import_sources set last_attempt_at = now() - interval '56 minutes', consecutive_failures = 0 where id = pg_temp.gid('src');
-select pg_temp.act_as('service_role');
-select is((select count(*) from public.import_sources_due(100) x where x = pg_temp.gid('src')), 1::bigint, 'after 55 minutes it is due');
-select is((select count(*) from public.import_sources_due(100) x where x = pg_temp.gid('file')), 0::bigint, 'a file source never is');
-select is(pg_temp.v('(select count(*) from public.import_sources_due(0))'), 'ERR 22023 invalid limit', 'the limit is 1 to 100');
-select pg_temp.act_as('postgres');
-update public.schedule_import_sources set consecutive_failures = 5 where id = pg_temp.gid('src');
-select pg_temp.act_as('service_role');
-select is((select count(*) from public.import_sources_due(100) x where x = pg_temp.gid('src')), 0::bigint, 'after 5 failures in a row it waits 6 hours');
-select pg_temp.act_as('postgres');
-update public.schedule_import_sources set consecutive_failures = 0 where id = pg_temp.gid('src');
-insert into public.location_modules (organization_id, location_id, module_key, enabled) values
-  (pg_temp.id('org_a'), pg_temp.id('loc_a1'), 'facility_schedule', false);
-select pg_temp.act_as('service_role');
-select is((select count(*) from public.import_sources_due(100) x where x = pg_temp.gid('src')), 0::bigint, 'with facility_schedule off at A1 it is not due');
-select pg_temp.act_as('postgres');
-delete from public.location_modules where location_id = pg_temp.id('loc_a1');
-
--- stale: no success in 6 hours
-update public.schedule_import_sources set last_synced_at = now() - interval '7 hours' where id = pg_temp.gid('src');
-select pg_temp.act_as('u_staff_a1');
-select is((select x.stale from public.import_schedule_status(pg_temp.id('loc_a1')) x where x.source_id = pg_temp.gid('src')), true,
-  'a feed with no success for 7 hours is stale on the banner');
-select pg_temp.act_as('u_manager_a1');
-select is((select a.import_sources_failing from public.admin_attention(pg_temp.id('loc_a1')) a), 1::bigint, 'and counts on the admin home');
-
--- ===========================================================================
--- Archiving: the future goes, the past stays
--- ===========================================================================
-select is(pg_temp.v(format('public.set_import_source_status(%L, %L)', pg_temp.gid('src'), 'archived')), '', 'manager A1 archives the feed');
-select pg_temp.act_as('postgres');
-select is(pg_temp.ocnt('bookings', format($$import_source_id = %L and status = 'confirmed' and end_at > now()$$, pg_temp.gid('src'))), 0::bigint,
-  'no future imported booking is left');
-select is((pg_temp.ib('p1')).status, 'confirmed', 'last week''s stays as it was');
-select is(pg_temp.evs('booking.cancelled', 'p1'), 0::bigint, 'and gets no event');
-select is(pg_temp.evs('booking.cancelled', 'g1'), 1::bigint, 'g1 got one booking.cancelled (so its tasks are cancelled by the handler)');
+select cmp_ok(pg_temp.cnt('bookings', format('import_source_id = %L', pg_temp.gid('src'))), '>', 0::bigint,
+  'staff A1 (facility_schedule view) reads org A''s imported bookings like any booking');
+select is(pg_temp.try('select contact_name from public.bookings'), '42501', 'and still not the contact columns');
 
 select * from finish();
 rollback;

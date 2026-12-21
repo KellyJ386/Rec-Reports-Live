@@ -264,7 +264,10 @@ describe('importBanner, timeAgo and sourceState', () => {
   });
   it('a failed or refused last run wins over staleness', () => {
     const b = importBanner([row({ stale: true }), row({ last_status: 'refused' })], now);
-    expect(b).toEqual({ tone: 'failed', message: 'Schedule import failed. An admin can check it.' });
+    expect(b).toEqual({
+      tone: 'failed',
+      message: 'Schedule import failed. An admin can check it.',
+    });
   });
   it('a stale source says how long ago, using the oldest success', () => {
     const b = importBanner(
@@ -274,12 +277,14 @@ describe('importBanner, timeAgo and sourceState', () => {
     expect(b).toEqual({ tone: 'stale', message: 'Imported schedule last updated 30 hours ago.' });
   });
   it('a stale source that never synced says never', () => {
-    expect(importBanner([row({ stale: true, last_synced_at: null, last_status: null })], now)?.message).toBe(
-      'Imported schedule last updated never.',
-    );
+    expect(
+      importBanner([row({ stale: true, last_synced_at: null, last_status: null })], now)?.message,
+    ).toBe('Imported schedule last updated never.');
   });
   it('ignores paused sources', () => {
-    expect(importBanner([row({ status: 'paused', stale: true, last_status: 'failed' })], now)).toBeNull();
+    expect(
+      importBanner([row({ status: 'paused', stale: true, last_status: 'failed' })], now),
+    ).toBeNull();
   });
   it('words time ago plainly', () => {
     expect(timeAgo(ago(0), now)).toBe('just now');
@@ -289,7 +294,13 @@ describe('importBanner, timeAgo and sourceState', () => {
     expect(timeAgo(null, now)).toBe('never');
   });
   it('names a source state', () => {
-    const s = (o: object) => ({ status: 'active', last_status: 'ok', last_synced_at: ago(1), provider: 'ical_feed', ...o });
+    const s = (o: object) => ({
+      status: 'active',
+      last_status: 'ok',
+      last_synced_at: ago(1),
+      provider: 'ical_feed',
+      ...o,
+    });
     expect(sourceState(s({}), now)).toBe('ok');
     expect(sourceState(s({ last_synced_at: ago(9) }), now)).toBe('stale');
     expect(sourceState(s({ last_synced_at: ago(9), provider: 'file' }), now)).toBe('ok');

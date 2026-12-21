@@ -138,16 +138,20 @@ async function FacilityBody({
       cancelled={cancelled}
       bookings={bookings}
       spaceName={spaceName}
-      layout={week ? null : layoutDay(spaces, bookings, first, zone)}
-      importBanner={importRes.ok ? importBanner(importRes.data, now) : null}
-      nowPct={!week && date === today ? nowInDay(now, first) : null}
       layout={view === 'day' ? layoutDay(spaces, bookings, first, zone) : null}
+      importBanner={importRes.ok ? importBanner(importRes.data, now) : null}
       nowPct={view === 'day' && date === today ? nowInDay(now, first) : null}
       month={grid ? layoutMonth(grid, bookings, zone) : null}
       weekStartsOn={weekStartsOn}
       drag={
         view === 'day' && canEdit
-          ? { bounds: first, bookings: bookings.filter((b) => Date.parse(b.end_at) > now) }
+          ? {
+              bounds: first,
+              // Imported bookings are read only (changed in the other system), so never dragged.
+              bookings: bookings.filter(
+                (b) => b.source !== 'imported' && Date.parse(b.end_at) > now,
+              ),
+            }
           : null
       }
     />

@@ -7026,69 +7026,6 @@ export type Database = {
         Args: { p_event_id: string }
         Returns: { person_id: string; reason: string }[]
       }
-      save_import_source: {
-        Args: { p_source_id: string | null; p_location_id: string; p_name: string; p_provider: string; p_default_space_id?: string | null; p_default_kind?: string | null; p_window_past_days?: number | null; p_window_future_days?: number | null; p_daysmart_company?: string | null }
-        Returns: string
-      }
-      set_import_source_secret: {
-        Args: { p_source_id: string; p_feed_url?: string | null; p_api_key?: string | null; p_api_secret?: string | null }
-        Returns: undefined
-      }
-      set_import_source_status: {
-        Args: { p_source_id: string; p_status: string }
-        Returns: undefined
-      }
-      save_import_place_rule: {
-        Args: { p_rule_id: string | null; p_source_id: string; p_match_type: string; p_pattern: string; p_space_id: string; p_priority?: number | null }
-        Returns: string
-      }
-      delete_import_place_rule: {
-        Args: { p_rule_id: string }
-        Returns: undefined
-      }
-      save_import_kind_rule: {
-        Args: { p_rule_id: string | null; p_source_id: string; p_match_type: string; p_pattern: string; p_kind: string; p_priority?: number | null }
-        Returns: string
-      }
-      delete_import_kind_rule: {
-        Args: { p_rule_id: string }
-        Returns: undefined
-      }
-      confirm_import_removal: {
-        Args: { p_source_id: string; p_max_removals: number }
-        Returns: undefined
-      }
-      start_import_run: {
-        Args: { p_source_id: string; p_trigger: string }
-        Returns: Json
-      }
-      import_schedule_status: {
-        Args: { p_location_id: string }
-        Returns: { source_id: string; name: string; provider: string; status: string; last_synced_at: string | null; last_status: string | null; stale: boolean }[]
-      }
-      import_run_secret: {
-        Args: { p_run_id: string }
-        Returns: Json
-      }
-      apply_import_run: {
-        Args: { p_run_id: string; p_events: Json; p_window_start: string; p_window_end: string; p_complete: boolean; p_unreadable_uids?: string[]; p_skipped?: number; p_unmatched_places?: Json; p_warnings?: string[] }
-        Returns: Json
-      }
-      fail_import_run: {
-        Args: { p_run_id: string; p_error: string | null }
-        Returns: undefined
-      }
-      import_sources_due: {
-        Args: { p_limit?: number }
-        Returns: string[]
-      }
-      worker_import_alert_for_event: {
-        Args: { p_event_id: string }
-        Returns: { source_id: string; organization_id: string; location_id: string; location_name: string; source_name: string; last_status: string | null }[]
-      }
-      worker_import_alert_recipients: {
-        Args: { p_event_id: string }
-        Returns: { person_id: string; reason: string }[]
       time_clock_settings_get: {
         Args: { p_organization_id: string }
         Returns: { pay_period_kind: string; pay_period_anchor: string; week_starts_on: number; weekly_overtime_minutes: number | null; is_default: boolean }[]
@@ -7200,6 +7137,70 @@ export type Database = {
       worker_seed_login_candidates: {
         Args: never
         Returns: { id: string; organization_id: string; email: string }[]
+      }
+      save_import_source: {
+        Args: { p_source_id: string | null; p_location_id: string; p_name: string; p_provider: string; p_default_space_id?: string | null; p_default_kind?: string | null; p_window_past_days?: number | null; p_window_future_days?: number | null; p_daysmart_company?: string | null }
+        Returns: string
+      }
+      set_import_source_secret: {
+        Args: { p_source_id: string; p_feed_url?: string | null; p_api_key?: string | null; p_api_secret?: string | null }
+        Returns: undefined
+      }
+      set_import_source_status: {
+        Args: { p_source_id: string; p_status: string }
+        Returns: undefined
+      }
+      save_import_place_rule: {
+        Args: { p_rule_id: string | null; p_source_id: string; p_match_type: string; p_pattern: string; p_space_id: string; p_priority?: number | null }
+        Returns: string
+      }
+      delete_import_place_rule: {
+        Args: { p_rule_id: string }
+        Returns: undefined
+      }
+      save_import_kind_rule: {
+        Args: { p_rule_id: string | null; p_source_id: string; p_match_type: string; p_pattern: string; p_kind: string; p_priority?: number | null }
+        Returns: string
+      }
+      delete_import_kind_rule: {
+        Args: { p_rule_id: string }
+        Returns: undefined
+      }
+      confirm_import_removal: {
+        Args: { p_source_id: string; p_max_removals: number }
+        Returns: undefined
+      }
+      start_import_run: {
+        Args: { p_source_id: string; p_trigger: string }
+        Returns: Json
+      }
+      import_schedule_status: {
+        Args: { p_location_id: string }
+        Returns: { source_id: string; name: string; provider: string; status: string; last_synced_at: string | null; last_status: string | null; stale: boolean }[]
+      }
+      import_run_secret: {
+        Args: { p_run_id: string }
+        Returns: Json
+      }
+      apply_import_run: {
+        Args: { p_run_id: string; p_events: Json; p_window_start: string; p_window_end: string; p_complete: boolean; p_unreadable_uids?: string[]; p_skipped?: number; p_unmatched_places?: Json; p_warnings?: string[] }
+        Returns: Json
+      }
+      fail_import_run: {
+        Args: { p_run_id: string; p_error: string | null }
+        Returns: undefined
+      }
+      import_sources_due: {
+        Args: { p_limit?: number }
+        Returns: string[]
+      }
+      worker_import_alert_for_event: {
+        Args: { p_event_id: string }
+        Returns: { source_id: string; organization_id: string; location_id: string; location_name: string; source_name: string; last_status: string | null }[]
+      }
+      worker_import_alert_recipients: {
+        Args: { p_event_id: string }
+        Returns: { person_id: string; reason: string }[]
       }
     }
     Enums: {

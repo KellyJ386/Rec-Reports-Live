@@ -87,9 +87,7 @@ describe('parseStartResult', () => {
   it('refuses an answer it does not understand', () => {
     expect(() => parseStartResult({ status: 'weird' })).toThrow();
     expect(() => parseStartResult(null)).toThrow();
-    expect(() =>
-      parseStartResult({ status: 'started', run_id: 'nope', config }),
-    ).toThrow();
+    expect(() => parseStartResult({ status: 'started', run_id: 'nope', config })).toThrow();
   });
 });
 
@@ -98,14 +96,25 @@ describe('parseRunSecret', () => {
     expect(parseRunSecret({ feed_url: 'https://a.example.com/x.ics' })).toEqual({
       feedUrl: 'https://a.example.com/x.ics',
     });
-    expect(parseRunSecret({ api_key: 'k', api_secret: 's' })).toEqual({ apiKey: 'k', apiSecret: 's' });
+    expect(parseRunSecret({ api_key: 'k', api_secret: 's' })).toEqual({
+      apiKey: 'k',
+      apiSecret: 's',
+    });
     expect(parseRunSecret({ status: 'stopped' })).toEqual({ stopped: true });
     expect(() => parseRunSecret({})).toThrow();
   });
 });
 
 describe('parseApplyResult', () => {
-  const base = { run_id: RUN, events_seen: 5, inserted: 3, updated: 1, removed: 1, skipped: 2, clashes: 1 };
+  const base = {
+    run_id: RUN,
+    events_seen: 5,
+    inserted: 3,
+    updated: 1,
+    removed: 1,
+    skipped: 2,
+    clashes: 1,
+  };
   it('an ok answer is the counts', () => {
     expect(parseApplyResult({ ...base, status: 'ok' }, 5)).toEqual({
       eventsSeen: 5,
@@ -119,7 +128,12 @@ describe('parseApplyResult', () => {
   it('a refusal for an empty read', () => {
     expect(
       parseApplyResult(
-        { ...base, status: 'refused', refused_removals: 12, error: 'The schedule came back empty, so its 12 upcoming bookings were kept.' },
+        {
+          ...base,
+          status: 'refused',
+          refused_removals: 12,
+          error: 'The schedule came back empty, so its 12 upcoming bookings were kept.',
+        },
         0,
       ),
     ).toEqual({ refused: 'empty_feed', wouldRemove: 12 });
@@ -127,14 +141,22 @@ describe('parseApplyResult', () => {
   it('a refusal for a mass removal reads the upcoming count out of the sentence', () => {
     expect(
       parseApplyResult(
-        { ...base, status: 'refused', refused_removals: 30, error: 'This sync would remove 30 of 40 upcoming bookings, so nothing was changed.' },
+        {
+          ...base,
+          status: 'refused',
+          refused_removals: 30,
+          error: 'This sync would remove 30 of 40 upcoming bookings, so nothing was changed.',
+        },
         10,
       ),
     ).toEqual({ refused: 'mass_removal', wouldRemove: 30, upcoming: 40 });
   });
   it('a failed answer (paused during the sync) is thrown in plain words', () => {
     expect(() =>
-      parseApplyResult({ ...base, status: 'failed', error: 'The source was paused or archived during the sync.' }, 5),
+      parseApplyResult(
+        { ...base, status: 'failed', error: 'The source was paused or archived during the sync.' },
+        5,
+      ),
     ).toThrow('The source was paused or archived during the sync.');
   });
 });
@@ -145,7 +167,12 @@ describe('fetchFeedText', () => {
     fetchedUrls.length = 0;
   });
   it('decodes the guarded fetch as UTF-8', async () => {
-    fetchResult = async () => ({ body: new TextEncoder().encode('BEGIN:VCALENDAR é'), bytes: 1, redirects: 0, headers: {} });
+    fetchResult = async () => ({
+      body: new TextEncoder().encode('BEGIN:VCALENDAR é'),
+      bytes: 1,
+      redirects: 0,
+      headers: {},
+    });
     expect(await fetchFeedText('https://a.example.com/x.ics')).toBe('BEGIN:VCALENDAR é');
     expect(fetchedUrls).toEqual(['https://a.example.com/x.ics']);
   });
@@ -213,10 +240,23 @@ describe('createSyncPorts', () => {
   const now = () => new Date('2027-03-01T12:00:00Z');
 
   it('start uses the starter client (the person), the rest use the service role', async () => {
-    const person = fakeClient({ start_import_run: { data: { status: 'started', run_id: RUN, config }, error: null } });
+    const person = fakeClient({
+      start_import_run: { data: { status: 'started', run_id: RUN, config }, error: null },
+    });
     const service = fakeClient({
       import_run_secret: { data: { feed_url: 'https://a.example.com/x.ics' }, error: null },
-      apply_import_run: { data: { status: 'ok', events_seen: 0, inserted: 0, updated: 0, removed: 0, skipped: 0, clashes: 0 }, error: null },
+      apply_import_run: {
+        data: {
+          status: 'ok',
+          events_seen: 0,
+          inserted: 0,
+          updated: 0,
+          removed: 0,
+          skipped: 0,
+          clashes: 0,
+        },
+        error: null,
+      },
     });
     const ports = createSyncPorts({ admin: service.client, starter: person.client, now });
     expect((await ports.start(SOURCE, 'manual')).status).toBe('started');
@@ -251,7 +291,10 @@ describe('createSyncPorts', () => {
       p_unmatched_places: [{ name: 'Pool', count: 3 }],
       p_warnings: ['w'],
     });
-    expect(service.calls[2]?.args).toEqual({ p_run_id: RUN, p_error: 'Could not connect to the feed.' });
+    expect(service.calls[2]?.args).toEqual({
+      p_run_id: RUN,
+      p_error: 'Could not connect to the feed.',
+    });
   });
 
   it('a database error carries the code only', async () => {
@@ -276,19 +319,44 @@ describe('syncSource end to end over fake clients', () => {
       'VERSION:2.0',
       'BEGIN:VEVENT',
       'UID:a@test',
-      `DTSTART:${new Date(Date.now() + 86_400_000).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '')}`,
-      `DTEND:${new Date(Date.now() + 86_400_000 + 3_600_000).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '')}`,
+      `DTSTART:${new Date(Date.now() + 86_400_000)
+        .toISOString()
+        .replace(/[-:]/g, '')
+        .replace(/\.\d{3}/, '')}`,
+      `DTEND:${new Date(Date.now() + 86_400_000 + 3_600_000)
+        .toISOString()
+        .replace(/[-:]/g, '')
+        .replace(/\.\d{3}/, '')}`,
       'SUMMARY:Adult Game',
       'LOCATION:Main Rink',
       'END:VEVENT',
       'END:VCALENDAR',
     ].join('\r\n');
-    fetchResult = async () => ({ body: new TextEncoder().encode(ics), bytes: ics.length, redirects: 0, headers: {} });
+    fetchResult = async () => ({
+      body: new TextEncoder().encode(ics),
+      bytes: ics.length,
+      redirects: 0,
+      headers: {},
+    });
     const mk = () =>
       fakeClient({
         start_import_run: { data: { status: 'started', run_id: RUN, config }, error: null },
-        import_run_secret: { data: { feed_url: 'https://calendar.example.com/x.ics?t=abcdef' }, error: null },
-        apply_import_run: { data: { status: 'ok', events_seen: 1, inserted: 0, updated: 0, removed: 0, skipped: 0, clashes: 0 }, error: null },
+        import_run_secret: {
+          data: { feed_url: 'https://calendar.example.com/x.ics?t=abcdef' },
+          error: null,
+        },
+        apply_import_run: {
+          data: {
+            status: 'ok',
+            events_seen: 1,
+            inserted: 0,
+            updated: 0,
+            removed: 0,
+            skipped: 0,
+            clashes: 0,
+          },
+          error: null,
+        },
       });
     const a = mk();
     const b = mk();
@@ -296,7 +364,8 @@ describe('syncSource end to end over fake clients', () => {
     const o2 = await syncSource({ admin: b.client, starter: b.client }, SOURCE, 'cron');
     expect(o1.status).toBe('ok');
     expect(o2.status).toBe('ok');
-    const events = (c: typeof a) => c.calls.find((x) => x.name === 'apply_import_run')?.args.p_events;
+    const events = (c: typeof a) =>
+      c.calls.find((x) => x.name === 'apply_import_run')?.args.p_events;
     expect(events(a)).toEqual(events(b));
     expect(events(a)).toEqual([
       expect.objectContaining({ uid: 'a@test', space_id: SPACE, kind: 'game', place: 'Main Rink' }),
@@ -309,7 +378,10 @@ describe('syncSource end to end over fake clients', () => {
     };
     const c = fakeClient({
       start_import_run: { data: { status: 'started', run_id: RUN, config }, error: null },
-      import_run_secret: { data: { feed_url: 'https://calendar.example.com/x.ics?t=abcdef' }, error: null },
+      import_run_secret: {
+        data: { feed_url: 'https://calendar.example.com/x.ics?t=abcdef' },
+        error: null,
+      },
     });
     const out = await syncSource({ admin: c.client, starter: c.client }, SOURCE, 'cron');
     expect(out.status).toBe('error');
@@ -327,13 +399,19 @@ describe('runDueImports', () => {
     });
     const r = await runDueImports(c.client, { budgetMs: 35_000 });
     expect(c.calls[0]).toEqual({ name: 'import_sources_due', args: { p_limit: 20 } });
-    expect(c.calls[1]).toEqual({ name: 'start_import_run', args: { p_source_id: SOURCE, p_trigger: 'cron' } });
+    expect(c.calls[1]).toEqual({
+      name: 'start_import_run',
+      args: { p_source_id: SOURCE, p_trigger: 'cron' },
+    });
     expect(r).toEqual({ due: 1, synced: 0, failed: 0, skippedBusy: 1, deferred: 0 });
   });
 
   it('stops starting sources once the budget is spent', async () => {
     const ids = [SOURCE, RUN, SPACE];
-    const c = fakeClient({ import_sources_due: { data: ids, error: null }, start_import_run: { data: { status: 'locked' }, error: null } });
+    const c = fakeClient({
+      import_sources_due: { data: ids, error: null },
+      start_import_run: { data: { status: 'locked' }, error: null },
+    });
     let t = 0;
     const r = await runDueImports(c.client, { budgetMs: 100, now: () => (t += 60) });
     expect(r.deferred).toBeGreaterThan(0);
@@ -342,6 +420,8 @@ describe('runDueImports', () => {
 
   it('a failure of the due list is thrown with the code only', async () => {
     const c = fakeClient({ import_sources_due: { data: null, error: { code: '57014' } } });
-    await expect(runDueImports(c.client, { budgetMs: 1000 })).rejects.toMatchObject({ code: '57014' });
+    await expect(runDueImports(c.client, { budgetMs: 1000 })).rejects.toMatchObject({
+      code: '57014',
+    });
   });
 });

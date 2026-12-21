@@ -62,7 +62,9 @@ export default async function ImportSourcePage({ params }: { params: Promise<{ i
   const archived = source.status === 'archived';
   // Place names the last runs could not match, minus the ones a rule now covers exactly.
   const covered = new Set(
-    placeRules.data.filter((r) => r.match_type === 'exact').map((r) => r.pattern.trim().toLowerCase()),
+    placeRules.data
+      .filter((r) => r.match_type === 'exact')
+      .map((r) => r.pattern.trim().toLowerCase()),
   );
   const suggestions = (runs.ok ? placeSuggestions(runs.data) : []).filter(
     (s) => !covered.has(s.name.trim().toLowerCase()),

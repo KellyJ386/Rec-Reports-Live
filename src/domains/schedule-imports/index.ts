@@ -72,4 +72,9 @@ export {
   importAlertTitle,
 } from './worker/handlers';
 export { createImportAlertPort } from './worker/supabase-ports';
-export type { ImportAlertNotifier, ImportAlertPlace, ImportAlertPort, ImportAlertRecipient } from './worker/types';
+export type {
+  ImportAlertNotifier,
+  ImportAlertPlace,
+  ImportAlertPort,
+  ImportAlertRecipient,
+} from './worker/types';

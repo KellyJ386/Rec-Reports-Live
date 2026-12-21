@@ -35,7 +35,14 @@ vi.mock('@/lib/supabase/server', () => ({
 }));
 
 const syncCalls: { source: string; trigger: string; opts: unknown }[] = [];
-const OK_OUTCOME = { status: 'ok', runId: 'r', counts: {}, complete: true, warnings: [], message: 'Synced.' };
+const OK_OUTCOME = {
+  status: 'ok',
+  runId: 'r',
+  counts: {},
+  complete: true,
+  warnings: [],
+  message: 'Synced.',
+};
 let syncResult: unknown = { ok: true, data: OK_OUTCOME };
 vi.mock('./sync-admin', () => ({
   syncAsPerson: async (source: string, trigger: string, opts: unknown) => {
@@ -168,7 +175,11 @@ describe('schedule imports service: writes call the RPC with every argument', ()
   });
 
   it('the secret result never carries what was sent', async () => {
-    const res = await setDaysmartKeys({ source_id: ID, api_key: 'abcdefgh', api_secret: 'ijklmnop' });
+    const res = await setDaysmartKeys({
+      source_id: ID,
+      api_key: 'abcdefgh',
+      api_secret: 'ijklmnop',
+    });
     expect(JSON.stringify(res)).not.toContain('abcdefgh');
   });
 
@@ -228,10 +239,20 @@ describe('schedule imports service: writes call the RPC with every argument', ()
 
   it('refuses bad input before the database', async () => {
     expect(await confirmRemoval({ source_id: ID, max_removals: 0 })).toMatchObject({ ok: false });
-    expect(await confirmRemoval({ source_id: ID, max_removals: 5001 })).toMatchObject({ ok: false });
-    expect(await setSourceStatus({ source_id: ID, status: 'deleted' })).toMatchObject({ ok: false });
+    expect(await confirmRemoval({ source_id: ID, max_removals: 5001 })).toMatchObject({
+      ok: false,
+    });
+    expect(await setSourceStatus({ source_id: ID, status: 'deleted' })).toMatchObject({
+      ok: false,
+    });
     expect(
-      await savePlaceRule({ source_id: ID, match_type: 'regex', pattern: 'x', space_id: ID2, priority: 0 }),
+      await savePlaceRule({
+        source_id: ID,
+        match_type: 'regex',
+        pattern: 'x',
+        space_id: ID2,
+        priority: 0,
+      }),
     ).toMatchObject({ ok: false });
     expect(calls).toEqual([]);
   });
@@ -253,7 +274,10 @@ describe('schedule imports service: writes call the RPC with every argument', ()
       ok: false,
       message: 'You are not allowed to do that.',
     });
-    expect(await saveSource(source)).toMatchObject({ ok: false, message: expect.stringMatching(/too fast/) });
+    expect(await saveSource(source)).toMatchObject({
+      ok: false,
+      message: expect.stringMatching(/too fast/),
+    });
   });
 });
 
@@ -304,7 +328,17 @@ describe('schedule imports service: reads', () => {
   it('import_schedule_status passes the location', async () => {
     rpcResults = {
       import_schedule_status: {
-        data: [{ source_id: ID, name: 'Town', provider: 'ical_feed', status: 'active', last_synced_at: null, last_status: null, stale: true }],
+        data: [
+          {
+            source_id: ID,
+            name: 'Town',
+            provider: 'ical_feed',
+            status: 'active',
+            last_synced_at: null,
+            last_status: null,
+            stale: true,
+          },
+        ],
         error: null,
       },
     };
@@ -320,7 +354,10 @@ describe('placeSuggestions', () => {
     expect(
       placeSuggestions([
         run([{ name: 'Rink B', count: 4 }, { name: '  ', count: 1 }, 7, null]),
-        run([{ name: 'Rink B', count: 9 }, { name: 'Pool', count: 2 }]),
+        run([
+          { name: 'Rink B', count: 9 },
+          { name: 'Pool', count: 2 },
+        ]),
         run('nope'),
       ]),
     ).toEqual([
@@ -334,7 +371,14 @@ describe('syncNow and uploadFile', () => {
   it('syncNow starts a manual sync as the person and returns plain words', async () => {
     syncResult = {
       ok: true,
-      data: { status: 'ok', runId: ID, counts: {}, complete: true, warnings: [], message: 'Synced 3 events: 1 added.' },
+      data: {
+        status: 'ok',
+        runId: ID,
+        counts: {},
+        complete: true,
+        warnings: [],
+        message: 'Synced 3 events: 1 added.',
+      },
     };
     expect(await syncNow({ source_id: ID })).toEqual({
       ok: true,
@@ -346,16 +390,37 @@ describe('syncNow and uploadFile', () => {
   it('syncNow says when there are warnings, and passes a refusal with its count', async () => {
     syncResult = {
       ok: true,
-      data: { status: 'ok', runId: ID, counts: {}, complete: false, warnings: ['x'], message: 'Synced.' },
+      data: {
+        status: 'ok',
+        runId: ID,
+        counts: {},
+        complete: false,
+        warnings: ['x'],
+        message: 'Synced.',
+      },
     };
-    expect(await syncNow({ source_id: ID })).toMatchObject({ ok: true, data: { message: 'Synced. See the warnings below.' } });
+    expect(await syncNow({ source_id: ID })).toMatchObject({
+      ok: true,
+      data: { message: 'Synced. See the warnings below.' },
+    });
     syncResult = {
       ok: true,
-      data: { status: 'refused', runId: ID, reason: 'mass_removal', wouldRemove: 30, upcoming: 40, message: 'This sync would remove 30 of 40 upcoming bookings.' },
+      data: {
+        status: 'refused',
+        runId: ID,
+        reason: 'mass_removal',
+        wouldRemove: 30,
+        upcoming: 40,
+        message: 'This sync would remove 30 of 40 upcoming bookings.',
+      },
     };
     expect(await syncNow({ source_id: ID })).toEqual({
       ok: true,
-      data: { kind: 'refused', message: 'This sync would remove 30 of 40 upcoming bookings.', wouldRemove: 30 },
+      data: {
+        kind: 'refused',
+        message: 'This sync would remove 30 of 40 upcoming bookings.',
+        wouldRemove: 30,
+      },
     });
   });
 
@@ -365,10 +430,16 @@ describe('syncNow and uploadFile', () => {
       ok: true,
       data: { kind: 'not_started', message: 'A sync is already running.' },
     });
-    syncResult = { ok: true, data: { status: 'error', runId: ID, message: 'Could not connect to the feed.' } };
+    syncResult = {
+      ok: true,
+      data: { status: 'error', runId: ID, message: 'Could not connect to the feed.' },
+    };
     expect(await syncNow({ source_id: ID })).toMatchObject({ ok: true, data: { kind: 'error' } });
     syncResult = { ok: false, message: 'You are not allowed to do that.' };
-    expect(await syncNow({ source_id: ID })).toEqual({ ok: false, message: 'You are not allowed to do that.' });
+    expect(await syncNow({ source_id: ID })).toEqual({
+      ok: false,
+      message: 'You are not allowed to do that.',
+    });
     expect(await syncNow({ source_id: 'nope' })).toMatchObject({ ok: false });
   });
 
@@ -382,8 +453,12 @@ describe('syncNow and uploadFile', () => {
   });
 
   it('uploadFile refuses other types, empty and oversized files before any sync', async () => {
-    expect(await uploadFile({ source_id: ID, name: 'x.pdf', size: 10, text: 'x' })).toMatchObject({ ok: false });
-    expect(await uploadFile({ source_id: ID, name: 'x.ics', size: 0, text: '' })).toMatchObject({ ok: false });
+    expect(await uploadFile({ source_id: ID, name: 'x.pdf', size: 10, text: 'x' })).toMatchObject({
+      ok: false,
+    });
+    expect(await uploadFile({ source_id: ID, name: 'x.ics', size: 0, text: '' })).toMatchObject({
+      ok: false,
+    });
     expect(await uploadFile({ source_id: ID, name: 'x.ics', size: 10, text: '' })).toEqual({
       ok: false,
       message: 'That file is empty.',
@@ -406,8 +481,14 @@ describe('testFeed', () => {
     'VERSION:2.0',
     'BEGIN:VEVENT',
     'UID:a@test',
-    `DTSTART:${new Date(Date.now() + 2 * 86_400_000).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '')}`,
-    `DTEND:${new Date(Date.now() + 2 * 86_400_000 + 3_600_000).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '')}`,
+    `DTSTART:${new Date(Date.now() + 2 * 86_400_000)
+      .toISOString()
+      .replace(/[-:]/g, '')
+      .replace(/\.\d{3}/, '')}`,
+    `DTEND:${new Date(Date.now() + 2 * 86_400_000 + 3_600_000)
+      .toISOString()
+      .replace(/[-:]/g, '')
+      .replace(/\.\d{3}/, '')}`,
     'SUMMARY:Adult Game',
     'LOCATION:Main Rink',
     'END:VEVENT',
@@ -456,14 +537,18 @@ describe('testFeed', () => {
 
   it('a link for another location, a bad link or a failed permission lookup never fetches', async () => {
     rpcResults = { has_permission: { data: true, error: null } };
-    expect(await testFeed(ORG, location, { ...input, location_id: ID2 })).toMatchObject({ ok: false });
-    expect(await testFeed(ORG, location, { ...input, feed_url: 'http://x.example.com/a' })).toMatchObject({ ok: false });
+    expect(await testFeed(ORG, location, { ...input, location_id: ID2 })).toMatchObject({
+      ok: false,
+    });
+    expect(
+      await testFeed(ORG, location, { ...input, feed_url: 'http://x.example.com/a' }),
+    ).toMatchObject({ ok: false });
     rpcResults = { has_permission: { data: null, error: { code: '57014', message: 'x' } } };
     expect(await testFeed(ORG, location, input)).toMatchObject({ ok: false });
     expect(fetched).toEqual([]);
   });
 
-  it('with a saved source it maps by that source\'s rules and defaults', async () => {
+  it("with a saved source it maps by that source's rules and defaults", async () => {
     rpcResults = { has_permission: { data: true, error: null } };
     feedText = ICS;
     rows = [

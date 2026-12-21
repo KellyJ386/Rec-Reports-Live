@@ -14,7 +14,9 @@ import {
 describe('mapDbError: schedule import removal waiver', () => {
   it('shows both waiver refusals as written', () => {
     const msg = 'The last sync would have removed 12 bookings. Confirm 12 or fewer.';
-    expect(mapDbError({ code: '22023', details: 'removal_waiver_too_big', message: msg })).toBe(msg);
+    expect(mapDbError({ code: '22023', details: 'removal_waiver_too_big', message: msg })).toBe(
+      msg,
+    );
     const none = 'The last sync was not held back for removals, so there is nothing to confirm.';
     expect(mapDbError({ code: '55000', details: 'no_refused_removal', message: none })).toBe(none);
   });
@@ -855,9 +857,9 @@ describe('mapDbError: outside schedule imports', () => {
     expect(mapDbError({ code: '42501', message: '', details: 'imported_space' })).toBe(
       'This booking comes from an outside schedule. Change it there.',
     );
-    expect(
-      mapDbError({ code: '42501', message: 'x'.repeat(301), details: 'imported_space' }),
-    ).toBe('This booking comes from an outside schedule. Change it there.');
+    expect(mapDbError({ code: '42501', message: 'x'.repeat(301), details: 'imported_space' })).toBe(
+      'This booking comes from an outside schedule. Change it there.',
+    );
   });
 
   it('an ordinary 42501 is still a plain refusal', () => {
@@ -875,9 +877,9 @@ describe('mapDbError: outside schedule imports', () => {
         details: 'native_bookings_on_space',
       }),
     ).toBe('Main Rink has 3 bookings made here. Cancel or move them first.');
-    expect(
-      mapDbError({ code: '23514', message: 'x', details: 'too_many_import_sources' }),
-    ).toBe('This location already has 10 schedule sources. Archive one first.');
+    expect(mapDbError({ code: '23514', message: 'x', details: 'too_many_import_sources' })).toBe(
+      'This location already has 10 schedule sources. Archive one first.',
+    );
     expect(mapDbError({ code: '23514', message: 'x', details: 'too_many_import_rules' })).toMatch(
       /200 rules/,
     );
@@ -929,6 +931,8 @@ describe('mapDbError: outside schedule imports', () => {
     const link = 'https://calendar.example.com/private/abcdef/basic.ics';
     expect(mapDbError({ code: '22023', message: `bad ${link}` })).not.toContain('example.com');
   });
+});
+
 describe('slice 5e: timesheets, kiosk and the location check', () => {
   it('maps the approve and reopen refusals, and the 42501 ones beat the plain "not allowed"', () => {
     expect(mapDbError({ code: '42501', message: 'you cannot approve your own hours' })).toMatch(

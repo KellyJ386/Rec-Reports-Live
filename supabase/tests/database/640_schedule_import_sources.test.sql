@@ -226,7 +226,7 @@ insert into public.person_job_titles (id, organization_id, person_id, job_title_
 -- END SHARED FIXTURE
 
 -- ---------------------------------------------------------------------------
--- Helpers for this file (the same in 580, 590 and 600)
+-- Helpers for this file (the same in 640, 650 and 660)
 -- ---------------------------------------------------------------------------
 -- v: the value of an expression as text ('' for null / void), or 'ERR <sqlstate> <message>'.
 create function pg_temp.v(p_sql text) returns text language plpgsql as $f$
@@ -317,6 +317,11 @@ grant execute on function pg_temp.evs(text, text) to public;
 create function pg_temp.src(p_k text) returns public.schedule_import_sources language sql stable security definer
 set search_path = '' as $f$ select s from public.schedule_import_sources s where s.id = pg_temp.gid(p_k) $f$;
 grant execute on function pg_temp.src(text) to public;
+-- evid: the id of the one event of a type (and entity), with owner rights (service_role reads no table since 20261221000100).
+create function pg_temp.evid(p_type text, p_entity_id uuid default null) returns uuid language sql stable security definer
+set search_path = '' as $f$ select e.id from public.outbox_events e where e.type = p_type
+                          and (p_entity_id is null or e.entity_id = p_entity_id) $f$;
+grant execute on function pg_temp.evid(text, uuid) to public;
 
 -- Spaces of this file. A1: Rink with Rink Half under it (the League feed imports into Rink), Hall with Hall Court under
 -- it (a place rule maps onto Hall Court), Field (a native booking), Field 2 (free), Pond (free). B1: B Rink.
@@ -462,7 +467,7 @@ select is(pg_temp.v(format('public.delete_import_kind_rule(%L)', pg_temp.gid('kr
 select is(pg_temp.ocnt('schedule_import_kind_rules', format('id = %L', pg_temp.gid('kr'))), 0::bigint, 'it is gone');
 select is(pg_temp.v(format('public.confirm_import_removal(%L, 0)', pg_temp.gid('src'))),
   'ERR 22023 choose how many bookings may be removed (1 to 5,000)', 'a waiver of 0 bookings is refused');
--- 20261224000200 R7: a waiver answers a refused sync only (610 covers the waiver itself).
+-- 20261224000200 R7: a waiver answers a refused sync only (670 covers the waiver itself).
 select is(pg_temp.vd(format('public.confirm_import_removal(%L, 40)', pg_temp.gid('src'))), 'ERR 55000 no_refused_removal',
   'with no refused sync there is nothing to confirm');
 select is((select row(s.removal_waiver_max, s.removal_waiver_person_id, s.removal_waiver_expires_at)::text

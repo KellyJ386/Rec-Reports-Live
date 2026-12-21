@@ -62,7 +62,9 @@ export default async function BookingPage({
   let sourceName = 'an outside schedule';
   if (imported && booking.import_source_id) {
     const status = await importScheduleStatus(booking.location_id);
-    const match = status.ok ? status.data.find((r) => r.source_id === booking.import_source_id) : undefined;
+    const match = status.ok
+      ? status.data.find((r) => r.source_id === booking.import_source_id)
+      : undefined;
     if (match) sourceName = match.name;
   }
   const space = spaces.find((s) => s.id === booking.space_id);

@@ -5,8 +5,7 @@
 begin;
 -- Needed by `supabase test db` (a no-op if pgTAP is already there, as in scripts/db/test-local.sh).
 create extension if not exists pgtap with schema extensions;
-select plan(364 + 18 * (select count(*)::int from pg_class c
-select plan(390 + 18 * (select count(*)::int from pg_class c
+select plan(410 + 18 * (select count(*)::int from pg_class c
   where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p') and (c.relname = 'organizations'
     or exists (select 1 from pg_attribute a where a.attrelid = c.oid and a.attname = 'organization_id' and not a.attisdropped))));
 
@@ -959,17 +958,6 @@ insert into cases values
   (137, 'finish_work_order_photo',     $$public.finish_work_order_photo((select p.id from public.work_order_photos p where p.status = 'pending' and p.uploaded_by_person_id = pg_temp.id('p_orgadmin_a') limit 1))$$, '^ERR 42501$', '^ERR 22023$'),
   (138, 'open_work_order_photo',       $$public.open_work_order_photo(pg_temp.id('wph_a'))$$, '^ERR 42501$', '^ERR 22023$'),
   (139, 'remove_work_order_photo',     $$public.remove_work_order_photo(pg_temp.id('wph_a'))$$, '^ERR 42501$', '^[0-9a-f-]{36}/[0-9a-f-]{36}/[0-9a-f-]{36}\.jpg$'),
-  -- Lane 10 (schedule imports, 20261224000100): facility_schedule admin (the status banner: view) at the source's location
-  (140, 'save_import_source',          $$public.save_import_source(null, pg_temp.id('loc_a1'), 'Matrix file', 'file')$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
-  (141, 'set_import_source_secret',    $$public.set_import_source_secret(pg_temp.id('isrc_a'), 'https://calendar.example.com/matrix.ics')$$, '^ERR 42501$', '^$'),
-  (142, 'save_import_place_rule',      $$public.save_import_place_rule(null, pg_temp.id('isrc_a'), 'exact', 'Matrix', pg_temp.id('space_imp_a'))$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
-  (143, 'delete_import_place_rule',    $$public.delete_import_place_rule(coalesce((select r.id from public.schedule_import_place_rules r where r.pattern = 'Matrix'), pg_temp.id('iplr_a')))$$, '^ERR 42501$', '^$'),
-  (144, 'save_import_kind_rule',       $$public.save_import_kind_rule(null, pg_temp.id('isrc_a'), 'exact', 'Matrix', 'game')$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
-  (145, 'delete_import_kind_rule',     $$public.delete_import_kind_rule(pg_temp.id('iknr_a'))$$, '^ERR 42501$', '^$'),
-  (146, 'confirm_import_removal',      $$public.confirm_import_removal(pg_temp.id('isrc_a'), 10)$$, '^ERR 42501$', '^ERR 55000$'),
-  (147, 'start_import_run',            $$public.start_import_run(pg_temp.id('isrc_a'), 'manual') ->> 'status'$$, '^ERR 42501$', '^started$'),
-  (148, 'import_schedule_status',      $$(select count(*) from public.import_schedule_status(pg_temp.id('loc_a1')))$$, '^ERR 42501$', '^2$'),
-  (149, 'set_import_source_status',    $$public.set_import_source_status(pg_temp.id('isrc_a'), 'paused')$$, '^ERR 42501$', '^$');
   -- Slice 5e (20261221000300): timesheets, payroll, PINs and kiosks (the org admin is a time_clock admin; staff A1 has a closed
   -- punch tp_m_past in the ended pay period 2026-10-25 to 2026-11-07, inserted below; the Slice 5e rows: kiosk kiosk_a).
   -- confirm_timesheet at aal2: allowed, then 22023 (the org admin has no hours in that period).
@@ -995,7 +983,18 @@ insert into cases values
   (159, 'create_time_clock_kiosk',       $$(select kiosk_id from public.create_time_clock_kiosk(pg_temp.id('loc_a1'), 'Matrix kiosk'))$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
   (160, 'time_clock_kiosks_list',        $$(select count(*) from public.time_clock_kiosks_list(pg_temp.id('loc_a1')))$$, '^ERR 42501$', '^[1-9][0-9]*$'),
   (161, 'revoke_time_clock_kiosk',       $$public.revoke_time_clock_kiosk(pg_temp.id('kiosk_a'))$$, '^ERR 42501$', '^$'),
-  (162, 'unlock_time_clock_kiosk',       $$public.unlock_time_clock_kiosk((select k.id from public.time_clock_kiosks k where k.name = 'Matrix kiosk'))$$, '^ERR 42501$', '^$');
+  (162, 'unlock_time_clock_kiosk',       $$public.unlock_time_clock_kiosk((select k.id from public.time_clock_kiosks k where k.name = 'Matrix kiosk'))$$, '^ERR 42501$', '^$'),
+  -- Lane 10 (schedule imports, 20261224000100): facility_schedule admin (the status banner: view) at the source's location
+  (163, 'save_import_source',          $$public.save_import_source(null, pg_temp.id('loc_a1'), 'Matrix file', 'file')$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
+  (164, 'set_import_source_secret',    $$public.set_import_source_secret(pg_temp.id('isrc_a'), 'https://calendar.example.com/matrix.ics')$$, '^ERR 42501$', '^$'),
+  (165, 'save_import_place_rule',      $$public.save_import_place_rule(null, pg_temp.id('isrc_a'), 'exact', 'Matrix', pg_temp.id('space_imp_a'))$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
+  (166, 'delete_import_place_rule',    $$public.delete_import_place_rule(coalesce((select r.id from public.schedule_import_place_rules r where r.pattern = 'Matrix'), pg_temp.id('iplr_a')))$$, '^ERR 42501$', '^$'),
+  (167, 'save_import_kind_rule',       $$public.save_import_kind_rule(null, pg_temp.id('isrc_a'), 'exact', 'Matrix', 'game')$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
+  (168, 'delete_import_kind_rule',     $$public.delete_import_kind_rule(pg_temp.id('iknr_a'))$$, '^ERR 42501$', '^$'),
+  (169, 'confirm_import_removal',      $$public.confirm_import_removal(pg_temp.id('isrc_a'), 10)$$, '^ERR 42501$', '^ERR 55000$'),
+  (170, 'start_import_run',            $$public.start_import_run(pg_temp.id('isrc_a'), 'manual') ->> 'status'$$, '^ERR 42501$', '^started$'),
+  (171, 'import_schedule_status',      $$(select count(*) from public.import_schedule_status(pg_temp.id('loc_a1')))$$, '^ERR 42501$', '^2$'),
+  (172, 'set_import_source_status',    $$public.set_import_source_status(pg_temp.id('isrc_a'), 'paused')$$, '^ERR 42501$', '^$');
 insert into public.time_punches (id, organization_id, location_id, person_id, clock_in_at, clock_out_at, break_minutes, source, client_submission_id)
 values (pg_temp.id('tp_m_past'), pg_temp.id('org_a'), pg_temp.id('loc_a1'), pg_temp.id('p_staff_a1'), timestamptz '2026-10-27 09:00-04',
         timestamptz '2026-10-27 13:00-04', 0, 'app', gen_random_uuid());

@@ -326,36 +326,8 @@ export function DayGrid({
                     style={{ top: `${y(h.topPct)}%` }}
                   />
                 ))}
-                {c.blocks.map((b) => (
-                  <Link
-                    key={`${b.bookingId}:${c.spaceId}`}
-                    href={`/app/facility/bookings/${b.bookingId}`}
-                    className={`${kindClass(b.kind)} absolute inset-x-1 overflow-hidden rounded-lg border-l-4 px-2 py-1 text-xs leading-tight no-underline shadow-sm`}
-                    style={{
-                      top: `${y(b.holdTopPct)}%`,
-                      height: `${(b.holdHeightPct / span) * 100}%`,
-                      borderLeftColor: 'var(--k)',
-                      color: 'var(--ink)',
-                      background: b.held
-                        ? 'repeating-linear-gradient(135deg, var(--k-soft) 0 6px, var(--surface) 6px 12px)'
-                        : 'var(--k-soft)',
-                    }}
-                    title={`${b.title}, ${formatTimeSpan(b.startAt, b.endAt, timeZone)}`}
-                  >
-                    <strong className="block truncate">{b.title}</strong>
-                    <span className="block truncate text-muted">
-                      {formatTimeSpan(b.startAt, b.endAt, timeZone)}
-                    </span>
-                    {b.held ? <em className="block truncate text-muted">Whole space</em> : null}
-                    {b.imported ? (
-                      <em className="block truncate text-muted">
-                        {b.clash ? 'Imported. Clash' : 'Imported'}
-                      </em>
-                    ) : null}
-                  </Link>
-                ))}
                 {c.blocks.map((b) => {
-                  const movable = !b.held && dragIds.has(b.bookingId);
+                  const movable = !b.held && !b.imported && dragIds.has(b.bookingId);
                   return (
                     <Link
                       key={`${b.bookingId}:${c.spaceId}`}
@@ -380,6 +352,11 @@ export function DayGrid({
                         {formatTimeSpan(b.startAt, b.endAt, timeZone)}
                       </span>
                       {b.held ? <em className="block truncate text-muted">Whole space</em> : null}
+                      {b.imported ? (
+                        <em className="block truncate text-muted">
+                          {b.clash ? 'Imported. Clash' : 'Imported'}
+                        </em>
+                      ) : null}
                       {movable ? (
                         <span
                           data-drag-handle=""

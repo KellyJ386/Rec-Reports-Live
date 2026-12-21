@@ -5,8 +5,7 @@
 begin;
 -- Needed by `supabase test db` (a no-op if pgTAP is already there, as in scripts/db/test-local.sh).
 create extension if not exists pgtap with schema extensions;
-select plan(470);
-select plan(443);
+select plan(475);
 
 -- Independent of supabase/seed.sql: clear the mock Phase 2 business rows a seeded database may hold, so counts below see only this file's rows.
 -- Triggers are skipped (replica role) so neither the audit log nor the append-only guards see the cleanup; children go first.
@@ -824,16 +823,16 @@ insert into svc_calls values
   (51, 'flag_time_clock_exceptions',    $$public.flag_time_clock_exceptions(1)$$, false),
   (52, 'worker_time_clock_for_event',   $$(select count(*) from public.worker_time_clock_for_event(pg_temp.id('ev_tp')))$$, true),
   (53, 'worker_time_clock_recipients',  $$(select count(*) from public.worker_time_clock_recipients(pg_temp.id('ev_tp')))$$, true),
+  -- 20261221000100 (service-role lockdown): mock logins for scripts/seed-users.mjs (rows checked in 580)
+  (54, 'worker_seed_login_candidates',  $$(select count(*) from public.worker_seed_login_candidates())$$, false),
   -- Lane 10 (20261224000100): the sync and the failure notification lookups. irun_a is finished, so the server key
   -- gets "not running" (55000) from import_run_secret and the stored answer from apply_import_run.
-  (54, 'import_run_secret',             $$public.import_run_secret(pg_temp.id('irun_a'))$$, false),
-  (55, 'apply_import_run',              $$public.apply_import_run(pg_temp.id('irun_a'), '[]'::jsonb, now(), now() + interval '1 day', false)$$, false),
-  (56, 'fail_import_run',               $$public.fail_import_run(pg_temp.id('irun_a'), 'matrix')$$, false),
-  (57, 'import_sources_due',            $$(select count(*) from public.import_sources_due(1))$$, false),
-  (58, 'worker_import_alert_for_event', $$(select count(*) from public.worker_import_alert_for_event(pg_temp.id('ev_imp')))$$, true),
-  (59, 'worker_import_alert_recipients', $$(select count(*) from public.worker_import_alert_recipients(pg_temp.id('ev_imp')))$$, true);
-  -- 20261221000100 (service-role lockdown): mock logins for scripts/seed-users.mjs (rows checked in 580)
-  (54, 'worker_seed_login_candidates',  $$(select count(*) from public.worker_seed_login_candidates())$$, false);
+  (55, 'import_run_secret',             $$public.import_run_secret(pg_temp.id('irun_a'))$$, false),
+  (56, 'apply_import_run',              $$public.apply_import_run(pg_temp.id('irun_a'), '[]'::jsonb, now(), now() + interval '1 day', false)$$, false),
+  (57, 'fail_import_run',               $$public.fail_import_run(pg_temp.id('irun_a'), 'matrix')$$, false),
+  (58, 'import_sources_due',            $$(select count(*) from public.import_sources_due(1))$$, false),
+  (59, 'worker_import_alert_for_event', $$(select count(*) from public.worker_import_alert_for_event(pg_temp.id('ev_imp')))$$, true),
+  (60, 'worker_import_alert_recipients', $$(select count(*) from public.worker_import_alert_recipients(pg_temp.id('ev_imp')))$$, true);
 -- every one of them is in the call list (the catalog list minus the two grant-only ones)
 select is((select coalesce(string_agg(p.proname, ', ' order by p.proname), '') from pg_proc p
            where p.pronamespace = 'public'::regnamespace and has_function_privilege('service_role', p.oid, 'execute')

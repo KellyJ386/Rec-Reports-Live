@@ -183,12 +183,20 @@ function SourceFields({
         </label>
       </p>
       {num('window_past_days', 'Days back to read (0 to 31)', source?.window_past_days ?? 7)}
-      {num('window_future_days', 'Days ahead to read (1 to 400)', source?.window_future_days ?? 180)}
+      {num(
+        'window_future_days',
+        'Days ahead to read (1 to 400)',
+        source?.window_future_days ?? 180,
+      )}
       {showCompany ? (
         <p>
           <label>
             DaySmart company code (DaySmart only){' '}
-            <input name="daysmart_company" maxLength={100} defaultValue={source?.daysmart_company ?? ''} />
+            <input
+              name="daysmart_company"
+              maxLength={100}
+              defaultValue={source?.daysmart_company ?? ''}
+            />
           </label>
         </p>
       ) : null}
@@ -205,7 +213,13 @@ function runLine(r: RunRow, zone: string): string {
     minute: '2-digit',
   }).format(new Date(r.started_at));
   const status =
-    r.status === 'ok' ? 'Done' : r.status === 'refused' ? 'Stopped' : r.status === 'running' ? 'Running' : 'Failed';
+    r.status === 'ok'
+      ? 'Done'
+      : r.status === 'refused'
+        ? 'Stopped'
+        : r.status === 'running'
+          ? 'Running'
+          : 'Failed';
   const how = r.trigger === 'cron' ? 'automatic' : r.trigger === 'file' ? 'file' : 'by hand';
   const counts = `${r.events_seen} read, ${r.inserted} new, ${r.updated} changed, ${r.removed} removed, ${r.skipped} skipped, ${r.clashes} clashes`;
   return `${when} (${how}): ${status}. ${counts}.`;
@@ -254,8 +268,8 @@ function SourceBlock({
             ? `Link or key: ${s.secret_masked}`
             : 'No link or key saved yet.'}
         <br />
-        Last tried: {timeAgo(s.last_attempt_at, now)}. Last worked: {timeAgo(s.last_synced_at, now)}.{' '}
-        Status: {STATE_LABEL[state]}.
+        Last tried: {timeAgo(s.last_attempt_at, now)}. Last worked: {timeAgo(s.last_synced_at, now)}
+        . Status: {STATE_LABEL[state]}.
         {s.last_error && (state === 'failing' || state === 'stale') ? (
           <>
             <br />
@@ -271,7 +285,9 @@ function SourceBlock({
       </p>
       <p>
         <Link href={`${PATH}/${s.id}`}>
-          {s.provider === 'file' ? 'Place rules, kind rules and file upload' : 'Place rules and kind rules'}
+          {s.provider === 'file'
+            ? 'Place rules, kind rules and file upload'
+            : 'Place rules and kind rules'}
         </Link>
       </p>
 
@@ -352,7 +368,13 @@ function SourceBlock({
             <p>
               <label>
                 API secret{' '}
-                <input type="password" name="api_secret" autoComplete="off" required maxLength={500} />
+                <input
+                  type="password"
+                  name="api_secret"
+                  autoComplete="off"
+                  required
+                  maxLength={500}
+                />
               </label>
               <br />
               <small>They are kept private and are never shown again.</small>
@@ -396,4 +418,3 @@ function SourceBlock({
     </section>
   );
 }
-

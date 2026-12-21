@@ -52,7 +52,7 @@
 -- Limits and constants
 -- ===========================================================================
 
--- Same signature as 20261214000100, every earlier row kept, schedule_import_admin added.
+-- Same signature as 20261221000300_timesheets_and_kiosk (the latest version), every earlier row kept, schedule_import_admin added.
 create or replace function private.write_limits()
 returns table (action text, max_hits integer, window_seconds integer)
 language sql
@@ -114,12 +114,20 @@ as $$
     ('work_order_update', 60, 600),   -- add_work_order_update: 60 per 10 minutes
     ('maintenance_config', 120, 600), -- save / archive maintenance plans: 120 per 10 minutes
     -- Phase 5c (20261213000100)
-    ('time_clock_punch', 20,  3600),  -- clock_in, clock_out (a replay is free): 20 per hour
+    ('time_clock_punch', 20,  3600),  -- clock_in, clock_out, kiosk_clock_in, kiosk_clock_out (a replay is free): 20 per hour
     ('time_clock_fix',  120,  600),   -- admin_fix_punch, admin_add_punch: 120 per 10 minutes
     -- Slice 4d (20261214000100)
     ('photo_add',       30,   600),   -- begin_incident_photo, begin_work_order_photo (a replay is free): 30 per 10 minutes
     ('photo_remove',    30,   600),   -- remove_incident_photo, remove_work_order_photo: 30 per 10 minutes
     ('report_export',   30,   600),   -- record_incident_export (a PDF): 30 per 10 minutes
+    -- Function review fixes (20261221000200)
+    ('profile_edit',    30,   600),   -- update_own_profile: 30 per 10 minutes
+    ('person_create',   60,   600),   -- create_person_with_assignment: 60 per 10 minutes
+    -- Slice 5e (20261221000300)
+    ('time_clock_settings', 30, 600), -- set_time_clock_settings, set_time_clock_location_settings: 30 per 10 minutes
+    ('timesheet_review', 600, 600),   -- confirm, approve, approve_timesheets (once a call), reopen: 600 per 10 minutes
+    ('time_clock_pin',  10,   3600),  -- set_my_time_clock_pin: 10 per hour
+    ('time_clock_kiosk_admin', 30, 3600), -- create / revoke / unlock a kiosk, clear_time_clock_pin: 30 per hour
     -- Lane 10 (20261224000100)
     ('schedule_import_admin', 120, 600) -- every schedule import RPC of a person (sources, links, rules, waivers, start_import_run): 120 per 10 minutes
 $$;
