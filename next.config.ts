@@ -45,6 +45,12 @@ const nextConfig: NextConfig = {
         source: `${base}/:path*`,
         headers: [{ key: 'Cache-Control', value: 'no-store, max-age=0' }],
       })),
+      {
+        // Slice 5e: the shared kiosk shows names and takes PINs. Never stored by a browser, a
+        // shared cache or the service worker (it keeps only the /app pages named below).
+        source: '/kiosk/:path*',
+        headers: [{ key: 'Cache-Control', value: 'no-store, max-age=0' }],
+      },
       ...['/app', '/app/checklists', '/app/checklists/:runId'].map((source) => ({
         // Slice 5d: the only pages the service worker may keep for offline use (public/sw.js
         // also checks the path). Never add an accident, incident or admin page here.
@@ -58,7 +64,7 @@ const nextConfig: NextConfig = {
           { key: 'X-Content-Type-Options', value: 'nosniff' },
           { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
           { key: 'X-Frame-Options', value: 'DENY' },
-          { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=()' },
+          { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=(self)' },
           { key: 'Strict-Transport-Security', value: 'max-age=63072000; includeSubDomains' },
         ],
       },

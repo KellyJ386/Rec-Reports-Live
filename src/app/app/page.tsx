@@ -13,7 +13,8 @@ import {
   needsAcknowledgment,
 } from '@/domains/communications';
 import { countMyOpenTasks } from '@/domains/workflows';
-import { formatShiftRange, getMyNextShift } from '@/domains/staffing';
+import { formatShiftRange, getMyNextShift, listMyExpiringQualifications } from '@/domains/staffing';
+import { ExpiringCard } from '@/experiences/employee/expiring-card';
 import { canFillIn, listOpenRuns, runTiming } from '@/domains/checklists';
 import { ClockCard } from '@/experiences/time-clock/clock-card';
 import { currentTimeMs } from '@/experiences/employee/clock';
@@ -70,6 +71,13 @@ export default async function AppHomePage({
           runs.ok ? runs.data.filter((r) => canFillIn(runTiming(r, new Date()))).length : null,
         )
       : null;
+  // Own certifications from 30 days expired to 30 days ahead (the reminder window).
+  const myExpiring =
+    orgId && personId && staff?.certifications
+      ? await listMyExpiringQualifications(orgId).then((r) =>
+          r.ok ? r.data.filter((q) => q.daysLeft <= 30) : [],
+        )
+      : [];
   const hasAdmin = admin !== null && Object.values(admin).some(Boolean);
   const greetingZone =
     nextShiftZone?.timezone ??
@@ -174,6 +182,15 @@ export default async function AppHomePage({
         isPlatformAdmin={ctx.isPlatformAdmin}
         hasAdmin={hasAdmin}
         queue={staff ? <QueuePanel owner={ctx.userId} /> : null}
+        expiring={
+          <ExpiringCard
+            items={myExpiring.map((q) => ({
+              id: q.personQualificationId,
+              name: q.qualificationName,
+              daysLeft: q.daysLeft,
+            }))}
+          />
+        }
         clock={
           staff?.timeClock && orgId ? (
             <ClockCard orgId={orgId} personId={personId} back="/app" status={clockStatus} />

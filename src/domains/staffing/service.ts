@@ -843,3 +843,63 @@ export async function decideClaim(input: Decision): Promise<AssignResult> {
   });
   return error ? assignFailure(error) : { ok: true, data: null };
 }
+
+// ---- certification expiry (slice 7b) ----
+
+export interface ExpiringQualificationRow {
+  personQualificationId: string;
+  personId: string;
+  qualificationId: string;
+  qualificationName: string;
+  expiresOn: string;
+  daysLeft: number;
+}
+
+/**
+ * Qualifications that expire within `withinDays` (0 to 366) days, plus every expired one, of the
+ * people the caller holds certifications admin over (expiring_qualifications; at most 2,000 rows,
+ * soonest first).
+ */
+export async function listExpiringQualifications(
+  orgId: string,
+  withinDays = 60,
+): Promise<Result<ExpiringQualificationRow[]>> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc('expiring_qualifications', {
+    p_organization_id: orgId,
+    p_within_days: withinDays,
+  });
+  if (error) return failure(error);
+  return ok(
+    (data ?? []).map((r) => ({
+      personQualificationId: r.person_qualification_id,
+      personId: r.person_id,
+      qualificationId: r.qualification_id,
+      qualificationName: r.qualification_name,
+      expiresOn: r.expires_on,
+      daysLeft: r.days_left,
+    })),
+  );
+}
+
+export type MyExpiringQualificationRow = Omit<ExpiringQualificationRow, 'personId'>;
+
+/** The caller's own qualifications from 30 days expired to 60 days ahead (my_expiring_qualifications). */
+export async function listMyExpiringQualifications(
+  orgId: string,
+): Promise<Result<MyExpiringQualificationRow[]>> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc('my_expiring_qualifications', {
+    p_organization_id: orgId,
+  });
+  if (error) return failure(error);
+  return ok(
+    (data ?? []).map((r) => ({
+      personQualificationId: r.person_qualification_id,
+      qualificationId: r.qualification_id,
+      qualificationName: r.qualification_name,
+      expiresOn: r.expires_on,
+      daysLeft: r.days_left,
+    })),
+  );
+}

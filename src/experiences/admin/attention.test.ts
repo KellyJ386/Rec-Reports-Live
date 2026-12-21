@@ -29,10 +29,18 @@ describe('attentionItems', () => {
         overdue_work_orders: 12,
         no_shows_today: 13,
         open_punches_over_16h: 14,
+        audit_destruction_pending: 1,
+        qualifications_expiring_30d: 0,
+        documents_expiring_30d: 2,
       },
       LOC,
     );
-    expect(items).toHaveLength(15);
+    expect(items).toHaveLength(18);
+        import_sources_failing: 15,
+      },
+      LOC,
+    );
+    expect(items).toHaveLength(16);
     const href = Object.fromEntries(items.map((i) => [i.key, i.href]));
     expect(href.overdue_tasks).toBe(`/app/admin/tasks?location=${LOC}`);
     expect(href.uncovered_shifts_48h).toBe(`/app/admin/schedule?location=${LOC}`);
@@ -45,13 +53,20 @@ describe('attentionItems', () => {
     expect(href.handoffs_unread_by_me).toBe(`/app/log?location=${LOC}`);
     expect(href.over_capacity_today).toBe(`/app/headcounts?location=${LOC}`);
     expect(href.coverage_gaps_48h).toBe(`/app/admin/facility?location=${LOC}`);
+    expect(href.import_sources_failing).toBe(`/app/admin/facility/imports?location=${LOC}`);
     expect(href.open_urgent_requests).toBe(`/app/admin/maintenance?location=${LOC}`);
     expect(href.overdue_work_orders).toBe(
       `/app/admin/maintenance?tab=orders&overdue=1&location=${LOC}`,
     );
     expect(href.no_shows_today).toBe(`/app/admin/time?location=${LOC}`);
     expect(href.open_punches_over_16h).toBe(`/app/admin/time?view=open&location=${LOC}`);
+    expect(href.audit_destruction_pending).toBe(`/app/admin/retention?location=${LOC}`);
+    expect(href.qualifications_expiring_30d).toBe(
+      `/app/admin/qualifications?view=expiring&location=${LOC}`,
+    );
+    expect(href.documents_expiring_30d).toBe(`/app/admin/documents?view=expiring&location=${LOC}`);
     expect(items.find((i) => i.key === 'missed_checklists_today')?.count).toBe(0);
+    expect(items.find((i) => i.key === 'qualifications_expiring_30d')?.count).toBe(0);
   });
 
   it('knows when everything the caller sees is zero', () => {

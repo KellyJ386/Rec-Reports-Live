@@ -37,3 +37,29 @@ export const MISSED_CHECKLIST_LIMIT = 200;
  * database allows 1 to 5000; the job runs every 15 minutes).
  */
 export const TIME_CLOCK_SWEEP_LIMIT = 500;
+/**
+ * Rows the nightly retention job archives and purges per run, and the seconds it may spend in the
+ * database (worker_run_retention allows 1 to 100,000 rows and 1 to 50 seconds). What is left waits
+ * for the next night: the purge is idempotent and goes oldest month first. 20 seconds stays under
+ * the route's 60 and the hosted service_role statement timeout.
+ */
+export const RETENTION_MAX_ROWS = 20_000;
+export const RETENTION_MAX_SECONDS = 20;
+
+/**
+ * Reminders each expiry sweep writes per run (certifications, then documents; the database allows
+ * 1 to 5000; the job runs daily, and a reminder a run did not reach is sent by the next one).
+ */
+export const RECORDS_SWEEP_LIMIT = 1000;
+
+/**
+ * Most period_report.due events one report-email sweep emits (emit_period_report_events; the
+ * database allows 1 to 5000; the job runs daily, and a location that is not reached catches up
+ * within 2 days).
+ */
+export const REPORT_EMAIL_SWEEP_LIMIT = 500;
+ * Schedule imports synced per run of the hourly job (the database allows 1 to 100). Each sync can
+ * take up to a minute (a 10-second fetch, then one database transaction), so the job also stops
+ * starting sources at the soft budget; whatever is left stays due for the next hour.
+ */
+export const IMPORT_SYNC_LIMIT = 20;

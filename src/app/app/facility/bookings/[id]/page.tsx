@@ -13,8 +13,10 @@ import {
 } from '@/experiences/employee/actions/facility';
 import { FillForm } from '@/experiences/checklists/fill-form';
 import { BookingFields } from '@/experiences/facility/ui';
+import { BookingCustomerBox } from '@/experiences/billing/booking-customer';
 import { SpaceWarnings } from '@/experiences/maintenance/space-warnings';
 import { listSpaces } from '@/domains/resources';
+import { importScheduleStatus } from '@/domains/schedule-imports';
 import {
   formatBookingSpan,
   formatDateLong,
@@ -56,15 +58,25 @@ export default async function BookingPage({
     booking.series_id ? getSeries(orgId, booking.series_id) : Promise.resolve(null),
   ]);
   const spaces = spacesRes.ok ? spacesRes.data : [];
+  // An imported booking is read only: it is changed in the other system (the database refuses too).
+  const imported = booking.source === 'imported';
+  let sourceName = 'an outside schedule';
+  if (imported && booking.import_source_id) {
+    const status = await importScheduleStatus(booking.location_id);
+    const match = status.ok
+      ? status.data.find((r) => r.source_id === booking.import_source_id)
+      : undefined;
+    if (match) sourceName = match.name;
+  }
   const space = spaces.find((s) => s.id === booking.space_id);
   const cancelled = booking.status === 'cancelled';
   const ended = Date.parse(booking.end_at) <= currentTimeMs();
   // The contact is for the people who can change the booking (facility_schedule edit): the
   // database gives it to nobody else, so it is not even asked for otherwise.
-  const contactRes = canEdit ? await getBookingContact(booking.id) : null;
+  const contactRes = canEdit && !imported ? await getBookingContact(booking.id) : null;
   const contact = contactRes && contactRes.ok ? contactRes.data : null;
   // The edit form replaces every field, contact included: without the contact it is not shown.
-  const changeable = canEdit && contact !== null && !cancelled && !ended;
+  const changeable = canEdit && !imported && contact !== null && !cancelled && !ended;
   const day = localDateOf(Date.parse(booking.start_at), zone);
   const back = buildHref('/app/facility', { location: booking.location_id, date: day });
   const seriesRow = series && series.ok ? series.data : null;
@@ -108,6 +120,17 @@ export default async function BookingPage({
           {formatDateLong(seriesRow.starts_on)} to {formatDateLong(seriesRow.ends_on)}.
         </p>
       ) : null}
+      {imported ? (
+        <p>
+          From {sourceName}. Change it there.
+          {booking.import_clash ? (
+            <>
+              <br />
+              <strong>Clash:</strong> this overlaps another booking, so it does not hold the space.
+            </>
+          ) : null}
+        </p>
+      ) : null}
       {contactRes && !contactRes.ok ? <ErrorMessage message={contactRes.message} /> : null}
       {contact && (contact.contact_name || contact.contact_note) ? (
         <p>
@@ -121,6 +144,13 @@ export default async function BookingPage({
         </p>
       ) : null}
       {ended && !cancelled ? <p>This booking has ended, so it cannot be changed.</p> : null}
+      <BookingCustomerBox
+        orgId={orgId}
+        bookingId={booking.id}
+        locationId={booking.location_id}
+        seriesId={booking.series_id}
+        cancelled={cancelled}
+      />
 
       {changeable ? (
         <>

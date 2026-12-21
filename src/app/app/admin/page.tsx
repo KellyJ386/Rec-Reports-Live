@@ -199,6 +199,12 @@ export default async function AdminIndexPage({
             and missed punches
           </li>
         ) : null}
+        {access.canBilling ? (
+          <li>
+            <Link href="/app/admin/billing">Billing</Link>: customers, invoices, payments, aging and
+            season contracts
+          </li>
+        ) : null}
         {access.canAudit ? (
           <li>
             <Link href="/app/admin/jobs">Failed jobs</Link>: notices, tasks and messages that did
@@ -208,6 +214,17 @@ export default async function AdminIndexPage({
         {access.canAudit ? (
           <li>
             <Link href="/app/admin/audit">Audit log</Link>: who changed what, and when
+          </li>
+        ) : null}
+        {access.canRetention ? (
+          <li>
+            <Link href="/app/admin/retention">Retention</Link>: how long records are kept, their
+            archives, and audit log deletions
+          </li>
+        ) : null}
+        {access.canLegalHold ? (
+          <li>
+            <Link href="/app/admin/legal-hold">Legal holds</Link>: keep records from being deleted
           </li>
         ) : null}
         {access.isOrgAdmin ? (

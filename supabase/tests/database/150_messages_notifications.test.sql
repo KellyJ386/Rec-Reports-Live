@@ -281,7 +281,7 @@ insert into readers values
   (11, 'u_noaccount',    'aal2', 'a user with no account',                                                     0, 0, 0, 0, 0, 0),
   (12, 'u_disabled_a',   'aal2', 'a disabled account',                                                         0, 0, 0, 0, 0, 0),
   (13, 'anon',           'aal2', 'anon (no table privilege)',                                                 -1,-1,-1,-1,-1,-1),
-  (14, 'service_role',   'aal2', 'the worker key (reads everything it sends)',                                 3, 9, 3, 3, 2, 2);
+  (14, 'service_role',   'aal2', 'the worker key (no table privilege since 20261221000100: worker functions only)', -1,-1,-1,-1,-1,-1);
 grant all on readers to public;
 create temp table readers_got (n int, notifs bigint, delivs bigint, pushes bigint, prefs bigint, msgs bigint, rcpts bigint);
 grant all on readers_got to public;
@@ -333,11 +333,11 @@ select ok(not has_any_column_privilege('anon', 'public.push_subscriptions', 'sel
           and not has_any_column_privilege('anon', 'public.messages', 'select') and not has_any_column_privilege('anon', 'public.message_recipients', 'select'), 'anon holds no privilege on any of the six private tables');
 select ok(not has_column_privilege('authenticated', 'public.push_subscriptions', c, 'select'), 'authenticated cannot select push_subscriptions.' || c)
   from unnest(array['endpoint', 'p256dh', 'auth_secret']) c;
-select ok(has_column_privilege('service_role', 'public.push_subscriptions', c, 'select'), 'twin: the worker can read push_subscriptions.' || c)
+select ok(not has_column_privilege('service_role', 'public.push_subscriptions', c, 'select'), 'the server key cannot select push_subscriptions.' || c || ' either (worker_push_subscriptions_for_delivery only)')
   from unnest(array['endpoint', 'p256dh', 'auth_secret']) c;
 select ok(not has_column_privilege('authenticated', 'public.notification_deliveries', c, 'select'), 'authenticated cannot select notification_deliveries.' || c)
   from unnest(array['provider_message_id', 'last_error', 'attempts', 'locked_by', 'locked_at', 'lock_expires_at', 'next_attempt_at']) c;
-select ok(has_column_privilege('service_role', 'public.notification_deliveries', c, 'select'), 'twin: the worker can read notification_deliveries.' || c)
+select ok(not has_column_privilege('service_role', 'public.notification_deliveries', c, 'select'), 'the server key cannot select notification_deliveries.' || c || ' either (worker functions only)')
   from unnest(array['provider_message_id', 'last_error', 'attempts', 'locked_by']) c;
 
 -- ===========================================================================

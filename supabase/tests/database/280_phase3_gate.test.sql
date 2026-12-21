@@ -198,6 +198,11 @@ insert into public.person_job_titles (id, organization_id, person_id, job_title_
   (pg_temp.id('pjt_a'), pg_temp.id('org_a'), pg_temp.id('p_staff_a1'), pg_temp.id('jt_a'), null),
   (pg_temp.id('pjt_b'), pg_temp.id('org_b'), pg_temp.id('p_staff_b1'), pg_temp.id('jt_b'), null);
 -- END SHARED FIXTURE
+-- Test-only grant (rolled back with the test): since 20261221000100 service_role has no table privilege (580), but the
+-- assertions below read rows while acting as the worker. Every function service_role can run is
+-- SECURITY DEFINER (580), so this grant cannot make a worker call pass that would fail for real.
+select pg_temp.act_as('postgres');
+grant select on public.outbox_events to service_role;
 
 -- BEGIN P3 SETUP: byte-identical in every Phase 3 file (230-280). Helpers, five more staff at A1, Monday weeks for org A.
 create function pg_temp.f(p_sql text) returns text language plpgsql as $$

@@ -23,24 +23,46 @@ import {
   createWebPushSender,
   deliverNotifications,
 } from '@/domains/communications';
-import { createStaffingHandlers, createStaffingPort } from '@/domains/staffing';
+import {
+  createQualificationExpiryHandlers,
+  createQualificationExpiryPort,
+  createStaffingHandlers,
+  createStaffingPort,
+} from '@/domains/staffing';
 import { createIncidentHandlers, createIncidentPort } from '@/domains/incidents';
 import { createHandoffHandlers, createHandoffPort } from '@/domains/daily-log';
 import { createOverCapacityHandlers, createOverCapacityPort } from '@/domains/headcounts';
 import { createChecklistPort, runChecklistSweep } from '@/domains/checklists';
 import { createBookingHandlers, createBookingPort } from '@/domains/scheduling';
 import { createMaintenanceHandlers, createMaintenancePort } from '@/domains/maintenance';
+import { runContractInvoices } from '@/domains/billing';
 import { createTimeClockHandlers, createTimeClockPort } from '@/domains/time-clock';
+import {
+  createAuditDestructionHandlers,
+  createAuditDestructionPort,
+  createRetentionPort,
+} from '@/domains/retention';
+import { createDocumentExpiryHandlers, createDocumentExpiryPort } from '@/domains/documents';
+import { createPeriodReportHandlers, createPeriodReportPort } from '@/domains/reports';
+  createImportAlertPort,
+  createImportHandlers,
+  runDueImports,
+} from '@/domains/schedule-imports';
 import {
   CHECKLIST_HORIZON_HOURS,
   COVERAGE_WITHIN_HOURS,
   DELIVERY_BATCH_SIZE,
   HARD_BUDGET_MS,
+  IMPORT_SYNC_LIMIT,
   LOCK_SECONDS,
   OUTBOX_BATCH_SIZE,
   OVERDUE_SWEEP_LIMIT,
   MISSED_CHECKLIST_LIMIT,
   PREVENTIVE_SWEEP_LIMIT,
+  RETENTION_MAX_ROWS,
+  RETENTION_MAX_SECONDS,
+  RECORDS_SWEEP_LIMIT,
+  REPORT_EMAIL_SWEEP_LIMIT,
   SOFT_BUDGET_MS,
   TIME_CLOCK_SWEEP_LIMIT,
   UNCOVERED_WITHIN_HOURS,
@@ -72,6 +94,17 @@ export async function runDrainOutbox(): Promise<CronSummary> {
       ...createBookingHandlers({ bookings: createBookingPort(client), notifier }),
       ...createMaintenanceHandlers({ maintenance: createMaintenancePort(client), notifier }),
       ...createTimeClockHandlers({ timeClock: createTimeClockPort(client), notifier }),
+      ...createQualificationExpiryHandlers({
+        expiry: createQualificationExpiryPort(client),
+        notifier,
+      }),
+      ...createDocumentExpiryHandlers({ expiry: createDocumentExpiryPort(client), notifier }),
+      ...createPeriodReportHandlers({ reports: createPeriodReportPort(client) }),
+      ...createAuditDestructionHandlers({
+        destructions: createAuditDestructionPort(client),
+        notifier,
+      }),
+      ...createImportHandlers({ imports: createImportAlertPort(client), notifier }),
     ],
   });
   const summary = await drainOutbox(createOutboxPort(client), registry, {
@@ -165,4 +198,59 @@ export async function runTimeClock(): Promise<CronSummary> {
   const emitted =
     await createTimeClockPort(createAdminClient()).flagExceptions(TIME_CLOCK_SWEEP_LIMIT);
   return { emitted };
+}
+
+/**
+ * Archives and purges what is past its keep period (oldest month first, held records skipped) and
+ * proposes audit log deletions for two admins to approve. Bounded per run; counts only in the
+ * answer.
+ */
+export async function runRetention(): Promise<CronSummary> {
+  const run = await createRetentionPort(createAdminClient()).run(
+    RETENTION_MAX_ROWS,
+    RETENTION_MAX_SECONDS,
+  );
+  return { ...run };
+}
+
+/**
+ * The daily expiry sweeps of slices 7b and 7c: qualification.expiring and document.expiring at 30,
+ * 7 and 1 days and on the day, once per (row, date, step) (the drain turns those into
+ * notifications). Both run even when the first fails; the first failure is then thrown.
+ */
+export async function runRecords(): Promise<CronSummary> {
+  const client = createAdminClient();
+  const [qualifications, documents] = await Promise.allSettled([
+    createQualificationExpiryPort(client).emitReminders(RECORDS_SWEEP_LIMIT),
+    createDocumentExpiryPort(client).emitReminders(RECORDS_SWEEP_LIMIT),
+  ]);
+  if (qualifications.status === 'rejected') throw qualifications.reason;
+  if (documents.status === 'rejected') throw documents.reason;
+  return { qualifications: qualifications.value, documents: documents.value };
+}
+
+/**
+ * Emits period_report.due once per location, period and start date when a week, month, quarter or
+ * year has ended in the location's time zone (2 days of catch-up); the drain sends the emails.
+ */
+export async function runReportEmails(): Promise<CronSummary> {
+  const emitted =
+    await createPeriodReportPort(createAdminClient()).emitDue(REPORT_EMAIL_SWEEP_LIMIT);
+  return { emitted };
+ * Syncs the schedule sources that are due (import_sources_due, at most 20): each in its own try,
+ * none started once the soft time budget is spent (they stay due). A source that fails is
+ * recorded on the source, and the first failure of an episode tells the facility admins (the
+ * drain turns that event into a notification).
+ */
+export async function runScheduleImports(): Promise<CronSummary> {
+  const r = await runDueImports(createAdminClient(), {
+    budgetMs: SOFT_BUDGET_MS,
+    limit: IMPORT_SYNC_LIMIT,
+  });
+  return { ...r };
+ * Drafts the monthly invoices of active season contracts (never issues one; nothing is emailed), one
+ * database call per location so each location commits on its own (20261223000100 L5).
+ */
+export async function runBilling(): Promise<CronSummary> {
+  return runContractInvoices(createAdminClient(), SOFT_BUDGET_MS);
 }

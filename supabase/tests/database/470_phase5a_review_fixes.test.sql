@@ -436,6 +436,11 @@ select matches(pg_temp.v(pg_temp.bk('court_a', 'M2 move', 52, 53)), '^[0-9a-f-]{
 select is(pg_temp.v(pg_temp.upd('M2 move', 'court_b', 'M2 move', 60, 61)), '', 'is moved first (to Court B, 8 hours later)');
 select matches(pg_temp.v(pg_temp.bk('court_a', 'M2 plain', 54, 55)), '^[0-9a-f-]{36}$', 'and a third stays as booked');
 
+-- Test-only grant (rolled back with the test): since 20261221000100 service_role has no table privilege (580), but the
+-- assertions below read rows while acting as the worker. Every function service_role can run is
+-- SECURITY DEFINER (580), so this grant cannot make a worker call pass that would fail for real.
+select pg_temp.act_as('postgres');
+grant select on public.tasks to service_role;
 select pg_temp.act_as('service_role');
 select is(public.create_task_from_event((pg_temp.b('M2 cancel')).confirmed_event_id, pg_temp.id('rule_m2')), null,
   'cancel before the rule: create_task_from_event makes nothing (null)');

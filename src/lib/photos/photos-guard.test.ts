@@ -1,7 +1,8 @@
 // Slice 4d guard: photos leave Storage only through the app's photo routes, which check the
 // person on every request. A signed or public URL would work for anyone who holds it, for as long
 // as it lives, with no audit row for an accident photo; a signed upload URL could replace a
-// finished photo. None may appear anywhere in the app.
+// finished photo. None may appear anywhere in the app. Documents (slice 7c) follow the same rule:
+// their one storage module uses the person's session and their files leave through an app route.
 import { describe, expect, it } from 'vitest';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
@@ -29,11 +30,11 @@ describe('photo storage guard', () => {
     expect(hits).toEqual([]);
   });
 
-  it('only the photo services touch Storage', () => {
+  it('only the photo and document storage modules touch Storage', () => {
     const hits = files(SRC)
       .filter((f) => /\.storage\s*\.from\(/.test(readFileSync(f, 'utf8')))
       .map((f) => relative(SRC, f).split('\\').join('/'));
-    expect(hits).toEqual(['lib/photos/storage.ts']);
+    expect(hits.sort()).toEqual(['lib/documents/storage.ts', 'lib/photos/storage.ts']);
   });
 });
 

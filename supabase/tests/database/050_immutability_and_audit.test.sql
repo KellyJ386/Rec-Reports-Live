@@ -3,7 +3,7 @@
 begin;
 -- Needed by `supabase test db` (a no-op if pgTAP is already there, as in scripts/db/test-local.sh).
 create extension if not exists pgtap with schema extensions;
-select plan(58 + 2 * (select count(*)::int from pg_trigger g where g.tgname = 'zz_audit' and not g.tgisinternal and g.tgrelid in (select c.oid from pg_class c where c.relnamespace = 'public'::regnamespace)) + 4 * (select count(*)::int from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p')
+select plan(58 + 2 * (select count(*)::int from pg_trigger g where g.tgname = 'zz_audit' and not g.tgisinternal and g.tgrelid in (select c.oid from pg_class c where c.relnamespace = 'public'::regnamespace)) + 5 * (select count(*)::int from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p')
     and c.relname not in ('audit_log', 'modules', 'platform_admins')));
 
 -- BEGIN SHARED FIXTURE: byte-identical in every fixture-using test file (check: see supabase/tests/database/000_catalog_guards.test.sql header notes).
@@ -436,6 +436,153 @@ select pg_temp.id('wph_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.
        pg_temp.id(v.person), pg_temp.id('wph_csid_' || v.k), 'ready', 1000, now()
 from (values ('a', 'org_a', 'loc_a1', 'p_staff_a1'), ('b', 'org_b', 'loc_b1', 'p_staff_b1')) v (k, org, loc, person);
 -- END PHASE 4D ROWS
+-- BEGIN SCHEDULE IMPORT ROWS: byte-identical in every file that uses it (020, 050, 090, 100).
+-- Lane 10 rows: in each organization (A1, B1) its own space "Rink" (so native bookings of the other spaces stay
+-- free), one calendar feed source into it with one place rule, one kind rule and one finished run, written with
+-- the owner's rights (the API roles cannot write these tables). No secret.
+insert into public.spaces (id, organization_id, location_id, space_kind_id, name)
+select pg_temp.id(v.sp), pg_temp.id(v.org), pg_temp.id(v.loc), k.id, v.nm
+from (values ('space_imp_a', 'org_a', 'loc_a1', 'A1 Rink'), ('space_imp_b', 'org_b', 'loc_b1', 'B1 Rink')) v (sp, org, loc, nm)
+join public.space_kinds k on k.organization_id = pg_temp.id(v.org) and k.key = 'pool';
+insert into public.schedule_import_sources (id, organization_id, location_id, name, provider, default_space_id,
+                                            created_by_person_id)
+select pg_temp.id('isrc_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), 'League feed', 'ical_feed',
+       pg_temp.id('space_imp_' || v.k), pg_temp.id(v.person)
+from (values ('a', 'org_a', 'loc_a1', 'p_orgadmin_a'), ('b', 'org_b', 'loc_b1', 'p_orgadmin_b')) v (k, org, loc, person);
+insert into public.schedule_import_place_rules (id, organization_id, location_id, source_id, match_type, pattern, space_id)
+select pg_temp.id('iplr_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('isrc_' || v.k), 'contains', 'Rink',
+       pg_temp.id('space_imp_' || v.k)
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+insert into public.schedule_import_kind_rules (id, organization_id, location_id, source_id, match_type, pattern, kind)
+select pg_temp.id('iknr_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('isrc_' || v.k), 'prefix', 'Game', 'game'
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+insert into public.schedule_import_runs (id, organization_id, location_id, source_id, trigger, status, finished_at)
+select pg_temp.id('irun_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('isrc_' || v.k), 'cron', 'ok', now()
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+-- END SCHEDULE IMPORT ROWS
+
+-- BEGIN BILLING ROWS: byte-identical in every file that uses it (020, 050, 090, 100).
+-- Billing rows: in each organization (A1, B1) settings, a customer, a rate card, an active season contract, the Phase 5a series
+-- and booking on that contract with their charge, an issued contract invoice for January 2030 with the booking's line, one
+-- partial payment, and one contract job run, written with the owner's rights (the API roles cannot write these tables).
+insert into public.billing_settings (organization_id, invoice_prefix, payment_terms_days, tax_rate_bp)
+select pg_temp.id(v.org), 'INV', 30, 0 from (values ('org_a'), ('org_b')) v (org);
+insert into public.customers (id, organization_id, name, contact_name, email)
+select pg_temp.id('cust_' || v.k), pg_temp.id(v.org), 'Swim Club ' || v.k, 'Coach ' || v.k, 'club-' || v.k || '@test.invalid'
+from (values ('a', 'org_a'), ('b', 'org_b')) v (k, org);
+insert into public.rate_cards (id, organization_id, location_id, name, hourly_cents)
+select pg_temp.id('rc_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), 'Standard ' || v.k, 10000
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+insert into public.season_contracts (id, organization_id, location_id, customer_id, name, starts_on, ends_on, hourly_cents, bill_day,
+                                     status, activated_at, last_invoiced_month)
+select pg_temp.id('con_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('cust_' || v.k), 'Winter season ' || v.k,
+       date '2030-01-01', date '2030-03-31', 8000, 1, 'active', now(), date '2030-01-01'
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+insert into public.booking_series_customers (organization_id, location_id, series_id, customer_id, contract_id)
+select pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('bser_' || v.k), pg_temp.id('cust_' || v.k), pg_temp.id('con_' || v.k)
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+insert into public.booking_charges (organization_id, location_id, booking_id, customer_id, contract_id, amount_cents, price_source,
+                                    priced_at)
+select pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('bk_' || v.k), pg_temp.id('cust_' || v.k), pg_temp.id('con_' || v.k), 8000,
+       'contract', now()
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+insert into public.invoices (id, organization_id, location_id, customer_id, contract_id, period_month, subtotal_cents, total_cents,
+                             balance_cents)
+select pg_temp.id('inv_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('cust_' || v.k), pg_temp.id('con_' || v.k),
+       date '2030-01-01', 8000, 8000, 8000
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+insert into public.invoice_lines (organization_id, location_id, invoice_id, line_type, booking_id, description, quantity_milli,
+                                  unit_cents, amount_cents, sort_order)
+select pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('inv_' || v.k), 'booking', pg_temp.id('bk_' || v.k), 'Swim team ' || v.k,
+       1000, 8000, 8000, 10
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+update public.invoices set status = 'issued', number = 'INV-2030-0001', issued_on = date '2030-01-01', due_on = date '2030-01-31'
+where id in (pg_temp.id('inv_a'), pg_temp.id('inv_b'));
+insert into public.payments (id, organization_id, location_id, invoice_id, amount_cents, paid_on, method, client_payment_key)
+select pg_temp.id('pay_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('inv_' || v.k), 3000, date '2030-01-15', 'check',
+       pg_temp.id('pay_key_' || v.k)
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+update public.invoices set amount_paid_cents = 3000, balance_cents = 5000, status = 'partially_paid'
+where id in (pg_temp.id('inv_a'), pg_temp.id('inv_b'));
+insert into public.billing_job_runs (organization_id, location_id, run_on, status, contracts_seen, drafted_count, finished_at)
+select pg_temp.id(v.org), pg_temp.id(v.loc), date '2030-01-01', 'succeeded', 1, 1, now()
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+-- Run the deferred totals check now (it passes), so no trigger event stays pending (a later TRUNCATE would fail with 55006).
+set constraints public.billing_totals_match immediate;
+set constraints public.billing_totals_match deferred;
+-- END BILLING ROWS
+-- BEGIN SLICE 5E ROWS: byte-identical in every file that uses it (020, 050, 090, 100).
+-- Slice 5e rows: in each organization (A1, B1) the pay period settings, the location's clock settings (location check off,
+-- with a map point), one kiosk made by the organization admin, staff's confirmed timesheet for a far-future period with its
+-- 'confirmed' history row, and staff's kiosk PIN, written with the owner's rights (the API roles cannot write these tables).
+insert into public.time_clock_settings (organization_id, pay_period_kind, pay_period_anchor, week_starts_on, weekly_overtime_minutes)
+select pg_temp.id(v.org), 'biweekly', date '2026-01-04', 0, 2400
+from (values ('org_a'), ('org_b')) v (org);
+insert into public.time_clock_location_settings (location_id, organization_id, geo_mode, latitude, longitude, radius_m, phone_clock_in)
+select pg_temp.id(v.loc), pg_temp.id(v.org), 'off', v.lat, v.lng, 150, true
+from (values ('org_a', 'loc_a1', 44.000000, -93.000000), ('org_b', 'loc_b1', 40.000000, -105.000000)) v (org, loc, lat, lng);
+insert into public.time_clock_kiosks (id, organization_id, location_id, name, token_hash, created_by_person_id)
+select pg_temp.id('kiosk_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), 'Front desk ' || v.k,
+       sha256(convert_to('kiosk-token-' || v.k, 'UTF8')), pg_temp.id(v.admin)
+from (values ('a', 'org_a', 'loc_a1', 'p_orgadmin_a'), ('b', 'org_b', 'loc_b1', 'p_orgadmin_b')) v (k, org, loc, admin);
+insert into public.timesheets (id, organization_id, location_id, person_id, period_start, period_end, status, confirmed_at)
+select pg_temp.id('ts_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id(v.person), date '2031-01-05', date '2031-01-18',
+       'confirmed', now()
+from (values ('a', 'org_a', 'loc_a1', 'p_staff_a1'), ('b', 'org_b', 'loc_b1', 'p_staff_b1')) v (k, org, loc, person);
+insert into public.timesheet_events (organization_id, location_id, timesheet_id, kind, actor_person_id)
+select t.organization_id, t.location_id, t.id, 'confirmed', t.person_id
+from (values ('a'), ('b')) v (k) join public.timesheets t on t.id = pg_temp.id('ts_' || v.k);
+insert into public.time_clock_pins (organization_id, person_id, pin_hash)
+select pg_temp.id(v.org), pg_temp.id(v.person), '$2a$08$y0eGoXZqeeiqQjOYlw1gLO2muRWTfHriaO92WwcnAezztr5Dwl/zW'
+from (values ('org_a', 'p_staff_a1'), ('org_b', 'p_staff_b1')) v (org, person);
+-- END SLICE 5E ROWS
+
+-- BEGIN PHASE 7A ROWS: byte-identical in every file that uses it (020, 050, 090, 100).
+-- Slice 7a rows: in each organization one retention setting (tasks), one date-range legal hold on days long past (it holds
+-- nothing the other files use) and one pending audit log destruction, written with the owner's rights (the API roles cannot
+-- write these tables), and one archive of each organization's tasks.
+insert into public.retention_settings (organization_id, record_type, keep_days, auto_purge)
+select pg_temp.id(v.org), 'tasks', 365, false from (values ('org_a'), ('org_b')) v (org);
+insert into public.legal_holds (organization_id, scope, from_date, until_date, covers_from, covers_until, reason, placed_by_person_id)
+select pg_temp.id(v.org), 'range', date '2001-01-01', date '2001-01-02', timestamptz '2001-01-01 00:00+00', timestamptz '2001-01-03 00:00+00',
+       'Fixture hold ' || v.k, pg_temp.id(v.admin)
+from (values ('a', 'org_a', 'p_orgadmin_a'), ('b', 'org_b', 'p_orgadmin_b')) v (k, org, admin);
+insert into public.audit_destructions (organization_id, covers_from, covers_until, row_count, archive_ids)
+select pg_temp.id(v.org), timestamptz '2001-01-01 00:00+00', timestamptz '2001-01-31 00:00+00', 1, '{}'::uuid[]
+from (values ('org_a'), ('org_b')) v (org);
+insert into private.retention_archives (organization_id, record_type, access, month, covers_from, covers_until, row_count, byte_size,
+                                        sha256, csv)
+select pg_temp.id(v.org), 'tasks', 'module', date '2001-01-01', timestamptz '2001-01-01 00:00+00', timestamptz '2001-01-02 00:00+00', 1,
+       octet_length(c.csv), encode(sha256(convert_to(c.csv, 'UTF8')), 'hex'), c.csv
+from (values ('org_a'), ('org_b')) v (org), (select private.retention_csv_header() || E'\r\n' as csv) c;
+-- END PHASE 7A ROWS
+-- BEGIN PHASE 7C ROWS: byte-identical in every file that uses it (020, 050, 090, 100).
+-- Slice 7c rows: in each organization one document of its first location (A1, B1) for everyone, with one finished
+-- version added by the organization admin, written with the owner's rights (the API roles cannot write these tables).
+-- No Storage file. The document categories are seeded for every organization.
+insert into public.documents (id, organization_id, location_id, category_id, title, audience, expires_on, current_version_no,
+                              created_by_person_id, client_submission_id)
+select pg_temp.id('doc_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), c.id, 'Pool safety plan ' || v.k, 'everyone',
+       date '2030-01-31', 1, pg_temp.id(v.admin), pg_temp.id('doc_csid_' || v.k)
+from (values ('a', 'org_a', 'loc_a1', 'p_orgadmin_a'), ('b', 'org_b', 'loc_b1', 'p_orgadmin_b')) v (k, org, loc, admin)
+join public.document_categories c on c.organization_id = pg_temp.id(v.org) and c.key = 'safety';
+insert into public.document_versions (id, organization_id, document_id, version_no, storage_path, file_name, mime_type,
+                                      byte_size, status, uploaded_by_person_id, client_submission_id, ready_at)
+select pg_temp.id('docv_' || v.k), pg_temp.id(v.org), pg_temp.id('doc_' || v.k), 1,
+       pg_temp.id(v.org)::text || '/' || pg_temp.id('doc_' || v.k)::text || '/' || pg_temp.id('docv_' || v.k)::text || '.pdf',
+       'safety-plan.pdf', 'application/pdf', 1000, 'ready', pg_temp.id(v.admin), pg_temp.id('docv_csid_' || v.k), now()
+from (values ('a', 'org_a', 'p_orgadmin_a'), ('b', 'org_b', 'p_orgadmin_b')) v (k, org, admin);
+-- END PHASE 7C ROWS
+-- BEGIN SLICE 7E ROWS: byte-identical in every file that uses it (020, 050, 090, 100).
+-- Slice 7e rows: in each organization (A1, B1) one report email setting (staff turned on for the weekly email) and one run of
+-- a far-future week, written with the owner's rights (the API roles cannot write these tables).
+insert into public.period_report_recipients (organization_id, location_id, person_id, period, enabled)
+select pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id(v.person), 'week', true
+from (values ('org_a', 'loc_a1', 'p_staff_a1'), ('org_b', 'loc_b1', 'p_staff_b1')) v (org, loc, person);
+insert into public.period_report_runs (id, organization_id, location_id, period, start_date, end_date)
+select pg_temp.id('prr_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), 'week', date '2030-01-07', date '2030-01-13'
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+-- END SLICE 7E ROWS
 
 
 -- ===========================================================================
@@ -443,7 +590,8 @@ from (values ('a', 'org_a', 'loc_a1', 'p_staff_a1'), ('b', 'org_b', 'loc_b1', 'p
 -- ===========================================================================
 -- Per table that has organization_id (organizations: id) the column cannot change.
 --   authenticated: no column grant (42501).
---   service_role bypasses RLS and grants, so the trigger stops it (23514).
+--   service_role: no privilege at all since 20261221000100 (42501).
+--   the owner (SQL Editor) bypasses RLS and grants, so the trigger stops it (23514).
 --   role_default_permissions derives organization_id from the immutable role_id by trigger, so the
 --   attempt is a silent no-op there; the rows must stay where they are either way.
 create temp view it as
@@ -466,20 +614,20 @@ select is(pg_temp.try(pg_temp.move_sql(i.relname, i.col, pg_temp.id('org_a'), pg
   'org admin A cannot change ' || i.relname || '.' || i.col) from pg_temp.it i order by i.relname;
 select pg_temp.act_as('postgres');
 set local role service_role;
-select is(pg_temp.try(pg_temp.move_sql(i.relname, i.col, pg_temp.id('org_a'), pg_temp.id('org_b'))),
-  case when i.relname = 'role_default_permissions' then 'ok'
-       -- Phase 2 tables where service_role has no UPDATE at all (writes only through the worker functions): no privilege.
-       when not has_column_privilege('service_role', ('public.' || quote_ident(i.relname))::regclass, i.col, 'update') then '42501'
-       else '23514' end,
-  'service_role cannot change ' || i.relname || '.' || i.col || ' either (the trigger where it holds UPDATE, else no UPDATE privilege)') from pg_temp.it i order by i.relname;
+select is(pg_temp.try(pg_temp.move_sql(i.relname, i.col, pg_temp.id('org_a'), pg_temp.id('org_b'))), '42501',
+  'service_role cannot change ' || i.relname || '.' || i.col || ' (no table privilege since 20261221000100)') from pg_temp.it i order by i.relname;
 select pg_temp.act_as('postgres');
+-- 23514 from the immutability trigger, or 42501 from an append-only trigger that fires first.
+select ok(pg_temp.try(pg_temp.move_sql(i.relname, i.col, pg_temp.id('org_a'), pg_temp.id('org_b'))) =
+  any (case when i.relname = 'role_default_permissions' then array['ok'] else array['23514', '42501'] end),
+  'the owner cannot change ' || i.relname || '.' || i.col || ' either (its triggers)') from pg_temp.it i order by i.relname;
 select is(pg_temp.cnt(i.relname, format('%I = %L', i.col, pg_temp.id('org_a'))), (select b.n_a from before_counts b where b.relname = i.relname),
   i.relname || ': the org A rows are all still in org A') from pg_temp.it i order by i.relname;
 select is(pg_temp.cnt(i.relname, format('%I = %L', i.col, pg_temp.id('org_b'))), (select b.n_b from before_counts b where b.relname = i.relname),
   i.relname || ': no row moved into org B') from pg_temp.it i order by i.relname;
 
--- Other immutable columns, for service_role (authenticated has no grant on them).
-set local role service_role;
+-- Other immutable columns, for the owner (authenticated and, since 20261221000100, service_role have no grant on them).
+select pg_temp.act_as('postgres');
 select is(pg_temp.try($q$update public.spaces set location_id = pg_temp.id('loc_a2') where id = pg_temp.id('space_a1')$q$), '23514', 'spaces.location_id is immutable');
 select is(pg_temp.try($q$update public.space_hours set space_id = pg_temp.id('space_a2') where id = pg_temp.id('hours_a1')$q$), '23514', 'space_hours.space_id is immutable');
 select is(pg_temp.try($q$update public.space_closures set location_id = pg_temp.id('loc_a2') where id = pg_temp.id('closure_a1')$q$), '23514', 'space_closures.location_id is immutable');
@@ -498,8 +646,8 @@ select pg_temp.act_as('postgres');
 -- ===========================================================================
 select ok(has_table_privilege('authenticated', 'public.audit_log', 'select') and not has_table_privilege('authenticated', 'public.audit_log', 'insert,update,delete,truncate'),
   'authenticated: select on audit_log only');
-select ok(has_table_privilege('service_role', 'public.audit_log', 'select') and not has_table_privilege('service_role', 'public.audit_log', 'insert,update,delete,truncate,trigger,references'),
-  'service_role: select on audit_log, nothing else');
+select ok(not has_table_privilege('service_role', 'public.audit_log', 'select,insert,update,delete,truncate,trigger,references'),
+  'service_role: no privilege on audit_log (20261221000100)');
 select pg_temp.act_as('u_orgadmin_a');
 select is(pg_temp.try($q$update public.audit_log set action = 'insert'$q$), '42501', 'org admin A cannot update audit_log');
 select is(pg_temp.try($q$delete from public.audit_log$q$), '42501', 'org admin A cannot delete from audit_log');
@@ -592,12 +740,17 @@ select results_eq($$select organization_id, location_id, actor_person_id, change
   $$select pg_temp.id('org_a'), null::uuid, pg_temp.id('p_orgadmin_a'), array['name']::text[]$$, 'organizations audit row: organization_id is the row''s own id, no location');
 
 -- Other actors: service_role (no JWT), the owner, and a platform admin with no account in the org.
+-- Since 20261221000100 the one table service_role writes is accounts (the invite flow links a new login).
+insert into auth.users (id, email) values (pg_temp.id('u_svc_audit'), 'svc-audit@test.invalid');
+insert into public.people (id, organization_id, first_name, last_name) values (pg_temp.id('p_svc_audit'), pg_temp.id('org_a'), 'Sam', 'Service');
 set local role service_role;
-update public.job_titles set name = 'Lifeguard (service)' where id = pg_temp.id('jt_a');
+insert into public.accounts (id, organization_id, person_id, user_id) values (pg_temp.id('acct_svc_audit'), pg_temp.id('org_a'), pg_temp.id('p_svc_audit'), pg_temp.id('u_svc_audit'));
 select pg_temp.act_as('postgres');
 select results_eq($$select actor_role, actor_user_id, actor_person_id, organization_id, location_id from public.audit_log
-    where table_name = 'job_titles' and row_id = pg_temp.id('jt_a')::text and action = 'update'$$,
+    where table_name = 'accounts' and row_id = pg_temp.id('acct_svc_audit')::text and action = 'insert'$$,
   $$select 'service_role'::text, null::uuid, null::uuid, pg_temp.id('org_a'), null::uuid$$, 'service_role write: actor_role service_role, no user or person');
+delete from public.accounts where id = pg_temp.id('acct_svc_audit');
+delete from public.people where id = pg_temp.id('p_svc_audit');
 update public.job_titles set name = 'Lifeguard (owner)' where id = pg_temp.id('jt_b');
 select results_eq($$select actor_role, actor_user_id, organization_id from public.audit_log where table_name = 'job_titles' and row_id = pg_temp.id('jt_b')::text and action = 'update'$$,
   $$select (session_user::text collate "default"), null::uuid, pg_temp.id('org_b')$$, 'owner write: actor_role is the session user, no JWT user');

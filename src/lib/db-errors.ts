@@ -39,6 +39,36 @@ export const NO_CHANGE_ERROR =
 
 // Trigger messages raised by our migrations, matched by a lowercase fragment.
 const TRIGGER_MESSAGES: ReadonlyArray<readonly [string, string]> = [
+  // Slices 7b and 7c (20261222000200, 20261222000300): certification expiry and documents. First,
+  // because "invalid days" would otherwise match the older "invalid day". No text repeats a title,
+  // a file name or a description.
+  ['invalid days', 'Choose 0 to 366 days.'],
+  ['enter a title (1 to 200 characters)', 'Enter a title (1 to 200 characters).'],
+  ['the description is at most 2000 characters', 'The description is at most 2000 characters.'],
+  ['choose who can see it', 'Choose who can see it.'],
+  [
+    'this organization has 5000 documents already',
+    'There are 5,000 documents already. Archive some first.',
+  ],
+  ['this document is archived', 'This document is archived. Restore it first.'],
+  [
+    'that file type is not allowed',
+    'That file type is not allowed. Use PDF, Word, Excel, PowerPoint, text, CSV, PNG or JPEG.',
+  ],
+  ['a file is at most 4 mb', 'A file is at most 4 MB.'],
+  [
+    'enter a file name (1 to 200 characters)',
+    'Rename the file (1 to 200 characters) and try again.',
+  ],
+  ['this upload took too long; add the file again', 'That took too long. Add the file again.'],
+  ['versions already', 'This document has 200 versions already.'],
+  [
+    'wait for the other uploads of this document to finish',
+    'Another file for this document is still uploading. Wait a minute and try again.',
+  ],
+  ['the file did not arrive', 'The file did not arrive. Try again.'],
+  ['the file is not what was sent; add it again', 'The file did not arrive whole. Add it again.'],
+  ['this file has changed since it was added', 'This file has changed since it was added.'],
   // Phase 4b (20261209000100): incidents and accidents. No text here ever holds a value from a
   // report, and none of these sentences repeats one. They come first because a few share a
   // shorter older fragment ("this location is archived", "that change is not allowed").
@@ -555,6 +585,48 @@ const TRIGGER_MESSAGES: ReadonlyArray<readonly [string, string]> = [
     'That person cannot use the time clock at this location.',
   ],
   ['choose at most 31 days', 'Choose at most 31 days.'],
+  // Slice 5e (20261221000300): timesheets, payroll, PINs, the shared kiosk and the location check.
+  // Texts for the 42501 refusals come first in their group (they must beat the plain "not
+  // allowed" mapping). None of these repeats a reason, a PIN or a token.
+  ['you cannot approve your own hours', 'You cannot approve your own hours. Ask another manager.'],
+  [
+    'you can only approve the hours of people below you',
+    'You can only approve the hours of people below your level. Ask someone above them.',
+  ],
+  ['this kiosk is not set up', 'This device is not set up as a kiosk. Ask a manager.'],
+  [
+    'clock in at the kiosk here',
+    'At this location you clock in at the kiosk. Clock-out works here.',
+  ],
+  [
+    'turn on location to clock in here',
+    'Turn on location for this website, then try again. This place checks where you are.',
+  ],
+  ['choose a pay period', 'Choose a pay period.'],
+  ['choose the first day of a pay period', 'Choose the first day of a pay period.'],
+  ['choose a week start', 'Choose the day the work week starts.'],
+  [
+    'overtime is 1 to 168 hours a week, or none',
+    'Overtime is 1 to 168 hours a week, or leave it blank for none.',
+  ],
+  ["set the location's map point first", "Set the location's map point first."],
+  ['the circle is 25 to 5000 metres', 'The circle is 25 to 5000 metres wide.'],
+  [
+    'that is not the start of a pay period',
+    'That is not the start of a pay period. Pick one from the list.',
+  ],
+  ['this timesheet is already approved', 'This timesheet is already approved.'],
+  [
+    'this timesheet is approved; reopen it first',
+    'This timesheet is approved. Reopen it first, then fix the punch.',
+  ],
+  ['this pay period has not ended', 'This pay period has not ended yet.'],
+  ['clock out the open punch first', 'Someone is still clocked in. Clock them out first.'],
+  ['a pin is 4 to 8 digits', 'A PIN is 4 to 8 digits.'],
+  [
+    'choose a harder pin',
+    'Choose a harder PIN. Not the same digit over and over, and not a run like 1234.',
+  ],
   // Slice 4d (20261214000100): photos and the report PDF.
   ['a submission id is required', 'Reload the page and try again.'],
   ['this report has 10 photos already', 'This report has 10 photos already.'],
@@ -563,6 +635,107 @@ const TRIGGER_MESSAGES: ReadonlyArray<readonly [string, string]> = [
   ['a photo must be a jpeg of at most 2 mb', 'The photo is too big. Try a smaller one.'],
   ['this upload took too long; add the photo again', 'That took too long. Add the photo again.'],
   ['this photo has changed since it was added', 'This photo has changed since it was added.'],
+  // Slice 7a (20261222000100): retention and legal hold.
+  ['this record type has a fixed keep period', 'This kind of record has a fixed keep period.'],
+  [
+    'this record type is set for the whole organization',
+    'This kind of record is set for the whole organization, not per location.',
+  ],
+  ['unknown record type', 'Choose a kind of record.'],
+  ['unknown location', 'Choose a location.'],
+  ['record not found', 'No record with that id here. Copy the id from the record page.'],
+  ['a reason of 3 to 1000 characters is required', 'Say why (3 to 1000 characters).'],
+  ['choose a first and a last day', 'Choose a first and a last day.'],
+  [
+    'a record hold needs a record type and a record, and no dates',
+    'Choose a kind of record and paste its id.',
+  ],
+  ['active legal holds', 'There are already 500 active legal holds. Release one first.'],
+  ['this hold was released already', 'This hold was released already. Reload the page.'],
+  [
+    'this destruction is no longer pending',
+    'This deletion is no longer waiting for approval. Reload the page.',
+  ],
+  ['a second admin must approve', 'You approved already. A second admin must approve.'],
+  // Records review fixes (20261222000700).
+  [
+    'the second approval opens 24 hours after the first',
+    'The second approval opens 24 hours after the first. Try again later.',
+  ],
+  [
+    'only an admin who had audit log admin before this deletion was proposed',
+    'Only an admin who already had this access when the deletion was proposed can give the second approval.',
+  ],
+  ['this record is under a legal hold', 'This record is under a legal hold. It cannot be deleted.'],
+  [
+    'this report is under a legal hold',
+    'This report is under a legal hold. Its photos cannot be removed.',
+  ],
+  [
+    'this work order is under a legal hold',
+    'This work order is under a legal hold. Its photos cannot be removed.',
+  ],
+  // Slice 7d: reports and exports (20261222000400).
+  ['a report covers at most 400 days', 'A report covers at most 400 days. Pick a shorter range.'],
+  ['an export covers at most 366 days', 'An export covers at most 366 days. Pick a shorter range.'],
+  ['the end date is before the start date', 'The end date is before the start date.'],
+  ['pick a start and an end date', 'Pick a start and an end date.'],
+  ['unknown report', 'That report is not available.'],
+  ['unknown file type', 'Pick CSV, Excel or PDF.'],
+  // Slice 7e: report emails (20261222000500).
+  ['pick week, month, quarter or year', 'Pick week, month, quarter or year.'],
+  [
+    'this person cannot see reports at this location',
+    'This person cannot see reports at this location.',
+  // Lane 10 (20261224000100): outside schedule imports. The names of sources and spaces appear
+  // only in the two "as written" refusals below (mapDbError); no text repeats a link or a key.
+  ['active net is not available yet', 'ACTIVE Net is not available yet.'],
+  ['choose where the schedule comes from', 'Choose a feed link, a file or DaySmart.'],
+  ['look back 0 to 31 days', 'Days back must be a number from 0 to 31.'],
+  ['look ahead 1 to 400 days', 'Days ahead must be a number from 1 to 400.'],
+  ['a daysmart company is only for daysmart sources', 'A company code is only for DaySmart.'],
+  ['a daysmart company has at most 100 characters', 'The company code has at most 100 characters.'],
+  ['this source is archived', 'This source is archived. It cannot be changed.'],
+  ['the kind of source cannot change', 'The kind of source cannot change. Add a new source.'],
+  [
+    'a source with that name already exists here',
+    'A source with that name already exists at this location.',
+  ],
+  ['a file source has no link or key', 'A file source has no link or key. Upload a file instead.'],
+  ['a calendar feed takes a link only', 'A calendar feed takes a link only.'],
+  [
+    'daysmart takes a key and a secret, not a link',
+    'DaySmart takes a key and a secret, not a link.',
+  ],
+  ['enter the daysmart key and secret', 'Enter the DaySmart key and secret.'],
+  ['add the calendar link', 'Enter the feed link.'],
+  ['the link is at most 2,000 characters', 'That link is too long.'],
+  ['the link cannot contain spaces', 'The feed link cannot have spaces or hidden characters.'],
+  ['the link must start with https://', 'The feed link must start with https:// (or webcal://).'],
+  ['the link has no address', 'That link has no address.'],
+  [
+    'the link cannot hold a user name or password',
+    'The feed link cannot have a user name or password in it.',
+  ],
+  ['choose is, starts with or contains', 'Choose is, starts with or contains.'],
+  ['a pattern needs 1 to 200 characters', 'A pattern needs 1 to 200 characters.'],
+  ['the priority is 0 to 1000', 'The priority is a number from 0 to 1000.'],
+  [
+    'choose how many bookings may be removed (1 to 5,000)',
+    'Choose how many bookings may be removed (1 to 5,000).',
+  ],
+  ['this source reads a link, not a file', 'This source reads a link, not a file.'],
+  ['upload a file for this source', 'Upload a file for this source.'],
+  ['choose active, paused or archived', 'Choose active, paused or archived.'],
+  ['this import run is not running', 'That sync is no longer running.'],
+  [
+    'the source was paused or archived during the sync',
+    'The source was paused or archived during the sync.',
+  // Billing review fixes (20261223000100, L6): a platform admin with no person in the organization.
+  [
+    'billing changes need a staff profile in this organization',
+    'Billing changes need a staff profile in this organization.',
+  ],
 ];
 
 const RULE_DETAIL_TEXT: Readonly<Record<string, string>> = {
@@ -578,6 +751,8 @@ const RULE_DETAIL_TEXT: Readonly<Record<string, string>> = {
   too_many_lookups: 'There are already 100 choices in that list. Archive one.',
   too_many_categories: 'There are already 50 categories. Archive one first.',
   too_many_points: 'This location already has 100 counting points. Archive one first.',
+  too_many_import_sources: 'This location already has 10 schedule sources. Archive one first.',
+  too_many_import_rules: 'This source already has 200 rules of that kind. Delete one first.',
   too_many_booking_tasks: 'There are already 5 tasks for this kind of booking.',
   too_many_coverage_rules: 'This location already has 100 coverage rules. Archive one first.',
   too_many_assets: 'This location already has 5,000 assets. Archive some first.',
@@ -596,7 +771,26 @@ const SHOW_AS_WRITTEN_DETAILS: ReadonlySet<string> = new Set([
   'closed',
   'outside_hours',
   'space_has_bookings',
+  // Schedule imports: "Court A has 3 bookings made here. Cancel or move them first."
+  'native_bookings_on_space',
 ]);
+
+/**
+ * 42501 DETAIL codes of schedule imports: "This booking comes from an outside schedule. Change it
+ * there." and "<space> gets its schedule from <source>. Book it there." name a space and a source,
+ * never a title or a link; shown as the database wrote them.
+ */
+/** Schedule imports: confirm_import_removal refusals ("Confirm N or fewer."). */
+const IMPORT_WAIVER_DETAILS: ReadonlySet<string> = new Set([
+  'no_refused_removal',
+  'removal_waiver_too_big',
+]);
+
+const SHOW_AS_WRITTEN_DENIALS: ReadonlySet<string> = new Set([
+  'imported_booking',
+  'imported_space',
+]);
+const IMPORTED_BOOKING_ERROR = 'This booking comes from an outside schedule. Change it there.';
 
 /**
  * A 23P01 from the booking functions reads "Court A is already booked Fri Dec 11, 6:00 PM to
@@ -613,6 +807,57 @@ function clashText(message: string | null | undefined): string {
     (/ is already booked /.test(text) || / has bookings at the same time /.test(text));
   return plain ? text : BOOKING_CLASH_ERROR;
 }
+
+/** "keep <kind> for at least <n> days": a keep period below the floor (slice 7a). */
+const KEEP_FLOOR = /^keep ([a-z ]{1,60}) for at least (\d{1,6}) days$/;
+/**
+ * 22023 refusals of the billing functions (20261223000100). Their messages are already plain
+ * sentences ("that is more than the balance of $50.00", "Court A has no price: ..."). They name an
+ * amount, an invoice number or a booking title, never a customer's details, a note or a reason, so
+ * they are shown as written, with a capital letter and a full stop. A DETAIL code or a known start
+ * of sentence marks them; anything else gets the general "not in the right format" text.
+ */
+const BILLING_WRITTEN_DETAILS: ReadonlySet<string> = new Set([
+  'on_invoice',
+  'not_customer',
+  'unpriced',
+  'duplicate_name',
+  'has_contract',
+  'rate_card_tie',
+  'no_customer',
+  'booking_line',
+  'number_taken',
+  'has_payments',
+  'key_reused',
+  'overpayment',
+  'customer_in_use',
+  'nothing_to_bill',
+  'not_draft',
+  'no_lines',
+  'not_active',
+  'outside_season',
+  'reversal',
+  'draft',
+  'void',
+  'closed',
+  'active',
+]);
+const BILLING_WRITTEN_START =
+  /^(an invoice (prefix|needs|number)|payment terms|a tax (rate|label)|a card or account|a customer needs|a contact has|that email|a rate card needs|a price is|unknown (space|booking kind|customer|booking)|prime time|the last day|this rate card is|choose |notes have|a line needs|a quantity|a unit price|a payment (is|needs|date)|that payment key|issue the invoice|a reference has|a reversal needs|voiding needs|a contract needs|a season ends|a bill day|the season cannot|activate the contract|that submission id|this booking is cancelled|this (invoice|contract) is|a draft is deleted|only a draft)/i;
+
+function billingWritten(error: DbErrorLike): string | null {
+  const text = (error.message ?? '').trim();
+  if (text === '' || text.length > 300 || text.toLowerCase().includes('violates')) return null;
+  const detail = (error.details ?? '').trim();
+  if (!BILLING_WRITTEN_DETAILS.has(detail) && !BILLING_WRITTEN_START.test(text)) return null;
+  const sentence = text.charAt(0).toUpperCase() + text.slice(1);
+  return /[.!?]$/.test(sentence) ? sentence : `${sentence}.`;
+}
+/** "you need to be at <location> to clock in": the check is on and the phone is outside the circle. */
+const NEED_TO_BE_AT = /^you need to be at (.{1,200}) to clock in$/;
+
+/** "you are clocked in at <location>; clock out there": a kiosk clock-out for a punch elsewhere. */
+const CLOCKED_IN_ELSEWHERE = /^you are clocked in at (.{1,200}); clock out there$/;
 
 /** "you are already clocked in at <location>": the location of the caller's own open punch. */
 const CLOCKED_IN_AT = /^you are already clocked in at (.{1,200})$/;
@@ -643,10 +888,27 @@ export function mapDbError(
   const clockedIn = CLOCKED_IN_AT.exec((error.message ?? '').trim());
   if (clockedIn) return `You are already clocked in at ${clockedIn[1]}. Clock out there first.`;
 
+  // set_retention_setting names the kind of record and its floor (20261222000100).
+  const floor = KEEP_FLOOR.exec((error.message ?? '').trim());
+  if (floor)
+    return `Keep ${floor[1]} for at least ${Number(floor[2]).toLocaleString('en-US')} days.`;
+  const needAt = NEED_TO_BE_AT.exec((error.message ?? '').trim());
+  if (needAt) return `You need to be at ${needAt[1]} to clock in.`;
+  const elsewhere = CLOCKED_IN_ELSEWHERE.exec((error.message ?? '').trim());
+  if (elsewhere) return `You are clocked in at ${elsewhere[1]}. Clock out there.`;
+
   for (const [fragment, text] of TRIGGER_MESSAGES) {
     if (message.includes(fragment)) return text;
   }
   if (code === '23P01') return clashText(error.message);
+  // Schedule imports: the removal waiver's two refusals name only a count; shown as written.
+  if (
+    (code === '55000' || code === '22023') &&
+    IMPORT_WAIVER_DETAILS.has((error.details ?? '').trim()) &&
+    (error.message ?? '').trim() !== ''
+  ) {
+    return (error.message ?? '').trim();
+  }
   // A 23514 from the schedule rules carries the rule code in DETAIL.
   if (code === '23514') {
     const detail = (error.details ?? '').trim();
@@ -660,6 +922,21 @@ export function mapDbError(
   if (code === '22023') {
     const rule = RULE_DETAIL_TEXT[(error.details ?? '').trim()];
     if (rule) return rule;
+    const written = billingWritten(error);
+    if (written) return written;
+  }
+  // A billing limit (too many customers, lines or payments), named in DETAIL.
+  if (code === '23514' && (error.details ?? '').trim().startsWith('too_many_')) {
+    return 'That is over the limit. Remove something and try again.';
+  }
+  if (code === '42501') {
+    const detail = (error.details ?? '').trim();
+    const text = (error.message ?? '').trim();
+    if (SHOW_AS_WRITTEN_DENIALS.has(detail)) {
+      return detail === 'imported_booking' || text === '' || text.length > 300
+        ? IMPORTED_BOOKING_ERROR
+        : text;
+    }
   }
   if (code === 'PT429' || code === '429' || error.status === 429) return TOO_FAST_ERROR;
   if (code === '54000') return 'That is over the limit. Remove something and try again.';

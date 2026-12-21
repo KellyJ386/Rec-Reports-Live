@@ -5,6 +5,8 @@ import { getLocationsWithPermission } from '@/experiences/admin/access';
 import { requireStaffArea } from '@/experiences/employee/access';
 import { currentTimeMs } from '@/experiences/employee/clock';
 import { ClockCard } from '@/experiences/time-clock/clock-card';
+import { PinSection } from '@/experiences/time-clock/pin-section';
+import { TimesheetSection } from '@/experiences/time-clock/timesheet-section';
 import {
   MY_TIME_DAYS,
   clockText,
@@ -39,6 +41,8 @@ export default async function MyTimePage({
     <main>
       <h1>My time</h1>
       <ClockCard orgId={orgId} personId={personId} back="/app/time" status={firstParam(sp.clock)} />
+      <TimesheetSection orgId={orgId} zone={zone} asked={firstParam(sp.period)} />
+      <PinSection orgId={orgId} zone={zone} />
       <h2>The last {MY_TIME_DAYS} days</h2>
       {!punches ? <ErrorMessage message="Could not work out today's date. Try again." /> : null}
       {punches && !punches.ok ? <ErrorMessage message={punches.message} /> : null}

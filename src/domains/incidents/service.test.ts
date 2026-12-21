@@ -6,9 +6,15 @@ const selects: { table: string; columns: string }[] = [];
 let rpcResult: { data: unknown; error: unknown } = { data: null, error: null };
 let single: unknown = null;
 const eqs: [string, unknown][] = [];
+let aal = 'aal2';
 
 vi.mock('@/lib/supabase/server', () => ({
   createClient: async () => ({
+    auth: {
+      mfa: {
+        getAuthenticatorAssuranceLevel: async () => ({ data: { currentLevel: aal }, error: null }),
+      },
+    },
     rpc: async (name: string, args: Record<string, unknown>) => {
       calls.push({ name, args });
       return rpcResult;
@@ -36,6 +42,7 @@ import {
   addReportNote,
   findIncidentBySubmission,
   getSensitiveDetails,
+  TWO_STEP_FOR_ACCIDENTS_MESSAGE,
   listAccidentSummaries,
   listReports,
   submitAccident,
@@ -184,9 +191,18 @@ describe('reads', () => {
     expect(selects).toHaveLength(0);
   });
   it('a refused read of injury details is a plain refusal', async () => {
+    aal = 'aal2';
     rpcResult = { data: null, error: { code: '42501', message: 'not allowed' } };
     const res = await getSensitiveDetails(ID2);
     expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.message).not.toBe(TWO_STEP_FOR_ACCIDENTS_MESSAGE);
+  });
+  it('a refused read without two-step sign-in says to turn it on', async () => {
+    aal = 'aal1';
+    rpcResult = { data: null, error: { code: '42501', message: 'not allowed' } };
+    const res = await getSensitiveDetails(ID2);
+    expect(res).toEqual({ ok: false, message: TWO_STEP_FOR_ACCIDENTS_MESSAGE });
+    aal = 'aal2';
   });
 });
 
