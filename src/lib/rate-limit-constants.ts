@@ -51,6 +51,13 @@ export const RATE_LIMITS = {
   confirmLink: {
     ip: { max: 100, windowSeconds: FIFTEEN_MINUTES },
   },
+  // The shared kiosk's PIN pad (slice 5e). IP only: nobody is signed in and the person is not
+  // known until the PIN is right. Loose, because one tablet serves a whole shift change (a check
+  // and a punch per person); the database holds the real limits (5 wrong PINs lock a person, 20 an
+  // hour lock the kiosk).
+  kioskPin: {
+    ip: { max: 300, windowSeconds: FIFTEEN_MINUTES },
+  },
 } as const satisfies Record<string, LimitSet>;
 
 export type RateBucket = keyof typeof RATE_LIMITS;
@@ -70,6 +77,9 @@ export const FAIL_MODE: Record<RateBucket, 'open' | 'closed'> = {
   verifyCode: 'closed',
   forgotPassword: 'closed',
   confirmLink: 'open',
+  // Open: with no trusted IP (not on Vercel) there is nothing to count, and a limiter fault must
+  // not stop a whole shift from clocking in. The per-person and per-kiosk locks are in the database.
+  kioskPin: 'open',
 };
 
 export const RATE_LIMITED_MESSAGE = 'Too many attempts. Try again in a few minutes.';

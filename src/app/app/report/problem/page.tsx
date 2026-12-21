@@ -3,7 +3,10 @@ import { notFound } from 'next/navigation';
 import { ErrorMessage } from '@/experiences/admin/ui';
 import { requireStaffArea } from '@/experiences/employee/access';
 import { reportProblemAction } from '@/experiences/employee/actions/maintenance';
-import { FillForm } from '@/experiences/checklists/fill-form';
+import { OfflineFillForm } from '@/experiences/offline/offline-fill-form';
+import { OfflineSetup } from '@/experiences/offline/offline-setup';
+import { QueuePanel } from '@/experiences/offline/queue-panel';
+import { getSessionContext } from '@/lib/auth';
 import { newSubmissionId } from '@/experiences/checklists/ids';
 import { LocationLinks, SpaceSelect } from '@/experiences/facility/ui';
 import { loadLookups, pickableAssets } from '@/experiences/maintenance/lookups';
@@ -23,6 +26,7 @@ export default async function ReportProblemPage({
 }) {
   const { orgId, access } = await requireStaffArea();
   if (!access.maintenanceEdit) notFound();
+  const { userId } = await getSessionContext();
   const choice = await choosePlace(
     orgId,
     'maintenance',
@@ -40,8 +44,22 @@ export default async function ReportProblemPage({
       <p>
         <Link href="/app/report">Back to Report</Link>
       </p>
+      <OfflineSetup owner={userId} />
+      <QueuePanel
+        owner={userId}
+        offlineText="Offline. Your report will send when you're back online."
+      />
       <LocationLinks places={places} currentId={location.id} path={PATH} />
-      <FillForm key={location.id} action={reportProblemAction} submitLabel="Send report">
+      {/* Kept on this phone when there is no connection (Phase 14). */}
+      <OfflineFillForm
+        key={location.id}
+        action={reportProblemAction}
+        submitLabel="Send report"
+        owner={userId}
+        orgId={orgId}
+        kind="problem_report"
+        freshAfterQueue
+      >
         <input type="hidden" name="location_id" value={location.id} />
         <input type="hidden" name="client_submission_id" value={newSubmissionId()} />
         <p>
@@ -66,7 +84,7 @@ export default async function ReportProblemPage({
             Which equipment (optional) <AssetSelect assets={pickableAssets(lookups.assets)} />
           </label>
         </p>
-      </FillForm>
+      </OfflineFillForm>
     </main>
   );
 }

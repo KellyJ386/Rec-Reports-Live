@@ -5,7 +5,7 @@
 begin;
 -- Needed by `supabase test db` (a no-op if pgTAP is already there, as in scripts/db/test-local.sh).
 create extension if not exists pgtap with schema extensions;
-select plan(96);
+select plan(97);
 
 -- BEGIN SHARED FIXTURE: byte-identical in every fixture-using test file (check: see supabase/tests/database/000_catalog_guards.test.sql header notes).
 --   org A: locations A1, A2;  org B: location B1.
@@ -298,9 +298,13 @@ select pg_temp.act_as('u_platform');
 select is(pg_temp.try($q$insert into public.role_assignments (organization_id, person_id, role_id, location_id) values (pg_temp.id('org_a'), pg_temp.id('p_t3'), pg_temp.sys_role('admin'), null)$q$), 'ok', 'positive: a platform admin can grant org admin');
 select is(pg_temp.affected($q$delete from public.role_assignments where id = pg_temp.id('ra_orgadmin2_a')$q$), 1::bigint, 'positive: a platform admin can remove an org admin');
 select pg_temp.act_as('postgres');
+-- Since 20261221000100 the server key has no table privilege: org admins are made by a platform admin
+-- (above) or in the SQL Editor (the owner, below).
 set local role service_role;
-select is(pg_temp.try($q$insert into public.role_assignments (organization_id, person_id, role_id, location_id) values (pg_temp.id('org_a'), pg_temp.id('p_staff_a1'), pg_temp.sys_role('admin'), null)$q$), 'ok', 'positive: service_role can grant org admin');
-select is(pg_temp.affected($q$delete from public.role_assignments where id = pg_temp.id('ra_orgadmin_a')$q$), 1::bigint, 'positive: service_role can remove an org admin');
+select is(pg_temp.try($q$insert into public.role_assignments (organization_id, person_id, role_id, location_id) values (pg_temp.id('org_a'), pg_temp.id('p_staff_a1'), pg_temp.sys_role('admin'), null)$q$), '42501', 'service_role can no longer grant org admin (no table privilege)');
+select pg_temp.act_as('postgres');
+select is(pg_temp.try($q$insert into public.role_assignments (organization_id, person_id, role_id, location_id) values (pg_temp.id('org_a'), pg_temp.id('p_staff_a1'), pg_temp.sys_role('admin'), null)$q$), 'ok', 'positive: the owner (SQL Editor) can grant org admin');
+select is(pg_temp.affected($q$delete from public.role_assignments where id = pg_temp.id('ra_orgadmin_a')$q$), 1::bigint, 'positive: the owner (SQL Editor) can remove an org admin');
 select pg_temp.act_as('postgres');
 
 select * from finish();

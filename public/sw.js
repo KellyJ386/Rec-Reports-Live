@@ -1,4 +1,5 @@
-// Rec Reports service worker: push notifications (Phase 2) and offline (Phase 5 slice 5d).
+// Rec Reports service worker: push notifications (Phase 2) and offline (Phase 5 slice 5d; Phase 14
+// added log entries, headcounts and problem reports to the queue, with no new page kept).
 //
 // Push: it shows a notification when a push arrives and opens the link when the notification is
 // tapped. The payload is built by the notification worker
@@ -414,33 +415,32 @@ async function writeResults(batch, results) {
   }
 }
 
-function bodyFor(owner, batch) {
-  return {
-    owner,
-    items: batch.map((i) =>
-      i.kind === 'checklist'
-        ? {
-            kind: 'checklist',
-            client_submission_id: i.clientSubmissionId,
-            org_id: i.orgId,
-            run_id: i.runId || '',
-            answers: i.answers,
-          }
-        : {
-            kind: 'incident',
-            client_submission_id: i.clientSubmissionId,
-            org_id: i.orgId,
-            answers: i.answers,
-          },
-    ),
+// The kinds the queue holds (src/lib/offline/queue-logic.ts QUEUE_KINDS). Anything else is left
+// alone: a newer page may know a kind this worker does not.
+const QUEUE_KINDS = ['checklist', 'incident', 'log_entry', 'headcount', 'problem_report'];
+
+/** One queued item as /api/offline-sync reads it: the same as syncItem() in queue-logic.ts. */
+function syncItem(i) {
+  const base = {
+    client_submission_id: i.clientSubmissionId,
+    org_id: i.orgId,
+    answers: i.answers,
   };
+  if (i.kind === 'checklist') return { kind: 'checklist', ...base, run_id: i.runId || '' };
+  if (i.kind === 'headcount')
+    return { kind: 'headcount', ...base, counted_at: new Date(i.savedAt).toISOString() };
+  return { kind: i.kind, ...base };
+}
+
+function bodyFor(owner, batch) {
+  return { owner, items: batch.map(syncItem) };
 }
 
 async function sendQueue() {
   const { owner, items } = await readQueue();
   if (!owner) return;
   const waiting = items
-    .filter((i) => i.owner === owner && i.status === 'waiting')
+    .filter((i) => i.owner === owner && i.status === 'waiting' && QUEUE_KINDS.includes(i.kind))
     .sort((a, b) => a.savedAt - b.savedAt);
   for (let i = 0; i < waiting.length; i += SYNC_BATCH) {
     const batch = waiting.slice(i, i + SYNC_BATCH);

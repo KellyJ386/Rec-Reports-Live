@@ -19,7 +19,7 @@
 begin;
 -- Needed by `supabase test db` (a no-op if pgTAP is already there, as in scripts/db/test-local.sh).
 create extension if not exists pgtap with schema extensions;
-select plan(40);
+select plan(42);
 
 -- Guarded objects: ordinary relations and functions in public/private that do
 -- not belong to an extension.
@@ -67,17 +67,19 @@ select is((select coalesce(string_agg(t.relname, ', ' order by t.relname), '') f
 
 select is((select coalesce(string_agg(t.relname, ', ' order by t.relname), '') from gtp t
            where not exists (select 1 from pg_policy p where p.polrelid = t.oid)
-             and t.relname not in ('platform_admins')),  -- platform_admins: service_role only, deliberately policy-less
-  '', 'every table in public has at least one policy, except the policy-less allowlist (platform_admins)');
+             and t.relname not in ('platform_admins', 'time_clock_pins')),
+             -- platform_admins: service_role only, deliberately policy-less. time_clock_pins (20261221000300): kiosk PIN
+             -- hashes, read only by the SECURITY DEFINER PIN and kiosk functions; no API role (service_role included) holds anything.
+  '', 'every table in public has at least one policy, except the policy-less allowlist (platform_admins, time_clock_pins)');
 
 select is((select coalesce(string_agg(t.relname, ', ' order by t.relname), '') from gtp t
-           where t.relname in ('platform_admins')
+           where t.relname in ('platform_admins', 'time_clock_pins')
              and (exists (select 1 from pg_policy p where p.polrelid = t.oid)
                   or has_any_column_privilege('authenticated', t.oid, 'select,insert,update,references')
                   or has_table_privilege('authenticated', t.oid, 'delete,truncate,trigger'))),
-  '', 'policy-less tables (platform_admins) have no policies and no privileges for authenticated');
+  '', 'policy-less tables (platform_admins, time_clock_pins) have no policies and no privileges for authenticated');
 
-select is((select coalesce(string_agg(x, ', '), '') from unnest(array['platform_admins']) x
+select is((select coalesce(string_agg(x, ', '), '') from unnest(array['platform_admins', 'time_clock_pins']) x
            where x not in (select relname from gtp)),
   '', 'the policy-less allowlist has no stale entries');
 
@@ -142,11 +144,16 @@ select is((select coalesce(string_agg(t.relname, ', ' order by t.relname), '') f
                  and 'organization_id' = any (regexp_split_to_array(encode(g.tgargs, 'escape'), '\\000')))),
   '', 'every tenant table has an immutable-organization_id trigger (before update), except audit_log and role_default_permissions (derived from role_id)');
 
+-- time_clock_pins (20261221000300) is not audited on purpose: a PIN hash and failure counters copied into audit_log would
+-- still be a hash. Its functions write a 'pin_set' / 'pin_cleared' / 'pin_turned_off' row by hand, and it keeps the TRUNCATE guard.
 select is((select coalesce(string_agg(t.relname, ', ' order by t.relname), '') from gtp t
-           where t.relname <> 'audit_log'
+           where t.relname not in ('audit_log', 'time_clock_pins')
              and not exists (select 1 from pg_trigger g where g.tgrelid = t.oid and g.tgname = 'zz_audit'
                              and g.tgfoid = 'private.tg_audit_row'::regproc and not g.tgisinternal)),
-  '', 'every table in public except audit_log has the zz_audit trigger (private.enable_audit)');
+  '', 'every table in public except audit_log and time_clock_pins has the zz_audit trigger (private.enable_audit)');
+select is((select string_agg(g.tgname, ', ' order by g.tgname) from pg_trigger g
+           where g.tgrelid = 'public.time_clock_pins'::regclass and not g.tgisinternal and g.tgname like 'zz_audit%'),
+  'zz_audit_no_truncate', 'time_clock_pins has no audit trigger, only the TRUNCATE guard');
 
 -- ---------------------------------------------------------------------------
 -- Composite foreign keys
@@ -250,9 +257,20 @@ select is((select coalesce(string_agg(n.nspname || '.' || c.relname, ', ' order 
              and case when c.relkind = 'S' then has_sequence_privilege('anon', c.oid, 'usage,select,update') end),
   '', 'anon has no sequence privilege in public or private');
 
+-- The one exception (20261221000300): the four kiosk functions, anon ONLY. The kiosk has no signed-in user; each looks up
+-- the sha256 of its device token first and refuses a JWT with a sub (610 proves both).
 select is((select coalesce(string_agg(g.sig || ' [owner ' || p.proowner::regrole::text || ', acl ' || coalesce(p.proacl::text, 'default') || ']', ', ' order by g.sig), '')
-           from gf g join pg_proc p on p.oid = g.oid where has_function_privilege('anon', g.oid, 'execute')),
-  '', 'anon (and PUBLIC through it) cannot execute any function in public or private');
+           from gf g join pg_proc p on p.oid = g.oid where has_function_privilege('anon', g.oid, 'execute')
+             and not (g.nspname = 'public' and g.proname in ('kiosk_roster', 'kiosk_check', 'kiosk_clock_in', 'kiosk_clock_out')
+                      and p.prosecdef)),
+  '', 'anon (and PUBLIC through it) cannot execute any function in public or private, except the kiosk functions');
+select is((select string_agg(g.sig, ', ' order by g.sig) from gf g
+           where g.nspname = 'public' and g.proname in ('kiosk_roster', 'kiosk_check', 'kiosk_clock_in', 'kiosk_clock_out')
+             and g.prosecdef and has_function_privilege('anon', g.oid, 'execute')
+             and not has_function_privilege('authenticated', g.oid, 'execute')
+             and not has_function_privilege('service_role', g.oid, 'execute')),
+  'kiosk_check(text,uuid,text), kiosk_clock_in(text,uuid,text,uuid), kiosk_clock_out(text,uuid,text,uuid,integer,uuid), kiosk_roster(text)',
+  'the kiosk functions are SECURITY DEFINER and executable by anon only (not authenticated, not service_role)');
 
 select is((select coalesce(string_agg(g.nspname || '.' || g.relname, ', ' order by g.relname), '') from gt g
            join pg_class c on c.oid = g.oid, aclexplode(coalesce(c.relacl, acldefault('r', c.relowner))) a
@@ -372,6 +390,15 @@ select is((select coalesce(string_agg(sig, ', ' order by sig), '') from gf
                                  'save_import_source', 'set_import_source_secret', 'set_import_source_status', 'save_import_place_rule',
                                  'delete_import_place_rule', 'save_import_kind_rule', 'delete_import_kind_rule',
                                  'confirm_import_removal', 'start_import_run', 'import_schedule_status')),
+                                 -- Slice 5e (timesheets, kiosk, location check, 20261221000300): each checks sign-in and the
+                                 -- time_clock level in its body; my_* and set_my_* act on the caller's own person only; approve /
+                                 -- reopen / clear refuse the caller's own person and apply the tier rule
+                                 'time_clock_settings_get', 'set_time_clock_settings', 'time_clock_location_settings_get',
+                                 'set_time_clock_location_settings', 'pay_period_for', 'pay_periods_near', 'timesheet_summary',
+                                 'timesheet_status', 'timesheet_detail', 'my_timesheets', 'confirm_timesheet', 'approve_timesheet',
+                                 'approve_timesheets', 'reopen_timesheet', 'payroll_report', 'set_my_time_clock_pin',
+                                 'my_time_clock_pin', 'clear_time_clock_pin', 'time_clock_pin_people', 'create_time_clock_kiosk',
+                                 'time_clock_kiosks_list', 'revoke_time_clock_kiosk', 'unlock_time_clock_kiosk')),
   '', 'only the reviewed SECURITY DEFINER functions in public are callable by authenticated through /rpc (add new ones here on purpose)');
 
 select is((select coalesce(string_agg(x, ', '), '') from unnest(array[
@@ -430,6 +457,13 @@ select is((select coalesce(string_agg(x, ', '), '') from unnest(array[
              'save_import_source', 'set_import_source_secret', 'set_import_source_status', 'save_import_place_rule',
              'delete_import_place_rule', 'save_import_kind_rule', 'delete_import_kind_rule',
              'confirm_import_removal', 'start_import_run', 'import_schedule_status']) x
+             -- Slice 5e (20261221000300)
+             'time_clock_settings_get', 'set_time_clock_settings', 'time_clock_location_settings_get',
+             'set_time_clock_location_settings', 'pay_period_for', 'pay_periods_near', 'timesheet_summary',
+             'timesheet_status', 'timesheet_detail', 'my_timesheets', 'confirm_timesheet', 'approve_timesheet',
+             'approve_timesheets', 'reopen_timesheet', 'payroll_report', 'set_my_time_clock_pin',
+             'my_time_clock_pin', 'clear_time_clock_pin', 'time_clock_pin_people', 'create_time_clock_kiosk',
+             'time_clock_kiosks_list', 'revoke_time_clock_kiosk', 'unlock_time_clock_kiosk']) x
            where not exists (select 1 from gf where gf.nspname = 'public' and gf.proname = x and gf.prosecdef)),
   '', 'the /rpc allowlist has no stale entries');
 
@@ -492,6 +526,8 @@ insert into svc_only values
   -- failure notification lookups (ids and names only)
   ('public', 'import_run_secret'), ('public', 'apply_import_run'), ('public', 'fail_import_run'),
   ('public', 'import_sources_due'), ('public', 'worker_import_alert_for_event'), ('public', 'worker_import_alert_recipients');
+  -- Service-role lockdown (20261221000100): mock logins for scripts/seed-users.mjs (@example.com people only)
+  ('public', 'worker_seed_login_candidates');
 
 select is((select coalesce(string_agg(g.sig, ', ' order by g.sig), '') from gf g
            join svc_only s on s.schema_name = g.nspname and s.proname = g.proname

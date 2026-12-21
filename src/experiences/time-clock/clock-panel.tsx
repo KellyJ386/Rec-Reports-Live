@@ -3,7 +3,7 @@
 // field. The submission id comes from the server for each render, so a double press writes one
 // punch.
 import { clockInAction, clockOutAction } from '@/experiences/employee/actions/time-clock';
-import { MAX_BREAK_MINUTES } from '@/domains/time-clock';
+import { MAX_BREAK_MINUTES, type GeoMode } from '@/domains/time-clock';
 import { Icon } from '@/experiences/ui/icons';
 import { ClockForm } from './clock-form';
 
@@ -21,11 +21,22 @@ export function ClockPanel({
   done: string | null;
   submissionId: string;
   /** The open punch, if any. */
-  open?: { punchId: string; since: string; locationName: string };
-  /** Where this person may clock in (when no punch is open). */
-  places?: readonly { id: string; name: string }[];
+  open?: {
+    punchId: string;
+    since: string;
+    locationName: string;
+    locationId: string;
+    /** The location check at the place of the punch (clock-out only records it). */
+    geo: GeoMode;
+  };
+  /** Where this person may clock in (when no punch is open), and how that place checks location. */
+  places?: readonly { id: string; name: string; geo: GeoMode; phoneClockIn: boolean }[];
 }) {
-  const only = places.length === 1 ? places[0] : undefined;
+  // A place that clocks in at a kiosk only is not offered here (clock-out from a phone still works).
+  const phonePlaces = places.filter((p) => p.phoneClockIn);
+  const kioskOnly = places.filter((p) => !p.phoneClockIn);
+  const only = phonePlaces.length === 1 ? phonePlaces[0] : undefined;
+  const geoModes = Object.fromEntries(phonePlaces.map((p) => [p.id, p.geo]));
   return (
     <section aria-labelledby="time-clock" className="card mb-5 overflow-hidden">
       <div className="flex items-center gap-3 px-4 pt-4">
@@ -71,7 +82,13 @@ export function ClockPanel({
                 {open.locationName}
               </span>
             </p>
-            <ClockForm action={clockOutAction} submitLabel="Clock out" tone="out">
+            <ClockForm
+              action={clockOutAction}
+              submitLabel="Clock out"
+              tone="out"
+              geoModes={{ [open.locationId]: open.geo }}
+            >
+              <input type="hidden" name="location_id" value={open.locationId} />
               <input type="hidden" name="punch_id" value={open.punchId} />
               <input type="hidden" name="client_submission_id" value={submissionId} />
               <input type="hidden" name="back" value={back} />
@@ -97,8 +114,10 @@ export function ClockPanel({
               </p>
             </ClockForm>
           </>
+        ) : phonePlaces.length === 0 ? (
+          <p className="font-semibold">Clock in at the kiosk.</p>
         ) : (
-          <ClockForm action={clockInAction} submitLabel="Clock in" tone="in">
+          <ClockForm action={clockInAction} submitLabel="Clock in" tone="in" geoModes={geoModes}>
             <input type="hidden" name="client_submission_id" value={submissionId} />
             <input type="hidden" name="back" value={back} />
             {only ? (
@@ -118,10 +137,10 @@ export function ClockPanel({
                   id="clock-where"
                   name="location_id"
                   required
-                  defaultValue={places[0]?.id}
+                  defaultValue={phonePlaces[0]?.id}
                   className="field"
                 >
-                  {places.map((l) => (
+                  {phonePlaces.map((l) => (
                     <option key={l.id} value={l.id}>
                       {l.name}
                     </option>
@@ -129,6 +148,11 @@ export function ClockPanel({
                 </select>
               </p>
             )}
+            {kioskOnly.length > 0 ? (
+              <p className="mb-3 text-sm text-muted">
+                At {kioskOnly.map((p) => p.name).join(' and ')}, clock in at the kiosk.
+              </p>
+            ) : null}
           </ClockForm>
         )}
       </div>

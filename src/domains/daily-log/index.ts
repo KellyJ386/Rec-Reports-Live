@@ -7,6 +7,7 @@ export * from './schemas';
 export * from './logic';
 export {
   archiveCategory,
+  findEntryBySubmission,
   getEntry,
   listCategories,
   listEntries,
