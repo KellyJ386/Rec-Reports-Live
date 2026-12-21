@@ -71,10 +71,23 @@ function timesInOrder(
   }
 }
 
+/**
+ * One position read at the tap (slice 5e, docs/plans/timesheets-and-kiosk.md section 5). Raw
+ * coordinates go to the server for one call and are never stored; the database keeps only the
+ * result and the distance. All three are optional: a phone that cannot say where it is sends none.
+ */
+export const geoReadingSchema = z.strictObject({
+  latitude: z.number().min(-90).max(90).nullable().optional(),
+  longitude: z.number().min(-180).max(180).nullable().optional(),
+  accuracy_m: z.number().min(0).max(100000).nullable().optional(),
+});
+export type GeoReading = z.infer<typeof geoReadingSchema>;
+
 export const clockInSchema = z.strictObject({
   location_id: ID,
   shift_id: ID.nullable().optional(),
   client_submission_id: ID,
+  ...geoReadingSchema.shape,
 });
 export type ClockIn = z.infer<typeof clockInSchema>;
 
@@ -82,6 +95,7 @@ export const clockOutSchema = z.strictObject({
   punch_id: ID,
   break_minutes: breakMinutes,
   client_submission_id: ID,
+  ...geoReadingSchema.shape,
 });
 export type ClockOut = z.infer<typeof clockOutSchema>;
 
@@ -129,3 +143,11 @@ export function parseBreakMinutes(text: string): number {
   if (t === '') return 0;
   return /^\d{1,4}$/.test(t) ? Number(t) : Number.NaN;
 }
+
+/** Shared with the timesheet and kiosk schemas (same limits, same sentences). */
+export {
+  ID as idSchema,
+  dateOnly as dateOnlySchema,
+  breakMinutes as breakMinutesSchema,
+  reason as reasonSchema,
+};

@@ -6,6 +6,10 @@
 // only its index. ESLint enforces this (see eslint.config.mjs).
 export * from './schemas';
 export * from './logic';
+export * from './timesheet-schemas';
+export * from './timesheet-logic';
+export * from './timesheet-service';
+export * from './kiosk-service';
 export {
   OPEN_PUNCH_LIMIT,
   addPunch,
@@ -18,6 +22,7 @@ export {
   listMyPunches,
   listOpenPunches,
 } from './service';
+export type * from './rpc';
 export type { DayRow, MyOpenPunch, MyPunchRow, OpenPunch, PunchRow } from './service';
 // Background worker (the exception sweep's notifications). Composed in src/lib/cron.
 export {

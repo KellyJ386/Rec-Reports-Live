@@ -4582,6 +4582,127 @@ export type Database = {
           },
         ]
       }
+      time_clock_kiosks: {
+        Row: {
+          id: string
+          organization_id: string
+          location_id: string
+          name: string
+          token_hash: string
+          created_by_person_id: string
+          last_used_at: string | null
+          failed_pins_window_start: string | null
+          failed_pins_count: number
+          locked_until: string | null
+          revoked_at: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          location_id: string
+          name: string
+          token_hash: string
+          created_by_person_id: string
+          last_used_at?: string | null
+          failed_pins_window_start?: string | null
+          failed_pins_count?: number
+          locked_until?: string | null
+          revoked_at?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          location_id?: string
+          name?: string
+          token_hash?: string
+          created_by_person_id?: string
+          last_used_at?: string | null
+          failed_pins_window_start?: string | null
+          failed_pins_count?: number
+          locked_until?: string | null
+          revoked_at?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "time_clock_kiosks_created_by_person_id_organization_id_fkey"
+            columns: ["created_by_person_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "time_clock_kiosks_location_id_organization_id_fkey"
+            columns: ["location_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "locations"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "time_clock_kiosks_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      time_clock_location_settings: {
+        Row: {
+          location_id: string
+          organization_id: string
+          geo_mode: string
+          latitude: number | null
+          longitude: number | null
+          radius_m: number
+          phone_clock_in: boolean
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          location_id: string
+          organization_id: string
+          geo_mode?: string
+          latitude?: number | null
+          longitude?: number | null
+          radius_m?: number
+          phone_clock_in?: boolean
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          location_id?: string
+          organization_id?: string
+          geo_mode?: string
+          latitude?: number | null
+          longitude?: number | null
+          radius_m?: number
+          phone_clock_in?: boolean
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "time_clock_location_settings_location_id_organization_id_fkey"
+            columns: ["location_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "locations"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "time_clock_location_settings_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       time_clock_no_shows: {
         Row: {
           id: string
@@ -4644,6 +4765,98 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "shifts"
             referencedColumns: ["id", "organization_id", "location_id"]
+          },
+        ]
+      }
+      time_clock_pins: {
+        Row: {
+          organization_id: string
+          person_id: string
+          pin_hash: string
+          failed_count: number
+          locked_until: string | null
+          day_failed_count: number
+          day_window_start: string | null
+          set_at: string
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          organization_id: string
+          person_id: string
+          pin_hash: string
+          failed_count?: number
+          locked_until?: string | null
+          day_failed_count?: number
+          day_window_start?: string | null
+          set_at?: string
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          organization_id?: string
+          person_id?: string
+          pin_hash?: string
+          failed_count?: number
+          locked_until?: string | null
+          day_failed_count?: number
+          day_window_start?: string | null
+          set_at?: string
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "time_clock_pins_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "time_clock_pins_person_id_organization_id_fkey"
+            columns: ["person_id", "organization_id"]
+            isOneToOne: true
+            referencedRelation: "people"
+            referencedColumns: ["id", "organization_id"]
+          },
+        ]
+      }
+      time_clock_settings: {
+        Row: {
+          organization_id: string
+          pay_period_kind: string
+          pay_period_anchor: string
+          week_starts_on: number
+          weekly_overtime_minutes: number | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          organization_id: string
+          pay_period_kind?: string
+          pay_period_anchor?: string
+          week_starts_on?: number
+          weekly_overtime_minutes?: number | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          organization_id?: string
+          pay_period_kind?: string
+          pay_period_anchor?: string
+          week_starts_on?: number
+          weekly_overtime_minutes?: number | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "time_clock_settings_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: true
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
           },
         ]
       }
@@ -4815,6 +5028,14 @@ export type Database = {
           missed_clock_out_event_id: string | null
           created_at: string
           updated_at: string
+          kiosk_id: string | null
+          clock_out_kiosk_id: string | null
+          clock_in_geo: string
+          clock_out_geo: string | null
+          clock_in_distance_m: number | null
+          clock_in_accuracy_m: number | null
+          clock_out_distance_m: number | null
+          clock_out_accuracy_m: number | null
         }
         Insert: {
           id?: string
@@ -4833,6 +5054,14 @@ export type Database = {
           missed_clock_out_event_id?: string | null
           created_at?: string
           updated_at?: string
+          kiosk_id?: string | null
+          clock_out_kiosk_id?: string | null
+          clock_in_geo?: string
+          clock_out_geo?: string | null
+          clock_in_distance_m?: number | null
+          clock_in_accuracy_m?: number | null
+          clock_out_distance_m?: number | null
+          clock_out_accuracy_m?: number | null
         }
         Update: {
           id?: string
@@ -4851,14 +5080,36 @@ export type Database = {
           missed_clock_out_event_id?: string | null
           created_at?: string
           updated_at?: string
+          kiosk_id?: string | null
+          clock_out_kiosk_id?: string | null
+          clock_in_geo?: string
+          clock_out_geo?: string | null
+          clock_in_distance_m?: number | null
+          clock_in_accuracy_m?: number | null
+          clock_out_distance_m?: number | null
+          clock_out_accuracy_m?: number | null
         }
         Relationships: [
+          {
+            foreignKeyName: "time_punches_clock_out_kiosk_id_organization_id_location_i_fkey"
+            columns: ["clock_out_kiosk_id", "organization_id", "location_id"]
+            isOneToOne: false
+            referencedRelation: "time_clock_kiosks"
+            referencedColumns: ["id", "organization_id", "location_id"]
+          },
           {
             foreignKeyName: "time_punches_created_by_person_id_organization_id_fkey"
             columns: ["created_by_person_id", "organization_id"]
             isOneToOne: false
             referencedRelation: "people"
             referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "time_punches_kiosk_id_organization_id_location_id_fkey"
+            columns: ["kiosk_id", "organization_id", "location_id"]
+            isOneToOne: false
+            referencedRelation: "time_clock_kiosks"
+            referencedColumns: ["id", "organization_id", "location_id"]
           },
           {
             foreignKeyName: "time_punches_location_id_organization_id_fkey"
@@ -4887,6 +5138,163 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "shifts"
             referencedColumns: ["id", "organization_id", "location_id"]
+          },
+        ]
+      }
+      timesheet_events: {
+        Row: {
+          id: string
+          organization_id: string
+          location_id: string
+          timesheet_id: string
+          kind: string
+          reason: string | null
+          actor_person_id: string
+          at: string
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          location_id: string
+          timesheet_id: string
+          kind: string
+          reason?: string | null
+          actor_person_id: string
+          at?: string
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          location_id?: string
+          timesheet_id?: string
+          kind?: string
+          reason?: string | null
+          actor_person_id?: string
+          at?: string
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "timesheet_events_actor_person_id_organization_id_fkey"
+            columns: ["actor_person_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "timesheet_events_location_id_organization_id_fkey"
+            columns: ["location_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "locations"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "timesheet_events_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "timesheet_events_timesheet_id_organization_id_location_id_fkey"
+            columns: ["timesheet_id", "organization_id", "location_id"]
+            isOneToOne: false
+            referencedRelation: "timesheets"
+            referencedColumns: ["id", "organization_id", "location_id"]
+          },
+        ]
+      }
+      timesheets: {
+        Row: {
+          id: string
+          organization_id: string
+          location_id: string
+          person_id: string
+          period_start: string
+          period_end: string
+          status: string
+          confirmed_at: string | null
+          approved_at: string | null
+          approved_by_person_id: string | null
+          worked_minutes: number | null
+          break_minutes: number | null
+          regular_minutes: number | null
+          overtime_minutes: number | null
+          punch_count: number | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          location_id: string
+          person_id: string
+          period_start: string
+          period_end: string
+          status?: string
+          confirmed_at?: string | null
+          approved_at?: string | null
+          approved_by_person_id?: string | null
+          worked_minutes?: number | null
+          break_minutes?: number | null
+          regular_minutes?: number | null
+          overtime_minutes?: number | null
+          punch_count?: number | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          location_id?: string
+          person_id?: string
+          period_start?: string
+          period_end?: string
+          status?: string
+          confirmed_at?: string | null
+          approved_at?: string | null
+          approved_by_person_id?: string | null
+          worked_minutes?: number | null
+          break_minutes?: number | null
+          regular_minutes?: number | null
+          overtime_minutes?: number | null
+          punch_count?: number | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "timesheets_approved_by_person_id_organization_id_fkey"
+            columns: ["approved_by_person_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "timesheets_location_id_organization_id_fkey"
+            columns: ["location_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "locations"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "timesheets_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "timesheets_person_id_organization_id_fkey"
+            columns: ["person_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "organization_id"]
           },
         ]
       }
@@ -7014,11 +7422,11 @@ export type Database = {
         Returns: { person_id: string; reason: string }[]
       }
       clock_in: {
-        Args: { p_location_id: string; p_shift_id?: string | null; p_client_submission_id?: string | null }
+        Args: { p_location_id: string; p_shift_id?: string | null; p_client_submission_id?: string | null; p_latitude?: number | null; p_longitude?: number | null; p_accuracy_m?: number | null }
         Returns: string
       }
       clock_out: {
-        Args: { p_punch_id: string; p_break_minutes?: number | null; p_client_submission_id?: string | null }
+        Args: { p_punch_id: string; p_break_minutes?: number | null; p_client_submission_id?: string | null; p_latitude?: number | null; p_longitude?: number | null; p_accuracy_m?: number | null }
         Returns: string
       }
       my_open_punch: {
@@ -7035,11 +7443,11 @@ export type Database = {
       }
       time_clock_day: {
         Args: { p_location_id: string; p_date: string }
-        Returns: { shift_id: string | null; punch_id: string | null; person_id: string; person_name: string; position_name: string | null; shift_starts_at: string | null; shift_ends_at: string | null; clock_in_at: string | null; clock_out_at: string | null; break_minutes: number | null; source: string | null; edited: boolean; late: boolean; early_out: boolean; no_show: boolean; missed_clock_out: boolean; unscheduled: boolean; punched_elsewhere: boolean }[]
+        Returns: { shift_id: string | null; punch_id: string | null; person_id: string; person_name: string; position_name: string | null; shift_starts_at: string | null; shift_ends_at: string | null; clock_in_at: string | null; clock_out_at: string | null; break_minutes: number | null; source: string | null; edited: boolean; late: boolean; early_out: boolean; no_show: boolean; missed_clock_out: boolean; unscheduled: boolean; punched_elsewhere: boolean; clock_in_geo: string | null; clock_out_geo: string | null; off_site: boolean; kiosk_name: string | null }[]
       }
       my_punches: {
         Args: { p_from: string; p_to: string }
-        Returns: { punch_id: string; location_id: string; location_name: string; location_timezone: string; shift_id: string | null; shift_starts_at: string | null; shift_ends_at: string | null; clock_in_at: string; clock_out_at: string | null; break_minutes: number; source: string; edited: boolean; late: boolean; early_out: boolean; missed_clock_out: boolean; unscheduled: boolean }[]
+        Returns: { punch_id: string; location_id: string; location_name: string; location_timezone: string; shift_id: string | null; shift_starts_at: string | null; shift_ends_at: string | null; clock_in_at: string; clock_out_at: string | null; break_minutes: number; source: string; edited: boolean; late: boolean; early_out: boolean; missed_clock_out: boolean; unscheduled: boolean; clock_in_geo: string; clock_out_geo: string | null; off_site: boolean; kiosk_name: string | null }[]
       }
       flag_time_clock_exceptions: {
         Args: { p_limit?: number }
@@ -7052,6 +7460,114 @@ export type Database = {
       worker_time_clock_recipients: {
         Args: { p_event_id: string }
         Returns: { person_id: string; reason: string }[]
+      }
+      time_clock_settings_get: {
+        Args: { p_organization_id: string }
+        Returns: { pay_period_kind: string; pay_period_anchor: string; week_starts_on: number; weekly_overtime_minutes: number | null; is_default: boolean }[]
+      }
+      set_time_clock_settings: {
+        Args: { p_organization_id: string; p_pay_period_kind: string; p_pay_period_anchor: string | null; p_week_starts_on: number; p_weekly_overtime_minutes: number | null }
+        Returns: undefined
+      }
+      time_clock_location_settings_get: {
+        Args: { p_location_id: string }
+        Returns: { geo_mode: string; radius_m: number; phone_clock_in: boolean; latitude: number | null; longitude: number | null }[]
+      }
+      set_time_clock_location_settings: {
+        Args: { p_location_id: string; p_geo_mode: string; p_latitude: number | null; p_longitude: number | null; p_radius_m: number; p_phone_clock_in: boolean }
+        Returns: undefined
+      }
+      pay_period_for: {
+        Args: { p_organization_id: string; p_date: string }
+        Returns: { starts_on: string; ends_on: string }[]
+      }
+      pay_periods_near: {
+        Args: { p_organization_id: string; p_date: string }
+        Returns: { starts_on: string; ends_on: string; is_current: boolean }[]
+      }
+      timesheet_summary: {
+        Args: { p_location_id: string; p_period_start: string }
+        Returns: { person_id: string; first_name: string; last_name: string; preferred_name: string | null; employee_number: string | null; punch_count: number; open_punches: number; worked_minutes: number; break_minutes: number; regular_minutes: number; overtime_minutes: number; edited_count: number; off_site_count: number; status: string; confirmed_at: string | null; approved_at: string | null; approved_by_name: string | null; changed_since_approval: boolean }[]
+      }
+      timesheet_status: {
+        Args: { p_location_id: string; p_person_id: string; p_period_start: string }
+        Returns: { timesheet_id: string | null; period_start: string; period_end: string; status: string; confirmed_at: string | null; approved_at: string | null; approved_by_name: string | null; punch_count: number; open_punches: number; worked_minutes: number; break_minutes: number; regular_minutes: number; overtime_minutes: number; edited_count: number; off_site_count: number; changed_since_approval: boolean; period_ended: boolean; can_confirm: boolean }[]
+      }
+      timesheet_detail: {
+        Args: { p_location_id: string; p_person_id: string; p_period_start: string }
+        Returns: { punch_id: string; local_date: string; clock_in_at: string; clock_out_at: string | null; break_minutes: number; worked_minutes: number; overtime_minutes: number; source: string; edited: boolean; clock_in_geo: string; clock_out_geo: string | null; clock_in_distance_m: number | null; clock_out_distance_m: number | null; off_site: boolean; kiosk_name: string | null; shift_id: string | null; shift_starts_at: string | null; shift_ends_at: string | null; late: boolean; early_out: boolean; missed_clock_out: boolean; unscheduled: boolean }[]
+      }
+      my_timesheets: {
+        Args: { p_period_start: string }
+        Returns: { organization_id: string; location_id: string; location_name: string; location_timezone: string; period_start: string; period_end: string; punch_count: number; open_punches: number; worked_minutes: number; break_minutes: number; regular_minutes: number; overtime_minutes: number; status: string; confirmed_at: string | null; approved_at: string | null; can_confirm: boolean }[]
+      }
+      confirm_timesheet: {
+        Args: { p_location_id: string; p_period_start: string }
+        Returns: string
+      }
+      approve_timesheet: {
+        Args: { p_location_id: string; p_person_id: string; p_period_start: string }
+        Returns: string
+      }
+      approve_timesheets: {
+        Args: { p_location_id: string; p_period_start: string; p_person_ids: string[] }
+        Returns: { person_id: string; result: string }[]
+      }
+      reopen_timesheet: {
+        Args: { p_location_id: string; p_person_id: string; p_period_start: string; p_reason: string }
+        Returns: string
+      }
+      payroll_report: {
+        Args: { p_organization_id: string; p_location_id: string | null; p_period_start: string }
+        Returns: { location_id: string; location_name: string; person_id: string; first_name: string; last_name: string; preferred_name: string | null; employee_number: string | null; regular_minutes: number; overtime_minutes: number; break_minutes: number; worked_minutes: number; status: string; approved_by_name: string | null; approved_at: string | null; open_punches: number }[]
+      }
+      set_my_time_clock_pin: {
+        Args: { p_organization_id: string; p_pin: string }
+        Returns: undefined
+      }
+      my_time_clock_pin: {
+        Args: { p_organization_id: string }
+        Returns: { has_pin: boolean; locked_until: string | null; set_at: string | null }[]
+      }
+      clear_time_clock_pin: {
+        Args: { p_person_id: string }
+        Returns: undefined
+      }
+      time_clock_pin_people: {
+        Args: { p_location_id: string }
+        Returns: { person_id: string; first_name: string; last_name: string; preferred_name: string | null; has_pin: boolean; locked_until: string | null }[]
+      }
+      create_time_clock_kiosk: {
+        Args: { p_location_id: string; p_name: string }
+        Returns: { kiosk_id: string; token: string }[]
+      }
+      time_clock_kiosks_list: {
+        Args: { p_location_id: string }
+        Returns: { id: string; name: string; created_by_name: string | null; created_at: string; last_used_at: string | null; locked_until: string | null; revoked_at: string | null }[]
+      }
+      revoke_time_clock_kiosk: {
+        Args: { p_kiosk_id: string }
+        Returns: undefined
+      }
+      unlock_time_clock_kiosk: {
+        Args: { p_kiosk_id: string }
+        Returns: undefined
+      }
+      kiosk_roster: {
+        Args: { p_token: string }
+        Returns: { kiosk_name: string; location_name: string; location_timezone: string; locked_until: string | null; person_id: string | null; display_name: string | null }[]
+      }
+      kiosk_check: {
+        Args: { p_token: string; p_person_id: string; p_pin: string }
+        Returns: { result: string; locked_until: string | null; display_name: string | null; open_punch_id: string | null; open_clock_in_at: string | null; open_location_name: string | null; open_here: boolean | null }[]
+      }
+      kiosk_clock_in: {
+        Args: { p_token: string; p_person_id: string; p_pin: string; p_client_submission_id: string }
+        Returns: { result: string; locked_until: string | null; punch_id: string | null; clock_in_at: string | null }[]
+      }
+      kiosk_clock_out: {
+        Args: { p_token: string; p_person_id: string; p_pin: string; p_punch_id: string; p_break_minutes: number; p_client_submission_id: string }
+        Returns: { result: string; locked_until: string | null; clock_out_at: string | null; worked_minutes: number | null }[]
       }
       worker_seed_login_candidates: {
         Args: never

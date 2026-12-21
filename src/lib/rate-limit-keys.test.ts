@@ -201,6 +201,8 @@ describe('outcomes', () => {
       verifyCode: 'closed',
       forgotPassword: 'closed',
       confirmLink: 'open',
+      // The kiosk PIN pad: the real limits are in the database (per person and per kiosk).
+      kioskPin: 'open',
     });
   });
 });

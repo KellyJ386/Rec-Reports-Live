@@ -492,6 +492,31 @@ from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc)
 set constraints public.billing_totals_match immediate;
 set constraints public.billing_totals_match deferred;
 -- END BILLING ROWS
+-- BEGIN SLICE 5E ROWS: byte-identical in every file that uses it (020, 050, 090, 100).
+-- Slice 5e rows: in each organization (A1, B1) the pay period settings, the location's clock settings (location check off,
+-- with a map point), one kiosk made by the organization admin, staff's confirmed timesheet for a far-future period with its
+-- 'confirmed' history row, and staff's kiosk PIN, written with the owner's rights (the API roles cannot write these tables).
+insert into public.time_clock_settings (organization_id, pay_period_kind, pay_period_anchor, week_starts_on, weekly_overtime_minutes)
+select pg_temp.id(v.org), 'biweekly', date '2026-01-04', 0, 2400
+from (values ('org_a'), ('org_b')) v (org);
+insert into public.time_clock_location_settings (location_id, organization_id, geo_mode, latitude, longitude, radius_m, phone_clock_in)
+select pg_temp.id(v.loc), pg_temp.id(v.org), 'off', v.lat, v.lng, 150, true
+from (values ('org_a', 'loc_a1', 44.000000, -93.000000), ('org_b', 'loc_b1', 40.000000, -105.000000)) v (org, loc, lat, lng);
+insert into public.time_clock_kiosks (id, organization_id, location_id, name, token_hash, created_by_person_id)
+select pg_temp.id('kiosk_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), 'Front desk ' || v.k,
+       sha256(convert_to('kiosk-token-' || v.k, 'UTF8')), pg_temp.id(v.admin)
+from (values ('a', 'org_a', 'loc_a1', 'p_orgadmin_a'), ('b', 'org_b', 'loc_b1', 'p_orgadmin_b')) v (k, org, loc, admin);
+insert into public.timesheets (id, organization_id, location_id, person_id, period_start, period_end, status, confirmed_at)
+select pg_temp.id('ts_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id(v.person), date '2031-01-05', date '2031-01-18',
+       'confirmed', now()
+from (values ('a', 'org_a', 'loc_a1', 'p_staff_a1'), ('b', 'org_b', 'loc_b1', 'p_staff_b1')) v (k, org, loc, person);
+insert into public.timesheet_events (organization_id, location_id, timesheet_id, kind, actor_person_id)
+select t.organization_id, t.location_id, t.id, 'confirmed', t.person_id
+from (values ('a'), ('b')) v (k) join public.timesheets t on t.id = pg_temp.id('ts_' || v.k);
+insert into public.time_clock_pins (organization_id, person_id, pin_hash)
+select pg_temp.id(v.org), pg_temp.id(v.person), '$2a$08$y0eGoXZqeeiqQjOYlw1gLO2muRWTfHriaO92WwcnAezztr5Dwl/zW'
+from (values ('org_a', 'p_staff_a1'), ('org_b', 'p_staff_b1')) v (org, person);
+-- END SLICE 5E ROWS
 
 -- Tables that are private by design: only the person they belong to (sender/recipient/owner) reads them.
 -- No role of the organization (not even an organization admin) and no platform admin can.
@@ -630,23 +655,27 @@ from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind in (
 -- deny tests above cannot be passing because the fixture or the actors are broken.
 
 select pg_temp.act_as('u_orgadmin_a');
-select cmp_ok(pg_temp.cnt(t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_a'))), '>', 0::bigint, 'org admin A reads org A rows in ' || t.relname) from pg_temp.tt t where t.relname not in (select relname from pg_temp.private_tt) and t.relname <> 'incident_sensitive_details' order by t.relname;
+select cmp_ok(pg_temp.cnt(t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_a'))), '>', 0::bigint, 'org admin A reads org A rows in ' || t.relname) from pg_temp.tt t where t.relname not in (select relname from pg_temp.private_tt) and t.relname not in ('incident_sensitive_details', 'time_clock_pins') order by t.relname;
 select is(pg_temp.cnt('incident_sensitive_details', pg_temp.orgf('incident_sensitive_details', pg_temp.id('org_a'))), -1::bigint, 'org admin A has no direct SELECT on incident_sensitive_details (org A; read through get_accident_details since 20261209000200)');
+select is(pg_temp.cnt('time_clock_pins', pg_temp.orgf('time_clock_pins', pg_temp.id('org_a'))), -1::bigint, 'org admin A has no direct SELECT on time_clock_pins (org A; PIN hashes are read only by the kiosk and PIN functions, 20261221000300)');
 select is(pg_temp.cnt(t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_a'))), 0::bigint, 'org admin A reads no org A rows in ' || t.relname || ' (private by design)') from pg_temp.private_tt t order by t.relname;
 select cmp_ok(pg_temp.upd(t, pg_temp.id('org_a')), '>', 0::bigint, 'org admin A can update org A rows in ' || t) from (values ('organizations'),('organization_settings'),('locations'),('space_kinds'),('spaces'),('space_hours'),('space_closures'),('roles'),('role_default_permissions'),('people'),('accounts'),('user_permissions'),('job_titles'),('task_templates'),('workflow_rules'),('notices')) v (t) order by t;
 
 select pg_temp.act_as('u_orgadmin_b');
-select cmp_ok(pg_temp.cnt(t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_b'))), '>', 0::bigint, 'org admin B reads org B rows in ' || t.relname) from pg_temp.tt t where t.relname not in (select relname from pg_temp.private_tt) and t.relname <> 'incident_sensitive_details' order by t.relname;
+select cmp_ok(pg_temp.cnt(t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_b'))), '>', 0::bigint, 'org admin B reads org B rows in ' || t.relname) from pg_temp.tt t where t.relname not in (select relname from pg_temp.private_tt) and t.relname not in ('incident_sensitive_details', 'time_clock_pins') order by t.relname;
 select is(pg_temp.cnt('incident_sensitive_details', pg_temp.orgf('incident_sensitive_details', pg_temp.id('org_b'))), -1::bigint, 'org admin B has no direct SELECT on incident_sensitive_details (org B; read through get_accident_details since 20261209000200)');
+select is(pg_temp.cnt('time_clock_pins', pg_temp.orgf('time_clock_pins', pg_temp.id('org_b'))), -1::bigint, 'org admin B has no direct SELECT on time_clock_pins (org B; PIN hashes are read only by the kiosk and PIN functions, 20261221000300)');
 select is(pg_temp.cnt(t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_b'))), 0::bigint, 'org admin B reads no org B rows in ' || t.relname || ' (private by design)') from pg_temp.private_tt t order by t.relname;
 select cmp_ok(pg_temp.upd(t, pg_temp.id('org_b')), '>', 0::bigint, 'org admin B can update org B rows in ' || t) from (values ('organizations'),('organization_settings'),('locations'),('space_kinds'),('spaces'),('space_hours'),('space_closures'),('roles'),('role_default_permissions'),('people'),('accounts'),('user_permissions'),('job_titles'),('task_templates'),('workflow_rules'),('notices')) v (t) order by t;
 
 select pg_temp.act_as('u_platform');
-select cmp_ok(pg_temp.cnt(t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_a'))), '>', 0::bigint, 'platform admin reads org A rows in ' || t.relname) from pg_temp.tt t where t.relname not in (select relname from pg_temp.private_tt) and t.relname <> 'incident_sensitive_details' order by t.relname;
+select cmp_ok(pg_temp.cnt(t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_a'))), '>', 0::bigint, 'platform admin reads org A rows in ' || t.relname) from pg_temp.tt t where t.relname not in (select relname from pg_temp.private_tt) and t.relname not in ('incident_sensitive_details', 'time_clock_pins') order by t.relname;
 select is(pg_temp.cnt('incident_sensitive_details', pg_temp.orgf('incident_sensitive_details', pg_temp.id('org_a'))), -1::bigint, 'platform admin has no direct SELECT on incident_sensitive_details (org A; read through get_accident_details since 20261209000200)');
+select is(pg_temp.cnt('time_clock_pins', pg_temp.orgf('time_clock_pins', pg_temp.id('org_a'))), -1::bigint, 'platform admin has no direct SELECT on time_clock_pins (org A; PIN hashes are read only by the kiosk and PIN functions, 20261221000300)');
 select is(pg_temp.cnt(t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_a'))), 0::bigint, 'platform admin reads no org A rows in ' || t.relname || ' (private by design)') from pg_temp.private_tt t order by t.relname;
-select cmp_ok(pg_temp.cnt(t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_b'))), '>', 0::bigint, 'platform admin reads org B rows in ' || t.relname) from pg_temp.tt t where t.relname not in (select relname from pg_temp.private_tt) and t.relname <> 'incident_sensitive_details' order by t.relname;
+select cmp_ok(pg_temp.cnt(t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_b'))), '>', 0::bigint, 'platform admin reads org B rows in ' || t.relname) from pg_temp.tt t where t.relname not in (select relname from pg_temp.private_tt) and t.relname not in ('incident_sensitive_details', 'time_clock_pins') order by t.relname;
 select is(pg_temp.cnt('incident_sensitive_details', pg_temp.orgf('incident_sensitive_details', pg_temp.id('org_b'))), -1::bigint, 'platform admin has no direct SELECT on incident_sensitive_details (org B; read through get_accident_details since 20261209000200)');
+select is(pg_temp.cnt('time_clock_pins', pg_temp.orgf('time_clock_pins', pg_temp.id('org_b'))), -1::bigint, 'platform admin has no direct SELECT on time_clock_pins (org B; PIN hashes are read only by the kiosk and PIN functions, 20261221000300)');
 select is(pg_temp.cnt(t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_b'))), 0::bigint, 'platform admin reads no org B rows in ' || t.relname || ' (private by design)') from pg_temp.private_tt t order by t.relname;
 
 -- Private by design, with allowed twins: the people the rows belong to read them; admins do not.

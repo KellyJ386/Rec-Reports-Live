@@ -26,6 +26,30 @@ import {
   parseBreakMinutes,
 } from '@/domains/time-clock';
 
+/**
+ * The one position the phone read at the tap (hidden fields). Anything missing or not a number is
+ * left out; the database turns that into "unavailable" and decides what to do. Never logged or
+ * stored here: it goes to the RPC and no further.
+ */
+function readGeo(formData: FormData): {
+  latitude?: number;
+  longitude?: number;
+  accuracy_m?: number;
+} {
+  const out: { latitude?: number; longitude?: number; accuracy_m?: number } = {};
+  for (const [field, key] of [
+    ['latitude', 'latitude'],
+    ['longitude', 'longitude'],
+    ['accuracy_m', 'accuracy_m'],
+  ] as const) {
+    const text = str(formData, field).trim();
+    if (text === '' || text.length > 24) continue;
+    const n = Number(text);
+    if (Number.isFinite(n)) out[key] = n;
+  }
+  return out;
+}
+
 function refresh() {
   revalidatePath('/app');
   revalidatePath('/app/time');
@@ -43,6 +67,7 @@ export async function clockInAction(
   const parsed = clockInSchema.safeParse({
     location_id: locationId,
     client_submission_id: str(formData, 'client_submission_id').trim(),
+    ...readGeo(formData),
   });
   if (!parsed.success) return bad(formData, firstIssue(parsed.error));
   const result = await clockIn(parsed.data);
@@ -64,6 +89,7 @@ export async function clockOutAction(
     punch_id: punchId,
     break_minutes: parseBreakMinutes(str(formData, 'break_minutes')),
     client_submission_id: str(formData, 'client_submission_id').trim(),
+    ...readGeo(formData),
   });
   if (!parsed.success) return bad(formData, firstIssue(parsed.error));
   const result = await clockOut(parsed.data);

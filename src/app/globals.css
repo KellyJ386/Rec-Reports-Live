@@ -578,3 +578,70 @@
     margin: 0.75rem 0;
   }
 }
+
+/*
+ * The payroll printout (slice 5e, /app/admin/time/payroll): a plain table that prints well. On
+ * paper the app frame (top bar, side menu, bottom bar) and anything marked .no-print are hidden.
+ */
+.payroll-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+  margin: 0.75rem 0;
+}
+.payroll-table th,
+.payroll-table td {
+  text-align: left;
+  vertical-align: top;
+  padding: 0.4rem 0.6rem;
+  border-bottom: 1px solid var(--line);
+}
+.payroll-table th {
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+.payroll-table .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.payroll-table tfoot td {
+  font-weight: 700;
+  border-top: 2px solid var(--ink);
+}
+.payroll-table tr.not-approved td {
+  background: var(--warn-soft);
+}
+.payroll-wrap {
+  overflow-x: auto;
+}
+
+@media print {
+  header,
+  aside,
+  nav.fixed,
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: #fff;
+    color: #000;
+  }
+  .content {
+    padding: 0 !important;
+  }
+  .payroll-wrap {
+    overflow: visible;
+  }
+  .payroll-table th,
+  .payroll-table td {
+    border-bottom: 1px solid #888;
+  }
+  .payroll-table tr {
+    break-inside: avoid;
+  }
+  .payroll-table tr.not-approved td {
+    background: none;
+    font-style: italic;
+  }
+}

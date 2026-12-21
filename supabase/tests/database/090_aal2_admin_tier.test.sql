@@ -6,6 +6,7 @@ begin;
 -- Needed by `supabase test db` (a no-op if pgTAP is already there, as in scripts/db/test-local.sh).
 create extension if not exists pgtap with schema extensions;
 select plan(400 + 18 * (select count(*)::int from pg_class c
+select plan(390 + 18 * (select count(*)::int from pg_class c
   where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p') and (c.relname = 'organizations'
     or exists (select 1 from pg_attribute a where a.attrelid = c.oid and a.attname = 'organization_id' and not a.attisdropped))));
 
@@ -490,6 +491,31 @@ from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc)
 set constraints public.billing_totals_match immediate;
 set constraints public.billing_totals_match deferred;
 -- END BILLING ROWS
+-- BEGIN SLICE 5E ROWS: byte-identical in every file that uses it (020, 050, 090, 100).
+-- Slice 5e rows: in each organization (A1, B1) the pay period settings, the location's clock settings (location check off,
+-- with a map point), one kiosk made by the organization admin, staff's confirmed timesheet for a far-future period with its
+-- 'confirmed' history row, and staff's kiosk PIN, written with the owner's rights (the API roles cannot write these tables).
+insert into public.time_clock_settings (organization_id, pay_period_kind, pay_period_anchor, week_starts_on, weekly_overtime_minutes)
+select pg_temp.id(v.org), 'biweekly', date '2026-01-04', 0, 2400
+from (values ('org_a'), ('org_b')) v (org);
+insert into public.time_clock_location_settings (location_id, organization_id, geo_mode, latitude, longitude, radius_m, phone_clock_in)
+select pg_temp.id(v.loc), pg_temp.id(v.org), 'off', v.lat, v.lng, 150, true
+from (values ('org_a', 'loc_a1', 44.000000, -93.000000), ('org_b', 'loc_b1', 40.000000, -105.000000)) v (org, loc, lat, lng);
+insert into public.time_clock_kiosks (id, organization_id, location_id, name, token_hash, created_by_person_id)
+select pg_temp.id('kiosk_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), 'Front desk ' || v.k,
+       sha256(convert_to('kiosk-token-' || v.k, 'UTF8')), pg_temp.id(v.admin)
+from (values ('a', 'org_a', 'loc_a1', 'p_orgadmin_a'), ('b', 'org_b', 'loc_b1', 'p_orgadmin_b')) v (k, org, loc, admin);
+insert into public.timesheets (id, organization_id, location_id, person_id, period_start, period_end, status, confirmed_at)
+select pg_temp.id('ts_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id(v.person), date '2031-01-05', date '2031-01-18',
+       'confirmed', now()
+from (values ('a', 'org_a', 'loc_a1', 'p_staff_a1'), ('b', 'org_b', 'loc_b1', 'p_staff_b1')) v (k, org, loc, person);
+insert into public.timesheet_events (organization_id, location_id, timesheet_id, kind, actor_person_id)
+select t.organization_id, t.location_id, t.id, 'confirmed', t.person_id
+from (values ('a'), ('b')) v (k) join public.timesheets t on t.id = pg_temp.id('ts_' || v.k);
+insert into public.time_clock_pins (organization_id, person_id, pin_hash)
+select pg_temp.id(v.org), pg_temp.id(v.person), '$2a$08$y0eGoXZqeeiqQjOYlw1gLO2muRWTfHriaO92WwcnAezztr5Dwl/zW'
+from (values ('org_a', 'p_staff_a1'), ('org_b', 'p_staff_b1')) v (org, person);
+-- END SLICE 5E ROWS
 
 
 -- BEGIN GENERIC HELPERS: byte-identical in every file that uses them (020, 090).
@@ -997,6 +1023,35 @@ values (pg_temp.id('bk_mx'), pg_temp.id('org_a'), pg_temp.id('loc_a1'), pg_temp.
         '2030-02-05 18:00-05', '2030-02-05 19:00-05', pg_temp.id('p_orgadmin_a'), pg_temp.id('bk_mx_csid'));
 insert into public.booking_charges (organization_id, location_id, booking_id, customer_id, amount_cents, price_source, priced_at)
 values (pg_temp.id('org_a'), pg_temp.id('loc_a1'), pg_temp.id('bk_mx'), pg_temp.id('cust_a'), 5000, 'manual', now());
+  -- Slice 5e (20261221000300): timesheets, payroll, PINs and kiosks (the org admin is a time_clock admin; staff A1 has a closed
+  -- punch tp_m_past in the ended pay period 2026-10-25 to 2026-11-07, inserted below; the Slice 5e rows: kiosk kiosk_a).
+  -- confirm_timesheet at aal2: allowed, then 22023 (the org admin has no hours in that period).
+  (140, 'time_clock_settings_get',       $$(select pay_period_kind from public.time_clock_settings_get(pg_temp.id('org_a')))$$, '^ERR 42501$', '^biweekly$'),
+  (141, 'set_time_clock_settings',       $$public.set_time_clock_settings(pg_temp.id('org_a'), 'biweekly', date '2026-01-04', 0, 2400)$$, '^ERR 42501$', '^$'),
+  (142, 'time_clock_location_settings_get', $$(select geo_mode from public.time_clock_location_settings_get(pg_temp.id('loc_a1')))$$, '^ERR 42501$', '^off$'),
+  (143, 'set_time_clock_location_settings', $$public.set_time_clock_location_settings(pg_temp.id('loc_a1'), 'off', 44.0, -93.0, 150, true)$$, '^ERR 42501$', '^$'),
+  (144, 'pay_period_for',                $$(select starts_on from public.pay_period_for(pg_temp.id('org_a'), date '2026-10-27'))$$, '^ERR 42501$', '^2026-10-25$'),
+  (145, 'pay_periods_near',              $$(select count(*) from public.pay_periods_near(pg_temp.id('org_a'), date '2026-10-27'))$$, '^ERR 42501$', '^[1-9][0-9]*$'),
+  (146, 'timesheet_summary',             $$(select count(*) from public.timesheet_summary(pg_temp.id('loc_a1'), date '2026-10-25'))$$, '^ERR 42501$', '^[1-9][0-9]*$'),
+  (147, 'timesheet_status',              $$(select status from public.timesheet_status(pg_temp.id('loc_a1'), pg_temp.id('p_staff_a1'), date '2026-10-25'))$$, '^ERR 42501$', '^open$'),
+  (148, 'timesheet_detail',              $$(select count(*) from public.timesheet_detail(pg_temp.id('loc_a1'), pg_temp.id('p_staff_a1'), date '2026-10-25'))$$, '^ERR 42501$', '^1$'),
+  (149, 'my_timesheets',                 $$(select count(*) from public.my_timesheets(date '2026-10-25'))$$, '^0$', '^[0-9]+$'),
+  (150, 'confirm_timesheet',             $$public.confirm_timesheet(pg_temp.id('loc_a1'), date '2026-10-25')$$, '^ERR 42501$', '^ERR 22023$'),
+  (151, 'approve_timesheet',             $$public.approve_timesheet(pg_temp.id('loc_a1'), pg_temp.id('p_staff_a1'), date '2026-10-25')$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
+  (152, 'approve_timesheets',            $$(select string_agg(result, ',') from public.approve_timesheets(pg_temp.id('loc_a1'), date '2026-10-25', array[pg_temp.id('p_staff_a1')]))$$, '^ERR 42501$', '^[a-z_]+$'),
+  (153, 'reopen_timesheet',              $$public.reopen_timesheet(pg_temp.id('loc_a1'), pg_temp.id('p_staff_a1'), date '2026-10-25', 'Matrix reopen')$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
+  (154, 'payroll_report',                $$(select count(*) from public.payroll_report(pg_temp.id('org_a'), null, date '2026-10-25'))$$, '^ERR 42501$', '^[1-9][0-9]*$'),
+  (155, 'set_my_time_clock_pin',         $$public.set_my_time_clock_pin(pg_temp.id('org_a'), '480213')$$, '^ERR 42501$', '^$'),
+  (156, 'my_time_clock_pin',             $$(select has_pin from public.my_time_clock_pin(pg_temp.id('org_a')))$$, '^(ERR 42501|false)$', '^true$'),
+  (157, 'clear_time_clock_pin',          $$public.clear_time_clock_pin(pg_temp.id('p_staff_a1'))$$, '^ERR 42501$', '^$'),
+  (158, 'time_clock_pin_people',         $$(select count(*) from public.time_clock_pin_people(pg_temp.id('loc_a1')))$$, '^ERR 42501$', '^[1-9][0-9]*$'),
+  (159, 'create_time_clock_kiosk',       $$(select kiosk_id from public.create_time_clock_kiosk(pg_temp.id('loc_a1'), 'Matrix kiosk'))$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
+  (160, 'time_clock_kiosks_list',        $$(select count(*) from public.time_clock_kiosks_list(pg_temp.id('loc_a1')))$$, '^ERR 42501$', '^[1-9][0-9]*$'),
+  (161, 'revoke_time_clock_kiosk',       $$public.revoke_time_clock_kiosk(pg_temp.id('kiosk_a'))$$, '^ERR 42501$', '^$'),
+  (162, 'unlock_time_clock_kiosk',       $$public.unlock_time_clock_kiosk((select k.id from public.time_clock_kiosks k where k.name = 'Matrix kiosk'))$$, '^ERR 42501$', '^$');
+insert into public.time_punches (id, organization_id, location_id, person_id, clock_in_at, clock_out_at, break_minutes, source, client_submission_id)
+values (pg_temp.id('tp_m_past'), pg_temp.id('org_a'), pg_temp.id('loc_a1'), pg_temp.id('p_staff_a1'), timestamptz '2026-10-27 09:00-04',
+        timestamptz '2026-10-27 13:00-04', 0, 'app', gen_random_uuid());
 insert into public.time_punches (id, organization_id, location_id, person_id, clock_in_at, source, client_submission_id)
 values (pg_temp.id('tp_oa_open'), pg_temp.id('org_a'), pg_temp.id('loc_a1'), pg_temp.id('p_orgadmin_a'), now() - interval '1 hour', 'app', gen_random_uuid());
 
