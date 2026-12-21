@@ -30,6 +30,8 @@ const NO_ADMIN: AdminAccess = {
   canAssetCategories: false,
   canMaintenance: false,
   canTimeClock: false,
+  canBilling: false,
+  canBillingAdmin: false,
 };
 
 const staffWith = (flags: Partial<StaffAccess>): StaffAccess => ({ ...NO_STAFF_ACCESS, ...flags });

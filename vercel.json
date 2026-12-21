@@ -10,5 +10,6 @@
     { "path": "/api/cron/maintenance", "schedule": "0 15 * * *" },
     { "path": "/api/cron/time-clock", "schedule": "0 16 * * *" },
     { "path": "/api/cron/schedule-imports", "schedule": "0 17 * * *" }
+    { "path": "/api/cron/billing", "schedule": "0 17 * * *" }
   ]
 }

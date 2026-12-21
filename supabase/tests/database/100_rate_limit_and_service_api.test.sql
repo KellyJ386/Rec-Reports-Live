@@ -6,6 +6,7 @@ begin;
 -- Needed by `supabase test db` (a no-op if pgTAP is already there, as in scripts/db/test-local.sh).
 create extension if not exists pgtap with schema extensions;
 select plan(475);
+select plan(453);
 
 -- Independent of supabase/seed.sql: clear the mock Phase 2 business rows a seeded database may hold, so counts below see only this file's rows.
 -- Triggers are skipped (replica role) so neither the audit log nor the append-only guards see the cleanup; children go first.
@@ -493,6 +494,56 @@ select pg_temp.id('irun_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp
 from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
 -- END SCHEDULE IMPORT ROWS
 
+-- BEGIN BILLING ROWS: byte-identical in every file that uses it (020, 050, 090, 100).
+-- Billing rows: in each organization (A1, B1) settings, a customer, a rate card, an active season contract, the Phase 5a series
+-- and booking on that contract with their charge, an issued contract invoice for January 2030 with the booking's line, one
+-- partial payment, and one contract job run, written with the owner's rights (the API roles cannot write these tables).
+insert into public.billing_settings (organization_id, invoice_prefix, payment_terms_days, tax_rate_bp)
+select pg_temp.id(v.org), 'INV', 30, 0 from (values ('org_a'), ('org_b')) v (org);
+insert into public.customers (id, organization_id, name, contact_name, email)
+select pg_temp.id('cust_' || v.k), pg_temp.id(v.org), 'Swim Club ' || v.k, 'Coach ' || v.k, 'club-' || v.k || '@test.invalid'
+from (values ('a', 'org_a'), ('b', 'org_b')) v (k, org);
+insert into public.rate_cards (id, organization_id, location_id, name, hourly_cents)
+select pg_temp.id('rc_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), 'Standard ' || v.k, 10000
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+insert into public.season_contracts (id, organization_id, location_id, customer_id, name, starts_on, ends_on, hourly_cents, bill_day,
+                                     status, activated_at, last_invoiced_month)
+select pg_temp.id('con_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('cust_' || v.k), 'Winter season ' || v.k,
+       date '2030-01-01', date '2030-03-31', 8000, 1, 'active', now(), date '2030-01-01'
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+insert into public.booking_series_customers (organization_id, location_id, series_id, customer_id, contract_id)
+select pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('bser_' || v.k), pg_temp.id('cust_' || v.k), pg_temp.id('con_' || v.k)
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+insert into public.booking_charges (organization_id, location_id, booking_id, customer_id, contract_id, amount_cents, price_source,
+                                    priced_at)
+select pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('bk_' || v.k), pg_temp.id('cust_' || v.k), pg_temp.id('con_' || v.k), 8000,
+       'contract', now()
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+insert into public.invoices (id, organization_id, location_id, customer_id, contract_id, period_month, subtotal_cents, total_cents,
+                             balance_cents)
+select pg_temp.id('inv_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('cust_' || v.k), pg_temp.id('con_' || v.k),
+       date '2030-01-01', 8000, 8000, 8000
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+insert into public.invoice_lines (organization_id, location_id, invoice_id, line_type, booking_id, description, quantity_milli,
+                                  unit_cents, amount_cents, sort_order)
+select pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('inv_' || v.k), 'booking', pg_temp.id('bk_' || v.k), 'Swim team ' || v.k,
+       1000, 8000, 8000, 10
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+update public.invoices set status = 'issued', number = 'INV-2030-0001', issued_on = date '2030-01-01', due_on = date '2030-01-31'
+where id in (pg_temp.id('inv_a'), pg_temp.id('inv_b'));
+insert into public.payments (id, organization_id, location_id, invoice_id, amount_cents, paid_on, method, client_payment_key)
+select pg_temp.id('pay_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('inv_' || v.k), 3000, date '2030-01-15', 'check',
+       pg_temp.id('pay_key_' || v.k)
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+update public.invoices set amount_paid_cents = 3000, balance_cents = 5000, status = 'partially_paid'
+where id in (pg_temp.id('inv_a'), pg_temp.id('inv_b'));
+insert into public.billing_job_runs (organization_id, location_id, run_on, status, contracts_seen, drafted_count, finished_at)
+select pg_temp.id(v.org), pg_temp.id(v.loc), date '2030-01-01', 'succeeded', 1, 1, now()
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+-- Run the deferred totals check now (it passes), so no trigger event stays pending (a later TRUNCATE would fail with 55006).
+set constraints public.billing_totals_match immediate;
+set constraints public.billing_totals_match deferred;
+-- END BILLING ROWS
 -- BEGIN SLICE 5E ROWS: byte-identical in every file that uses it (020, 050, 090, 100).
 -- Slice 5e rows: in each organization (A1, B1) the pay period settings, the location's clock settings (location check off,
 -- with a map point), one kiosk made by the organization admin, staff's confirmed timesheet for a far-future period with its
@@ -833,6 +884,10 @@ insert into svc_calls values
   (58, 'import_sources_due',            $$(select count(*) from public.import_sources_due(1))$$, false),
   (59, 'worker_import_alert_for_event', $$(select count(*) from public.worker_import_alert_for_event(pg_temp.id('ev_imp')))$$, true),
   (60, 'worker_import_alert_recipients', $$(select count(*) from public.worker_import_alert_recipients(pg_temp.id('ev_imp')))$$, true);
+  -- 20261223000100 (billing): the contract-invoice job (a far-past day: nothing is due, so it drafts nothing)
+  (55, 'make_contract_invoices',        $$public.make_contract_invoices(date '2000-01-01')$$, false),
+  -- 20261223000100 (billing review fixes, L5): the locations the job visits (none in this file: an empty list)
+  (56, 'billing_job_locations',         $$(select count(*) from public.billing_job_locations(10))$$, false);
 -- every one of them is in the call list (the catalog list minus the two grant-only ones)
 select is((select coalesce(string_agg(p.proname, ', ' order by p.proname), '') from pg_proc p
            where p.pronamespace = 'public'::regnamespace and has_function_privilege('service_role', p.oid, 'execute')
