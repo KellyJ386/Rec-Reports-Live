@@ -637,6 +637,12 @@ select cmp_ok(public.generate_checklist_runs(48), '>', 0, 'the generator makes t
 select pg_temp.act_as('postgres');
 select is((select bool_and((due_at at time zone 'America/New_York')::time = '07:30') from public.checklist_runs where assignment_id = pg_temp.gid('ca') and opens_at > now()),
   true, 'at the new local time');
+-- What archiving must keep, counted just before it: the regenerated 07:30 runs include one that has
+-- already opened when the suite runs between about 11:30 and 12:30 UTC, so the earlier snapshot
+-- (before_change) is not the right baseline here.
+create temp table before_archive as
+  select count(*) filter (where opens_at <= now() or status <> 'open') as kept
+  from public.checklist_runs where assignment_id = pg_temp.gid('ca');
 select pg_temp.act_as('u_staff_a1');
 select is(pg_temp.fd(format('select public.archive_checklist_assignment(%L)', pg_temp.gid('ca'))), '42501 not allowed', 'staff cannot archive an assignment');
 select pg_temp.act_as('u_manager_a1');
@@ -645,7 +651,7 @@ select is(pg_temp.save_a('{1}', '07:30', 60, null, null, pg_temp.gid('ca')), '22
 select pg_temp.act_as('postgres');
 select is((select count(*) from public.checklist_runs where assignment_id = pg_temp.gid('ca') and status = 'open' and opens_at > now()), 0::bigint,
   'archiving removed the runs that had not opened');
-select is((select count(*) from public.checklist_runs where assignment_id = pg_temp.gid('ca')), (select kept from before_change), 'and kept the rest');
+select is((select count(*) from public.checklist_runs where assignment_id = pg_temp.gid('ca')), (select kept from before_archive), 'and kept the rest');
 select pg_temp.act_as('service_role');
 select public.generate_checklist_runs(48);
 select pg_temp.act_as('postgres');
