@@ -8,7 +8,12 @@ import 'server-only';
 import { getLocationsWithPermission } from '@/experiences/admin/access';
 import { newSubmissionId } from '@/experiences/checklists/ids';
 import { ErrorMessage } from '@/experiences/admin/ui';
-import { dayClockText, getMyOpenPunch } from '@/domains/time-clock';
+import {
+  dayClockText,
+  getLocationClockSettings,
+  getMyOpenPunch,
+  type GeoMode,
+} from '@/domains/time-clock';
 import { ClockPanel } from './clock-panel';
 
 export async function ClockCard({
@@ -32,7 +37,18 @@ export async function ClockCard({
   const done =
     status === 'in' ? 'You are clocked in.' : status === 'out' ? 'You are clocked out.' : null;
 
+  /** What the location check does at a place, and whether phones may clock in there (defaults when unreadable). */
+  async function settingsOf(locationId: string) {
+    const r = await getLocationClockSettings(locationId);
+    const row = r.ok ? r.data : null;
+    return {
+      geo: (row?.geo_mode ?? 'off') as GeoMode,
+      phoneClockIn: row ? row.phone_clock_in !== false : true,
+    };
+  }
+
   if (open.data) {
+    const here = await settingsOf(open.data.location_id);
     const zone = open.data.location_timezone || 'UTC';
     return (
       <ClockPanel
@@ -43,6 +59,8 @@ export async function ClockCard({
           punchId: open.data.id,
           since: dayClockText(open.data.clock_in_at, zone),
           locationName: open.data.location_name,
+          locationId: open.data.location_id,
+          geo: here.geo,
         }}
       />
     );
@@ -50,12 +68,18 @@ export async function ClockCard({
 
   if (!places.ok) return <ErrorMessage message={places.message} />;
   if (places.data.length === 0) return null;
+  const settings = await Promise.all(places.data.map((l) => settingsOf(l.id)));
   return (
     <ClockPanel
       back={back}
       done={done}
       submissionId={newSubmissionId()}
-      places={places.data.map((l) => ({ id: l.id, name: l.name }))}
+      places={places.data.map((l, i) => ({
+        id: l.id,
+        name: l.name,
+        geo: settings[i]!.geo,
+        phoneClockIn: settings[i]!.phoneClockIn,
+      }))}
     />
   );
 }

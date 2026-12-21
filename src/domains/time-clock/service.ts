@@ -8,10 +8,19 @@ import { createClient } from '@/lib/supabase/server';
 import type { Database } from '@/lib/supabase/database.types';
 import { failure, ok, type DbErrorLike, type Result } from '@/lib/db-errors';
 import type { ClockIn, ClockOut, DayQuery, PunchAdd, PunchFix, RangeQuery } from './schemas';
+import { callRpc } from './rpc';
 
 type Fns = Database['public']['Functions'];
-export type DayRow = Fns['time_clock_day']['Returns'][number];
-export type MyPunchRow = Fns['my_punches']['Returns'][number];
+// TYPES: slice 5e adds these columns to time_clock_day and my_punches. The intersection can be
+// dropped once database.types.ts is regenerated (the generated row then has them itself).
+type GeoColumns = {
+  clock_in_geo?: string | null;
+  clock_out_geo?: string | null;
+  off_site?: boolean | null;
+  kiosk_name?: string | null;
+};
+export type DayRow = Fns['time_clock_day']['Returns'][number] & GeoColumns;
+export type MyPunchRow = Fns['my_punches']['Returns'][number] & GeoColumns;
 /** The caller's own open punch (my_open_punch), with the place's name and zone. */
 export type MyOpenPunch = {
   id: string;
@@ -43,10 +52,14 @@ function done<T>(error: DbErrorLike | null, data: T): Result<T> {
 /** Clock in at a location. A repeat with the same submission id returns the first punch. */
 export async function clockIn(input: ClockIn): Promise<Result<string>> {
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc('clock_in', {
+  // TYPES: clock_in gains p_latitude, p_longitude and p_accuracy_m in slice 5e; callRpc until regenerated.
+  const { data, error } = await callRpc(supabase, 'clock_in', {
     p_location_id: input.location_id,
     p_shift_id: input.shift_id ?? null,
     p_client_submission_id: input.client_submission_id,
+    p_latitude: input.latitude ?? null,
+    p_longitude: input.longitude ?? null,
+    p_accuracy_m: input.accuracy_m ?? null,
   });
   return done(error, data as string);
 }
@@ -54,10 +67,14 @@ export async function clockIn(input: ClockIn): Promise<Result<string>> {
 /** Clock out of your open punch (its id). A repeat with the same submission id returns the same punch. */
 export async function clockOut(input: ClockOut): Promise<Result<string>> {
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc('clock_out', {
+  // TYPES: clock_out gains p_latitude, p_longitude and p_accuracy_m in slice 5e; callRpc until regenerated.
+  const { data, error } = await callRpc(supabase, 'clock_out', {
     p_punch_id: input.punch_id,
     p_break_minutes: input.break_minutes,
     p_client_submission_id: input.client_submission_id,
+    p_latitude: input.latitude ?? null,
+    p_longitude: input.longitude ?? null,
+    p_accuracy_m: input.accuracy_m ?? null,
   });
   return done(error, data as string);
 }

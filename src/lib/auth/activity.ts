@@ -87,7 +87,13 @@ export function activityCookieOptions(
  * must not keep an idle admin session alive. It is still subject to the idle sign-out.
  */
 export function stampsActivity(pathname: string): boolean {
-  return pathname !== '/api/offline-sync' && !pathname.startsWith('/api/offline-sync/');
+  return (
+    pathname !== '/api/offline-sync' &&
+    !pathname.startsWith('/api/offline-sync/') &&
+    // The shared kiosk (slice 5e) is not a person's activity: nobody is signed in there.
+    pathname !== '/kiosk' &&
+    !pathname.startsWith('/kiosk/')
+  );
 }
 
 export const IDLE_SIGN_IN_PATH = '/sign-in?reason=idle';

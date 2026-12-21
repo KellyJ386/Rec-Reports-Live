@@ -819,3 +819,59 @@ describe('mapDbError: equipment and maintenance (Phase 5b)', () => {
     ).toBe('The form fields are not valid.');
   });
 });
+
+describe('slice 5e: timesheets, kiosk and the location check', () => {
+  it('maps the approve and reopen refusals, and the 42501 ones beat the plain "not allowed"', () => {
+    expect(mapDbError({ code: '42501', message: 'you cannot approve your own hours' })).toMatch(
+      /own hours/,
+    );
+    expect(
+      mapDbError({ code: '42501', message: 'you can only approve the hours of people below you' }),
+    ).toMatch(/below your level/);
+    expect(
+      mapDbError({ code: '22023', message: 'this timesheet is approved; reopen it first' }),
+    ).toMatch(/Reopen it first/);
+    expect(mapDbError({ code: '22023', message: 'this pay period has not ended' })).toMatch(
+      /not ended/,
+    );
+    expect(mapDbError({ code: '22023', message: 'clock out the open punch first' })).toMatch(
+      /still clocked in/,
+    );
+    expect(mapDbError({ code: '22023', message: 'that is not the start of a pay period' })).toMatch(
+      /start of a pay period/,
+    );
+  });
+
+  it('maps the location check and the kiosk-only refusals', () => {
+    expect(mapDbError({ code: '22023', message: 'clock in at the kiosk here' })).toMatch(/kiosk/);
+    expect(mapDbError({ code: '22023', message: 'turn on location to clock in here' })).toMatch(
+      /Turn on location/,
+    );
+    expect(mapDbError({ code: '22023', message: 'you need to be at Main Rink to clock in' })).toBe(
+      'You need to be at Main Rink to clock in.',
+    );
+    expect(
+      mapDbError({ code: '22023', message: 'you are clocked in at North Arena; clock out there' }),
+    ).toBe('You are clocked in at North Arena. Clock out there.');
+    expect(mapDbError({ code: '42501', message: 'this kiosk is not set up' })).toMatch(
+      /not set up/,
+    );
+  });
+
+  it('maps the settings and PIN refusals to plain words', () => {
+    for (const message of [
+      'choose a pay period',
+      'choose the first day of a pay period',
+      'choose a week start',
+      'overtime is 1 to 168 hours a week, or none',
+      "set the location's map point first",
+      'the circle is 25 to 5000 metres',
+      'a PIN is 4 to 8 digits',
+      'choose a harder PIN',
+    ]) {
+      const text = mapDbError({ code: '22023', message });
+      expect(text).not.toBe('A value is not in the right format.');
+      expect(text).not.toBe(GENERIC_ERROR);
+    }
+  });
+});
