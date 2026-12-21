@@ -245,6 +245,7 @@ export type AdminAttention = {
   audit_destruction_pending: number | null;
   qualifications_expiring_30d: number | null;
   documents_expiring_30d: number | null;
+  import_sources_failing: number | null;
 };
 
 export async function getAdminAttention(locationId: string): Promise<Result<AdminAttention>> {
@@ -274,6 +275,7 @@ export async function getAdminAttention(locationId: string): Promise<Result<Admi
     audit_destruction_pending: num(row.audit_destruction_pending),
     qualifications_expiring_30d: num(row.qualifications_expiring_30d),
     documents_expiring_30d: num(row.documents_expiring_30d),
+    import_sources_failing: num(row.import_sources_failing),
   });
 }
 
@@ -297,5 +299,6 @@ export function emptyAttention(): AdminAttention {
     audit_destruction_pending: null,
     qualifications_expiring_30d: null,
     documents_expiring_30d: null,
+    import_sources_failing: null,
   };
 }

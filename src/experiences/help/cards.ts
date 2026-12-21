@@ -532,6 +532,27 @@ export const HELP_CARDS: readonly HelpCard[] = [
     note: 'You cannot fix or add your own punches. Ask another manager.',
   },
   {
+    slug: 'invoices-and-payments',
+    title: 'Make invoices and record payments',
+    summary: 'Bill a customer for bookings and record what they paid.',
+    audience: 'manager',
+    modules: ['billing'],
+    needs: [admin('canBilling')],
+    routes: [
+      '/app/admin/billing/invoices',
+      '/app/admin/billing/invoices/new',
+      '/app/admin/billing/invoices/[id]',
+    ],
+    steps: [
+      'Open "Admin", then "Billing". Tap "Invoices", then "Make an invoice".',
+      'Pick the customer and tap "Show their bookings". Tick the bookings and tap "Make the invoice".',
+      'Check the "Lines". Change one with "Save line", or use "Add a line".',
+      'When it is right, tap "Issue this invoice". It gets its number then.',
+      'When they pay, fill in "Record a payment" and tap "Record payment".',
+    ],
+    note: 'No card is ever taken here. Record only payments you already received.',
+  },
+  {
     slug: 'review-incidents',
     title: 'Review incident reports',
     summary: 'Read, follow up and close incident reports.',

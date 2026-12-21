@@ -35,6 +35,7 @@ import { createOverCapacityHandlers, createOverCapacityPort } from '@/domains/he
 import { createChecklistPort, runChecklistSweep } from '@/domains/checklists';
 import { createBookingHandlers, createBookingPort } from '@/domains/scheduling';
 import { createMaintenanceHandlers, createMaintenancePort } from '@/domains/maintenance';
+import { runContractInvoices } from '@/domains/billing';
 import { createTimeClockHandlers, createTimeClockPort } from '@/domains/time-clock';
 import {
   createAuditDestructionHandlers,
@@ -43,11 +44,16 @@ import {
 } from '@/domains/retention';
 import { createDocumentExpiryHandlers, createDocumentExpiryPort } from '@/domains/documents';
 import { createPeriodReportHandlers, createPeriodReportPort } from '@/domains/reports';
+  createImportAlertPort,
+  createImportHandlers,
+  runDueImports,
+} from '@/domains/schedule-imports';
 import {
   CHECKLIST_HORIZON_HOURS,
   COVERAGE_WITHIN_HOURS,
   DELIVERY_BATCH_SIZE,
   HARD_BUDGET_MS,
+  IMPORT_SYNC_LIMIT,
   LOCK_SECONDS,
   OUTBOX_BATCH_SIZE,
   OVERDUE_SWEEP_LIMIT,
@@ -98,6 +104,7 @@ export async function runDrainOutbox(): Promise<CronSummary> {
         destructions: createAuditDestructionPort(client),
         notifier,
       }),
+      ...createImportHandlers({ imports: createImportAlertPort(client), notifier }),
     ],
   });
   const summary = await drainOutbox(createOutboxPort(client), registry, {
@@ -230,4 +237,20 @@ export async function runReportEmails(): Promise<CronSummary> {
   const emitted =
     await createPeriodReportPort(createAdminClient()).emitDue(REPORT_EMAIL_SWEEP_LIMIT);
   return { emitted };
+ * Syncs the schedule sources that are due (import_sources_due, at most 20): each in its own try,
+ * none started once the soft time budget is spent (they stay due). A source that fails is
+ * recorded on the source, and the first failure of an episode tells the facility admins (the
+ * drain turns that event into a notification).
+ */
+export async function runScheduleImports(): Promise<CronSummary> {
+  const r = await runDueImports(createAdminClient(), {
+    budgetMs: SOFT_BUDGET_MS,
+    limit: IMPORT_SYNC_LIMIT,
+  });
+  return { ...r };
+ * Drafts the monthly invoices of active season contracts (never issues one; nothing is emailed), one
+ * database call per location so each location commits on its own (20261223000100 L5).
+ */
+export async function runBilling(): Promise<CronSummary> {
+  return runContractInvoices(createAdminClient(), SOFT_BUDGET_MS);
 }

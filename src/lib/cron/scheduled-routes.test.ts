@@ -30,6 +30,10 @@ describe('scheduled job paths', () => {
   it('finds the eleven scheduled jobs and their eleven daily backups (retention, records, report emails since 20261222000600)', () => {
     expect(scheduled.size).toBeGreaterThanOrEqual(11);
     expect(backups.size).toBe(11);
+  it('finds the nine jobs', () => {
+    expect(scheduled.size).toBeGreaterThanOrEqual(9);
+    expect(scheduled.size).toBeGreaterThanOrEqual(8);
+    expect(backups.size).toBe(9);
   });
 
   it('has a route for every path the database schedules', () => {

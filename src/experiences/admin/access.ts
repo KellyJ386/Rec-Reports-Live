@@ -75,6 +75,10 @@ export type AdminAccess = {
   canCertifications: boolean;
   /** reports = admin somewhere (who gets the report emails, slice 7e). */
   canReportEmails: boolean;
+  /** billing >= view somewhere (customers, invoices, aging, contracts). */
+  canBilling: boolean;
+  /** billing = admin somewhere (rate cards, settings, void an invoice). */
+  canBillingAdmin: boolean;
 };
 
 const hasRole = cache(async (orgId: string, locationId: string | null, role: string) => {
@@ -177,6 +181,8 @@ export const getAdminAccess = cache(async (orgId: string): Promise<AdminAccess> 
     canDocuments,
     canCertifications,
     canReportEmails,
+    canBilling,
+    canBillingAdmin,
   ] = await Promise.all([
     hasRole(orgId, null, 'admin'),
     Promise.all(locations.map((id) => hasRole(orgId, id, 'admin'))).then((r) => r.some(Boolean)),
@@ -208,6 +214,8 @@ export const getAdminAccess = cache(async (orgId: string): Promise<AdminAccess> 
     permissionAnywhere(orgId, 'documents', 'admin'),
     permissionAnywhere(orgId, 'certifications', 'admin'),
     permissionAnywhere(orgId, 'reports', 'admin'),
+    permissionAnywhere(orgId, 'billing', 'view'),
+    permissionAnywhere(orgId, 'billing', 'admin'),
   ]);
   return {
     isOrgAdmin,
@@ -239,6 +247,8 @@ export const getAdminAccess = cache(async (orgId: string): Promise<AdminAccess> 
     canDocuments,
     canCertifications,
     canReportEmails,
+    canBilling,
+    canBillingAdmin,
   };
 });
 

@@ -6,6 +6,8 @@ begin;
 -- Needed by `supabase test db` (a no-op if pgTAP is already there, as in scripts/db/test-local.sh).
 create extension if not exists pgtap with schema extensions;
 select plan(514);
+select plan(475);
+select plan(453);
 
 -- Independent of supabase/seed.sql: clear the mock Phase 2 business rows a seeded database may hold, so counts below see only this file's rows.
 -- Triggers are skipped (replica role) so neither the audit log nor the append-only guards see the cleanup; children go first.
@@ -468,6 +470,106 @@ select pg_temp.id('wph_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.
        pg_temp.id(v.person), pg_temp.id('wph_csid_' || v.k), 'ready', 1000, now()
 from (values ('a', 'org_a', 'loc_a1', 'p_staff_a1'), ('b', 'org_b', 'loc_b1', 'p_staff_b1')) v (k, org, loc, person);
 -- END PHASE 4D ROWS
+-- BEGIN SCHEDULE IMPORT ROWS: byte-identical in every file that uses it (020, 050, 090, 100).
+-- Lane 10 rows: in each organization (A1, B1) its own space "Rink" (so native bookings of the other spaces stay
+-- free), one calendar feed source into it with one place rule, one kind rule and one finished run, written with
+-- the owner's rights (the API roles cannot write these tables). No secret.
+insert into public.spaces (id, organization_id, location_id, space_kind_id, name)
+select pg_temp.id(v.sp), pg_temp.id(v.org), pg_temp.id(v.loc), k.id, v.nm
+from (values ('space_imp_a', 'org_a', 'loc_a1', 'A1 Rink'), ('space_imp_b', 'org_b', 'loc_b1', 'B1 Rink')) v (sp, org, loc, nm)
+join public.space_kinds k on k.organization_id = pg_temp.id(v.org) and k.key = 'pool';
+insert into public.schedule_import_sources (id, organization_id, location_id, name, provider, default_space_id,
+                                            created_by_person_id)
+select pg_temp.id('isrc_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), 'League feed', 'ical_feed',
+       pg_temp.id('space_imp_' || v.k), pg_temp.id(v.person)
+from (values ('a', 'org_a', 'loc_a1', 'p_orgadmin_a'), ('b', 'org_b', 'loc_b1', 'p_orgadmin_b')) v (k, org, loc, person);
+insert into public.schedule_import_place_rules (id, organization_id, location_id, source_id, match_type, pattern, space_id)
+select pg_temp.id('iplr_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('isrc_' || v.k), 'contains', 'Rink',
+       pg_temp.id('space_imp_' || v.k)
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+insert into public.schedule_import_kind_rules (id, organization_id, location_id, source_id, match_type, pattern, kind)
+select pg_temp.id('iknr_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('isrc_' || v.k), 'prefix', 'Game', 'game'
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+insert into public.schedule_import_runs (id, organization_id, location_id, source_id, trigger, status, finished_at)
+select pg_temp.id('irun_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('isrc_' || v.k), 'cron', 'ok', now()
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+-- END SCHEDULE IMPORT ROWS
+
+-- BEGIN BILLING ROWS: byte-identical in every file that uses it (020, 050, 090, 100).
+-- Billing rows: in each organization (A1, B1) settings, a customer, a rate card, an active season contract, the Phase 5a series
+-- and booking on that contract with their charge, an issued contract invoice for January 2030 with the booking's line, one
+-- partial payment, and one contract job run, written with the owner's rights (the API roles cannot write these tables).
+insert into public.billing_settings (organization_id, invoice_prefix, payment_terms_days, tax_rate_bp)
+select pg_temp.id(v.org), 'INV', 30, 0 from (values ('org_a'), ('org_b')) v (org);
+insert into public.customers (id, organization_id, name, contact_name, email)
+select pg_temp.id('cust_' || v.k), pg_temp.id(v.org), 'Swim Club ' || v.k, 'Coach ' || v.k, 'club-' || v.k || '@test.invalid'
+from (values ('a', 'org_a'), ('b', 'org_b')) v (k, org);
+insert into public.rate_cards (id, organization_id, location_id, name, hourly_cents)
+select pg_temp.id('rc_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), 'Standard ' || v.k, 10000
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+insert into public.season_contracts (id, organization_id, location_id, customer_id, name, starts_on, ends_on, hourly_cents, bill_day,
+                                     status, activated_at, last_invoiced_month)
+select pg_temp.id('con_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('cust_' || v.k), 'Winter season ' || v.k,
+       date '2030-01-01', date '2030-03-31', 8000, 1, 'active', now(), date '2030-01-01'
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+insert into public.booking_series_customers (organization_id, location_id, series_id, customer_id, contract_id)
+select pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('bser_' || v.k), pg_temp.id('cust_' || v.k), pg_temp.id('con_' || v.k)
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+insert into public.booking_charges (organization_id, location_id, booking_id, customer_id, contract_id, amount_cents, price_source,
+                                    priced_at)
+select pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('bk_' || v.k), pg_temp.id('cust_' || v.k), pg_temp.id('con_' || v.k), 8000,
+       'contract', now()
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+insert into public.invoices (id, organization_id, location_id, customer_id, contract_id, period_month, subtotal_cents, total_cents,
+                             balance_cents)
+select pg_temp.id('inv_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('cust_' || v.k), pg_temp.id('con_' || v.k),
+       date '2030-01-01', 8000, 8000, 8000
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+insert into public.invoice_lines (organization_id, location_id, invoice_id, line_type, booking_id, description, quantity_milli,
+                                  unit_cents, amount_cents, sort_order)
+select pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('inv_' || v.k), 'booking', pg_temp.id('bk_' || v.k), 'Swim team ' || v.k,
+       1000, 8000, 8000, 10
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+update public.invoices set status = 'issued', number = 'INV-2030-0001', issued_on = date '2030-01-01', due_on = date '2030-01-31'
+where id in (pg_temp.id('inv_a'), pg_temp.id('inv_b'));
+insert into public.payments (id, organization_id, location_id, invoice_id, amount_cents, paid_on, method, client_payment_key)
+select pg_temp.id('pay_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('inv_' || v.k), 3000, date '2030-01-15', 'check',
+       pg_temp.id('pay_key_' || v.k)
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+update public.invoices set amount_paid_cents = 3000, balance_cents = 5000, status = 'partially_paid'
+where id in (pg_temp.id('inv_a'), pg_temp.id('inv_b'));
+insert into public.billing_job_runs (organization_id, location_id, run_on, status, contracts_seen, drafted_count, finished_at)
+select pg_temp.id(v.org), pg_temp.id(v.loc), date '2030-01-01', 'succeeded', 1, 1, now()
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+-- Run the deferred totals check now (it passes), so no trigger event stays pending (a later TRUNCATE would fail with 55006).
+set constraints public.billing_totals_match immediate;
+set constraints public.billing_totals_match deferred;
+-- END BILLING ROWS
+-- BEGIN SLICE 5E ROWS: byte-identical in every file that uses it (020, 050, 090, 100).
+-- Slice 5e rows: in each organization (A1, B1) the pay period settings, the location's clock settings (location check off,
+-- with a map point), one kiosk made by the organization admin, staff's confirmed timesheet for a far-future period with its
+-- 'confirmed' history row, and staff's kiosk PIN, written with the owner's rights (the API roles cannot write these tables).
+insert into public.time_clock_settings (organization_id, pay_period_kind, pay_period_anchor, week_starts_on, weekly_overtime_minutes)
+select pg_temp.id(v.org), 'biweekly', date '2026-01-04', 0, 2400
+from (values ('org_a'), ('org_b')) v (org);
+insert into public.time_clock_location_settings (location_id, organization_id, geo_mode, latitude, longitude, radius_m, phone_clock_in)
+select pg_temp.id(v.loc), pg_temp.id(v.org), 'off', v.lat, v.lng, 150, true
+from (values ('org_a', 'loc_a1', 44.000000, -93.000000), ('org_b', 'loc_b1', 40.000000, -105.000000)) v (org, loc, lat, lng);
+insert into public.time_clock_kiosks (id, organization_id, location_id, name, token_hash, created_by_person_id)
+select pg_temp.id('kiosk_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), 'Front desk ' || v.k,
+       sha256(convert_to('kiosk-token-' || v.k, 'UTF8')), pg_temp.id(v.admin)
+from (values ('a', 'org_a', 'loc_a1', 'p_orgadmin_a'), ('b', 'org_b', 'loc_b1', 'p_orgadmin_b')) v (k, org, loc, admin);
+insert into public.timesheets (id, organization_id, location_id, person_id, period_start, period_end, status, confirmed_at)
+select pg_temp.id('ts_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id(v.person), date '2031-01-05', date '2031-01-18',
+       'confirmed', now()
+from (values ('a', 'org_a', 'loc_a1', 'p_staff_a1'), ('b', 'org_b', 'loc_b1', 'p_staff_b1')) v (k, org, loc, person);
+insert into public.timesheet_events (organization_id, location_id, timesheet_id, kind, actor_person_id)
+select t.organization_id, t.location_id, t.id, 'confirmed', t.person_id
+from (values ('a'), ('b')) v (k) join public.timesheets t on t.id = pg_temp.id('ts_' || v.k);
+insert into public.time_clock_pins (organization_id, person_id, pin_hash)
+select pg_temp.id(v.org), pg_temp.id(v.person), '$2a$08$y0eGoXZqeeiqQjOYlw1gLO2muRWTfHriaO92WwcnAezztr5Dwl/zW'
+from (values ('org_a', 'p_staff_a1'), ('org_b', 'p_staff_b1')) v (org, person);
+-- END SLICE 5E ROWS
 
 -- BEGIN PHASE 7A ROWS: byte-identical in every file that uses it (020, 050, 090, 100).
 -- Slice 7a rows: in each organization one retention setting (tasks), one date-range legal hold on days long past (it holds
@@ -753,6 +855,10 @@ insert into public.outbox_events (id, organization_id, location_id, type, entity
   -- 20261222000300: the Phase 7c document doc_a of A1 (last valid day 2030-01-31; the documents admins at A1 are told)
   (pg_temp.id('ev_doc'), pg_temp.id('org_a'), pg_temp.id('loc_a1'), 'document.expiring', 'documents', pg_temp.id('doc_a'), pg_temp.id('ev_doc'),
    jsonb_build_object('document_id', pg_temp.id('doc_a'), 'location_id', pg_temp.id('loc_a1'), 'expires_on', '2030-01-31', 'step', 30));
+  -- 20261224000100: the A1 league feed failed (the facility_schedule admins at A1 are told)
+  (pg_temp.id('ev_imp'), pg_temp.id('org_a'), pg_temp.id('loc_a1'), 'schedule_import.failed', 'schedule_import_sources', pg_temp.id('isrc_a'), pg_temp.id('ev_imp'), jsonb_build_object('source_id', pg_temp.id('isrc_a'), 'location_id', pg_temp.id('loc_a1'), 'run_id', pg_temp.id('irun_a'), 'status', 'failed'));
+update public.schedule_import_sources set last_status = 'failed', last_error = 'The feed could not be read.', consecutive_failures = 1, alerted_at = now()
+where id = pg_temp.id('isrc_a');
 insert into public.push_subscriptions (organization_id, person_id, endpoint, p256dh, auth_secret) values (pg_temp.id('org_a'), pg_temp.id('p_staff_a1'), 'https://fcm.googleapis.com/fcm/send/extra', 'BPextraextraextraextra1', 'extraauth1');
 insert into public.notification_deliveries (id, organization_id, notification_id, person_id, channel, status)
 values (pg_temp.id('del_a_push'), pg_temp.id('org_a'), pg_temp.id('notif_a'), pg_temp.id('p_staff_a1'), 'push', 'pending');
@@ -850,6 +956,18 @@ insert into svc_calls values
   (66, 'worker_send_period_report',     $$public.worker_send_period_report(pg_temp.id('ev_prr'), array[]::uuid[], 'Weekly report', null, '/app/reports')$$, false),
   -- 20261222000700 (records review fixes): who to tell about a first approval of an audit log deletion (cases in 700)
   (67, 'worker_audit_destruction_recipients', $$(select count(*) from public.worker_audit_destruction_recipients(pg_temp.id('ev_a')))$$, false);
+  -- Lane 10 (20261224000100): the sync and the failure notification lookups. irun_a is finished, so the server key
+  -- gets "not running" (55000) from import_run_secret and the stored answer from apply_import_run.
+  (55, 'import_run_secret',             $$public.import_run_secret(pg_temp.id('irun_a'))$$, false),
+  (56, 'apply_import_run',              $$public.apply_import_run(pg_temp.id('irun_a'), '[]'::jsonb, now(), now() + interval '1 day', false)$$, false),
+  (57, 'fail_import_run',               $$public.fail_import_run(pg_temp.id('irun_a'), 'matrix')$$, false),
+  (58, 'import_sources_due',            $$(select count(*) from public.import_sources_due(1))$$, false),
+  (59, 'worker_import_alert_for_event', $$(select count(*) from public.worker_import_alert_for_event(pg_temp.id('ev_imp')))$$, true),
+  (60, 'worker_import_alert_recipients', $$(select count(*) from public.worker_import_alert_recipients(pg_temp.id('ev_imp')))$$, true);
+  -- 20261223000100 (billing): the contract-invoice job (a far-past day: nothing is due, so it drafts nothing)
+  (55, 'make_contract_invoices',        $$public.make_contract_invoices(date '2000-01-01')$$, false),
+  -- 20261223000100 (billing review fixes, L5): the locations the job visits (none in this file: an empty list)
+  (56, 'billing_job_locations',         $$(select count(*) from public.billing_job_locations(10))$$, false);
 -- every one of them is in the call list (the catalog list minus the two grant-only ones)
 select is((select coalesce(string_agg(p.proname, ', ' order by p.proname), '') from pg_proc p
            where p.pronamespace = 'public'::regnamespace and has_function_privilege('service_role', p.oid, 'execute')

@@ -710,12 +710,18 @@ export type Database = {
           contact_note: string | null
           program_session_id: string | null
           hours_override: boolean
-          created_by_person_id: string
+          created_by_person_id: string | null
           cancelled_at: string | null
           cancelled_by_person_id: string | null
           confirmed_event_id: string | null
           client_submission_id: string | null
           created_at: string
+          source: string
+          import_source_id: string | null
+          import_uid: string | null
+          import_occurrence_start: string | null
+          import_place: string | null
+          import_clash: boolean
           updated_at: string
         }
         Insert: {
@@ -735,12 +741,18 @@ export type Database = {
           contact_note?: string | null
           program_session_id?: string | null
           hours_override?: boolean
-          created_by_person_id: string
+          created_by_person_id?: string | null
           cancelled_at?: string | null
           cancelled_by_person_id?: string | null
           confirmed_event_id?: string | null
           client_submission_id?: string | null
           created_at?: string
+          source?: string
+          import_source_id?: string | null
+          import_uid?: string | null
+          import_occurrence_start?: string | null
+          import_place?: string | null
+          import_clash?: boolean
           updated_at?: string
         }
         Update: {
@@ -760,12 +772,18 @@ export type Database = {
           contact_note?: string | null
           program_session_id?: string | null
           hours_override?: boolean
-          created_by_person_id?: string
+          created_by_person_id?: string | null
           cancelled_at?: string | null
           cancelled_by_person_id?: string | null
           confirmed_event_id?: string | null
           client_submission_id?: string | null
           created_at?: string
+          source?: string
+          import_source_id?: string | null
+          import_uid?: string | null
+          import_occurrence_start?: string | null
+          import_place?: string | null
+          import_clash?: boolean
           updated_at?: string
         }
         Relationships: [
@@ -782,6 +800,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "people"
             referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "bookings_import_source_id_organization_id_location_id_fkey"
+            columns: ["import_source_id", "organization_id", "location_id"]
+            isOneToOne: false
+            referencedRelation: "schedule_import_sources"
+            referencedColumns: ["id", "organization_id", "location_id"]
           },
           {
             foreignKeyName: "bookings_location_id_organization_id_fkey"
@@ -3540,6 +3565,388 @@ export type Database = {
           },
         ]
       }
+      schedule_import_kind_rules: {
+        Row: {
+          id: string
+          organization_id: string
+          location_id: string
+          source_id: string
+          match_type: string
+          pattern: string
+          kind: string
+          priority: number
+          created_by_person_id: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          location_id: string
+          source_id: string
+          match_type: string
+          pattern: string
+          kind: string
+          priority?: number
+          created_by_person_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          location_id?: string
+          source_id?: string
+          match_type?: string
+          pattern?: string
+          kind?: string
+          priority?: number
+          created_by_person_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "schedule_import_kind_rules_created_by_person_id_organization_id_fkey"
+            columns: ["created_by_person_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "schedule_import_kind_rules_location_id_organization_id_fkey"
+            columns: ["location_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "locations"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "schedule_import_kind_rules_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "schedule_import_kind_rules_source_id_organization_id_location_id_fkey"
+            columns: ["source_id", "organization_id", "location_id"]
+            isOneToOne: false
+            referencedRelation: "schedule_import_sources"
+            referencedColumns: ["id", "organization_id", "location_id"]
+          },
+        ]
+      }
+      schedule_import_place_rules: {
+        Row: {
+          id: string
+          organization_id: string
+          location_id: string
+          source_id: string
+          match_type: string
+          pattern: string
+          space_id: string
+          priority: number
+          created_by_person_id: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          location_id: string
+          source_id: string
+          match_type: string
+          pattern: string
+          space_id: string
+          priority?: number
+          created_by_person_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          location_id?: string
+          source_id?: string
+          match_type?: string
+          pattern?: string
+          space_id?: string
+          priority?: number
+          created_by_person_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "schedule_import_place_rules_created_by_person_id_organization_id_fkey"
+            columns: ["created_by_person_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "schedule_import_place_rules_location_id_organization_id_fkey"
+            columns: ["location_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "locations"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "schedule_import_place_rules_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "schedule_import_place_rules_source_id_organization_id_location_id_fkey"
+            columns: ["source_id", "organization_id", "location_id"]
+            isOneToOne: false
+            referencedRelation: "schedule_import_sources"
+            referencedColumns: ["id", "organization_id", "location_id"]
+          },
+          {
+            foreignKeyName: "schedule_import_place_rules_space_id_organization_id_location_id_fkey"
+            columns: ["space_id", "organization_id", "location_id"]
+            isOneToOne: false
+            referencedRelation: "spaces"
+            referencedColumns: ["id", "organization_id", "location_id"]
+          },
+        ]
+      }
+      schedule_import_runs: {
+        Row: {
+          id: string
+          organization_id: string
+          location_id: string
+          source_id: string
+          trigger: string
+          started_by_person_id: string | null
+          status: string
+          started_at: string
+          finished_at: string | null
+          events_seen: number
+          inserted: number
+          updated: number
+          removed: number
+          skipped: number
+          clashes: number
+          refused_removals: number | null
+          unmatched_places: Json
+          warnings: string[]
+          error: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          location_id: string
+          source_id: string
+          trigger: string
+          started_by_person_id?: string | null
+          status?: string
+          started_at?: string
+          finished_at?: string | null
+          events_seen?: number
+          inserted?: number
+          updated?: number
+          removed?: number
+          skipped?: number
+          clashes?: number
+          refused_removals?: number | null
+          unmatched_places?: Json
+          warnings?: string[]
+          error?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          location_id?: string
+          source_id?: string
+          trigger?: string
+          started_by_person_id?: string | null
+          status?: string
+          started_at?: string
+          finished_at?: string | null
+          events_seen?: number
+          inserted?: number
+          updated?: number
+          removed?: number
+          skipped?: number
+          clashes?: number
+          refused_removals?: number | null
+          unmatched_places?: Json
+          warnings?: string[]
+          error?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "schedule_import_runs_location_id_organization_id_fkey"
+            columns: ["location_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "locations"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "schedule_import_runs_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "schedule_import_runs_source_id_organization_id_location_id_fkey"
+            columns: ["source_id", "organization_id", "location_id"]
+            isOneToOne: false
+            referencedRelation: "schedule_import_sources"
+            referencedColumns: ["id", "organization_id", "location_id"]
+          },
+          {
+            foreignKeyName: "schedule_import_runs_started_by_person_id_organization_id_fkey"
+            columns: ["started_by_person_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "organization_id"]
+          },
+        ]
+      }
+      schedule_import_sources: {
+        Row: {
+          id: string
+          organization_id: string
+          location_id: string
+          name: string
+          provider: string
+          status: string
+          archived_at: string | null
+          default_space_id: string | null
+          default_kind: string
+          window_past_days: number
+          window_future_days: number
+          daysmart_company: string | null
+          secret_masked: string | null
+          secret_updated_at: string | null
+          last_attempt_at: string | null
+          last_synced_at: string | null
+          last_status: string | null
+          last_error: string | null
+          consecutive_failures: number
+          alerted_at: string | null
+          removal_waiver_max: number | null
+          removal_waiver_person_id: string | null
+          removal_waiver_expires_at: string | null
+          lock_run_id: string | null
+          lock_expires_at: string | null
+          created_by_person_id: string | null
+          created_at: string
+          updated_at: string
+          last_refused_removals: number | null
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          location_id: string
+          name: string
+          provider: string
+          status?: string
+          archived_at?: string | null
+          default_space_id?: string | null
+          default_kind?: string
+          window_past_days?: number
+          window_future_days?: number
+          daysmart_company?: string | null
+          secret_masked?: string | null
+          secret_updated_at?: string | null
+          last_attempt_at?: string | null
+          last_synced_at?: string | null
+          last_status?: string | null
+          last_error?: string | null
+          consecutive_failures?: number
+          alerted_at?: string | null
+          removal_waiver_max?: number | null
+          removal_waiver_person_id?: string | null
+          removal_waiver_expires_at?: string | null
+          lock_run_id?: string | null
+          lock_expires_at?: string | null
+          created_by_person_id?: string | null
+          created_at?: string
+          updated_at?: string
+          last_refused_removals?: number | null
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          location_id?: string
+          name?: string
+          provider?: string
+          status?: string
+          archived_at?: string | null
+          default_space_id?: string | null
+          default_kind?: string
+          window_past_days?: number
+          window_future_days?: number
+          daysmart_company?: string | null
+          secret_masked?: string | null
+          secret_updated_at?: string | null
+          last_attempt_at?: string | null
+          last_synced_at?: string | null
+          last_status?: string | null
+          last_error?: string | null
+          consecutive_failures?: number
+          alerted_at?: string | null
+          removal_waiver_max?: number | null
+          removal_waiver_person_id?: string | null
+          removal_waiver_expires_at?: string | null
+          lock_run_id?: string | null
+          lock_expires_at?: string | null
+          created_by_person_id?: string | null
+          created_at?: string
+          updated_at?: string
+          last_refused_removals?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "schedule_import_sources_created_by_person_id_organization_id_fkey"
+            columns: ["created_by_person_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "schedule_import_sources_default_space_id_organization_id_location_id_fkey"
+            columns: ["default_space_id", "organization_id", "location_id"]
+            isOneToOne: false
+            referencedRelation: "spaces"
+            referencedColumns: ["id", "organization_id", "location_id"]
+          },
+          {
+            foreignKeyName: "schedule_import_sources_location_id_organization_id_fkey"
+            columns: ["location_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "locations"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "schedule_import_sources_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "schedule_import_sources_removal_waiver_person_id_organization_id_fkey"
+            columns: ["removal_waiver_person_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "organization_id"]
+          },
+        ]
+      }
       schedules: {
         Row: {
           id: string
@@ -4582,6 +4989,127 @@ export type Database = {
           },
         ]
       }
+      time_clock_kiosks: {
+        Row: {
+          id: string
+          organization_id: string
+          location_id: string
+          name: string
+          token_hash: string
+          created_by_person_id: string
+          last_used_at: string | null
+          failed_pins_window_start: string | null
+          failed_pins_count: number
+          locked_until: string | null
+          revoked_at: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          location_id: string
+          name: string
+          token_hash: string
+          created_by_person_id: string
+          last_used_at?: string | null
+          failed_pins_window_start?: string | null
+          failed_pins_count?: number
+          locked_until?: string | null
+          revoked_at?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          location_id?: string
+          name?: string
+          token_hash?: string
+          created_by_person_id?: string
+          last_used_at?: string | null
+          failed_pins_window_start?: string | null
+          failed_pins_count?: number
+          locked_until?: string | null
+          revoked_at?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "time_clock_kiosks_created_by_person_id_organization_id_fkey"
+            columns: ["created_by_person_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "time_clock_kiosks_location_id_organization_id_fkey"
+            columns: ["location_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "locations"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "time_clock_kiosks_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      time_clock_location_settings: {
+        Row: {
+          location_id: string
+          organization_id: string
+          geo_mode: string
+          latitude: number | null
+          longitude: number | null
+          radius_m: number
+          phone_clock_in: boolean
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          location_id: string
+          organization_id: string
+          geo_mode?: string
+          latitude?: number | null
+          longitude?: number | null
+          radius_m?: number
+          phone_clock_in?: boolean
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          location_id?: string
+          organization_id?: string
+          geo_mode?: string
+          latitude?: number | null
+          longitude?: number | null
+          radius_m?: number
+          phone_clock_in?: boolean
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "time_clock_location_settings_location_id_organization_id_fkey"
+            columns: ["location_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "locations"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "time_clock_location_settings_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       time_clock_no_shows: {
         Row: {
           id: string
@@ -4644,6 +5172,98 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "shifts"
             referencedColumns: ["id", "organization_id", "location_id"]
+          },
+        ]
+      }
+      time_clock_pins: {
+        Row: {
+          organization_id: string
+          person_id: string
+          pin_hash: string
+          failed_count: number
+          locked_until: string | null
+          day_failed_count: number
+          day_window_start: string | null
+          set_at: string
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          organization_id: string
+          person_id: string
+          pin_hash: string
+          failed_count?: number
+          locked_until?: string | null
+          day_failed_count?: number
+          day_window_start?: string | null
+          set_at?: string
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          organization_id?: string
+          person_id?: string
+          pin_hash?: string
+          failed_count?: number
+          locked_until?: string | null
+          day_failed_count?: number
+          day_window_start?: string | null
+          set_at?: string
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "time_clock_pins_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "time_clock_pins_person_id_organization_id_fkey"
+            columns: ["person_id", "organization_id"]
+            isOneToOne: true
+            referencedRelation: "people"
+            referencedColumns: ["id", "organization_id"]
+          },
+        ]
+      }
+      time_clock_settings: {
+        Row: {
+          organization_id: string
+          pay_period_kind: string
+          pay_period_anchor: string
+          week_starts_on: number
+          weekly_overtime_minutes: number | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          organization_id: string
+          pay_period_kind?: string
+          pay_period_anchor?: string
+          week_starts_on?: number
+          weekly_overtime_minutes?: number | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          organization_id?: string
+          pay_period_kind?: string
+          pay_period_anchor?: string
+          week_starts_on?: number
+          weekly_overtime_minutes?: number | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "time_clock_settings_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: true
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
           },
         ]
       }
@@ -4815,6 +5435,14 @@ export type Database = {
           missed_clock_out_event_id: string | null
           created_at: string
           updated_at: string
+          kiosk_id: string | null
+          clock_out_kiosk_id: string | null
+          clock_in_geo: string
+          clock_out_geo: string | null
+          clock_in_distance_m: number | null
+          clock_in_accuracy_m: number | null
+          clock_out_distance_m: number | null
+          clock_out_accuracy_m: number | null
         }
         Insert: {
           id?: string
@@ -4833,6 +5461,14 @@ export type Database = {
           missed_clock_out_event_id?: string | null
           created_at?: string
           updated_at?: string
+          kiosk_id?: string | null
+          clock_out_kiosk_id?: string | null
+          clock_in_geo?: string
+          clock_out_geo?: string | null
+          clock_in_distance_m?: number | null
+          clock_in_accuracy_m?: number | null
+          clock_out_distance_m?: number | null
+          clock_out_accuracy_m?: number | null
         }
         Update: {
           id?: string
@@ -4851,14 +5487,36 @@ export type Database = {
           missed_clock_out_event_id?: string | null
           created_at?: string
           updated_at?: string
+          kiosk_id?: string | null
+          clock_out_kiosk_id?: string | null
+          clock_in_geo?: string
+          clock_out_geo?: string | null
+          clock_in_distance_m?: number | null
+          clock_in_accuracy_m?: number | null
+          clock_out_distance_m?: number | null
+          clock_out_accuracy_m?: number | null
         }
         Relationships: [
+          {
+            foreignKeyName: "time_punches_clock_out_kiosk_id_organization_id_location_i_fkey"
+            columns: ["clock_out_kiosk_id", "organization_id", "location_id"]
+            isOneToOne: false
+            referencedRelation: "time_clock_kiosks"
+            referencedColumns: ["id", "organization_id", "location_id"]
+          },
           {
             foreignKeyName: "time_punches_created_by_person_id_organization_id_fkey"
             columns: ["created_by_person_id", "organization_id"]
             isOneToOne: false
             referencedRelation: "people"
             referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "time_punches_kiosk_id_organization_id_location_id_fkey"
+            columns: ["kiosk_id", "organization_id", "location_id"]
+            isOneToOne: false
+            referencedRelation: "time_clock_kiosks"
+            referencedColumns: ["id", "organization_id", "location_id"]
           },
           {
             foreignKeyName: "time_punches_location_id_organization_id_fkey"
@@ -4887,6 +5545,163 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "shifts"
             referencedColumns: ["id", "organization_id", "location_id"]
+          },
+        ]
+      }
+      timesheet_events: {
+        Row: {
+          id: string
+          organization_id: string
+          location_id: string
+          timesheet_id: string
+          kind: string
+          reason: string | null
+          actor_person_id: string
+          at: string
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          location_id: string
+          timesheet_id: string
+          kind: string
+          reason?: string | null
+          actor_person_id: string
+          at?: string
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          location_id?: string
+          timesheet_id?: string
+          kind?: string
+          reason?: string | null
+          actor_person_id?: string
+          at?: string
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "timesheet_events_actor_person_id_organization_id_fkey"
+            columns: ["actor_person_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "timesheet_events_location_id_organization_id_fkey"
+            columns: ["location_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "locations"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "timesheet_events_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "timesheet_events_timesheet_id_organization_id_location_id_fkey"
+            columns: ["timesheet_id", "organization_id", "location_id"]
+            isOneToOne: false
+            referencedRelation: "timesheets"
+            referencedColumns: ["id", "organization_id", "location_id"]
+          },
+        ]
+      }
+      timesheets: {
+        Row: {
+          id: string
+          organization_id: string
+          location_id: string
+          person_id: string
+          period_start: string
+          period_end: string
+          status: string
+          confirmed_at: string | null
+          approved_at: string | null
+          approved_by_person_id: string | null
+          worked_minutes: number | null
+          break_minutes: number | null
+          regular_minutes: number | null
+          overtime_minutes: number | null
+          punch_count: number | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          location_id: string
+          person_id: string
+          period_start: string
+          period_end: string
+          status?: string
+          confirmed_at?: string | null
+          approved_at?: string | null
+          approved_by_person_id?: string | null
+          worked_minutes?: number | null
+          break_minutes?: number | null
+          regular_minutes?: number | null
+          overtime_minutes?: number | null
+          punch_count?: number | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          location_id?: string
+          person_id?: string
+          period_start?: string
+          period_end?: string
+          status?: string
+          confirmed_at?: string | null
+          approved_at?: string | null
+          approved_by_person_id?: string | null
+          worked_minutes?: number | null
+          break_minutes?: number | null
+          regular_minutes?: number | null
+          overtime_minutes?: number | null
+          punch_count?: number | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "timesheets_approved_by_person_id_organization_id_fkey"
+            columns: ["approved_by_person_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "timesheets_location_id_organization_id_fkey"
+            columns: ["location_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "locations"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "timesheets_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "timesheets_person_id_organization_id_fkey"
+            columns: ["person_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "organization_id"]
           },
         ]
       }
@@ -5431,6 +6246,848 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "work_orders"
             referencedColumns: ["id", "organization_id", "location_id"]
+          },
+        ]
+      }
+      billing_settings: {
+        Row: {
+          id: string
+          organization_id: string
+          invoice_prefix: string
+          payment_terms_days: number
+          tax_rate_bp: number
+          tax_label: string | null
+          remit_to: string | null
+          footer_note: string | null
+          updated_by_person_id: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          invoice_prefix?: string
+          payment_terms_days?: number
+          tax_rate_bp?: number
+          tax_label?: string | null
+          remit_to?: string | null
+          footer_note?: string | null
+          updated_by_person_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          invoice_prefix?: string
+          payment_terms_days?: number
+          tax_rate_bp?: number
+          tax_label?: string | null
+          remit_to?: string | null
+          footer_note?: string | null
+          updated_by_person_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "billing_settings_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: true
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "billing_settings_updated_by_person_id_organization_id_fkey"
+            columns: ["updated_by_person_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "organization_id"]
+          },
+        ]
+      }
+      customers: {
+        Row: {
+          id: string
+          organization_id: string
+          name: string
+          contact_name: string | null
+          email: string | null
+          phone: string | null
+          billing_address: string | null
+          notes: string | null
+          archived_at: string | null
+          created_by_person_id: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          name: string
+          contact_name?: string | null
+          email?: string | null
+          phone?: string | null
+          billing_address?: string | null
+          notes?: string | null
+          archived_at?: string | null
+          created_by_person_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          name?: string
+          contact_name?: string | null
+          email?: string | null
+          phone?: string | null
+          billing_address?: string | null
+          notes?: string | null
+          archived_at?: string | null
+          created_by_person_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "customers_created_by_person_id_organization_id_fkey"
+            columns: ["created_by_person_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "customers_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      rate_cards: {
+        Row: {
+          id: string
+          organization_id: string
+          location_id: string
+          name: string
+          space_id: string | null
+          booking_kind: string | null
+          hourly_cents: number
+          prime_days: number[] | null
+          prime_start: string | null
+          prime_end: string | null
+          prime_hourly_cents: number | null
+          flat_cents: number
+          active_from: string | null
+          active_to: string | null
+          archived_at: string | null
+          created_by_person_id: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          location_id: string
+          name: string
+          space_id?: string | null
+          booking_kind?: string | null
+          hourly_cents: number
+          prime_days?: number[] | null
+          prime_start?: string | null
+          prime_end?: string | null
+          prime_hourly_cents?: number | null
+          flat_cents?: number
+          active_from?: string | null
+          active_to?: string | null
+          archived_at?: string | null
+          created_by_person_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          location_id?: string
+          name?: string
+          space_id?: string | null
+          booking_kind?: string | null
+          hourly_cents?: number
+          prime_days?: number[] | null
+          prime_start?: string | null
+          prime_end?: string | null
+          prime_hourly_cents?: number | null
+          flat_cents?: number
+          active_from?: string | null
+          active_to?: string | null
+          archived_at?: string | null
+          created_by_person_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rate_cards_created_by_person_id_organization_id_fkey"
+            columns: ["created_by_person_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "rate_cards_location_id_organization_id_fkey"
+            columns: ["location_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "locations"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "rate_cards_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rate_cards_space_id_organization_id_location_id_fkey"
+            columns: ["space_id", "organization_id", "location_id"]
+            isOneToOne: false
+            referencedRelation: "spaces"
+            referencedColumns: ["id", "organization_id", "location_id"]
+          },
+        ]
+      }
+      season_contracts: {
+        Row: {
+          id: string
+          organization_id: string
+          location_id: string
+          customer_id: string
+          name: string
+          starts_on: string
+          ends_on: string
+          hourly_cents: number
+          bill_day: number
+          status: string
+          last_invoiced_month: string | null
+          activated_at: string | null
+          cancelled_at: string | null
+          created_by_person_id: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          location_id: string
+          customer_id: string
+          name: string
+          starts_on: string
+          ends_on: string
+          hourly_cents: number
+          bill_day: number
+          status?: string
+          last_invoiced_month?: string | null
+          activated_at?: string | null
+          cancelled_at?: string | null
+          created_by_person_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          location_id?: string
+          customer_id?: string
+          name?: string
+          starts_on?: string
+          ends_on?: string
+          hourly_cents?: number
+          bill_day?: number
+          status?: string
+          last_invoiced_month?: string | null
+          activated_at?: string | null
+          cancelled_at?: string | null
+          created_by_person_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "season_contracts_created_by_person_id_organization_id_fkey"
+            columns: ["created_by_person_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "season_contracts_customer_id_organization_id_fkey"
+            columns: ["customer_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "customers"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "season_contracts_location_id_organization_id_fkey"
+            columns: ["location_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "locations"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "season_contracts_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      booking_charges: {
+        Row: {
+          id: string
+          organization_id: string
+          location_id: string
+          booking_id: string
+          customer_id: string
+          contract_id: string | null
+          rate_card_id: string | null
+          amount_cents: number | null
+          price_source: string | null
+          priced_at: string | null
+          contract_drafted_at: string | null
+          created_by_person_id: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          location_id: string
+          booking_id: string
+          customer_id: string
+          contract_id?: string | null
+          rate_card_id?: string | null
+          amount_cents?: number | null
+          price_source?: string | null
+          priced_at?: string | null
+          contract_drafted_at?: string | null
+          created_by_person_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          location_id?: string
+          booking_id?: string
+          customer_id?: string
+          contract_id?: string | null
+          rate_card_id?: string | null
+          amount_cents?: number | null
+          price_source?: string | null
+          priced_at?: string | null
+          contract_drafted_at?: string | null
+          created_by_person_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "booking_charges_booking_id_organization_id_location_id_fkey"
+            columns: ["booking_id", "organization_id", "location_id"]
+            isOneToOne: false
+            referencedRelation: "bookings"
+            referencedColumns: ["id", "organization_id", "location_id"]
+          },
+          {
+            foreignKeyName: "booking_charges_contract_id_organization_id_location_id_cu_fkey"
+            columns: ["contract_id", "organization_id", "location_id", "customer_id"]
+            isOneToOne: false
+            referencedRelation: "season_contracts"
+            referencedColumns: ["id", "organization_id", "location_id", "customer_id"]
+          },
+          {
+            foreignKeyName: "booking_charges_created_by_person_id_organization_id_fkey"
+            columns: ["created_by_person_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "booking_charges_customer_id_organization_id_fkey"
+            columns: ["customer_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "customers"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "booking_charges_location_id_organization_id_fkey"
+            columns: ["location_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "locations"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "booking_charges_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "booking_charges_rate_card_id_organization_id_location_id_fkey"
+            columns: ["rate_card_id", "organization_id", "location_id"]
+            isOneToOne: false
+            referencedRelation: "rate_cards"
+            referencedColumns: ["id", "organization_id", "location_id"]
+          },
+        ]
+      }
+      booking_series_customers: {
+        Row: {
+          id: string
+          organization_id: string
+          location_id: string
+          series_id: string
+          customer_id: string
+          contract_id: string | null
+          created_by_person_id: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          location_id: string
+          series_id: string
+          customer_id: string
+          contract_id?: string | null
+          created_by_person_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          location_id?: string
+          series_id?: string
+          customer_id?: string
+          contract_id?: string | null
+          created_by_person_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "booking_series_customers_contract_id_organization_id_locat_fkey"
+            columns: ["contract_id", "organization_id", "location_id", "customer_id"]
+            isOneToOne: false
+            referencedRelation: "season_contracts"
+            referencedColumns: ["id", "organization_id", "location_id", "customer_id"]
+          },
+          {
+            foreignKeyName: "booking_series_customers_created_by_person_id_organization_fkey"
+            columns: ["created_by_person_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "booking_series_customers_customer_id_organization_id_fkey"
+            columns: ["customer_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "customers"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "booking_series_customers_location_id_organization_id_fkey"
+            columns: ["location_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "locations"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "booking_series_customers_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "booking_series_customers_series_id_organization_id_locatio_fkey"
+            columns: ["series_id", "organization_id", "location_id"]
+            isOneToOne: false
+            referencedRelation: "booking_series"
+            referencedColumns: ["id", "organization_id", "location_id"]
+          },
+        ]
+      }
+      invoices: {
+        Row: {
+          id: string
+          organization_id: string
+          location_id: string
+          customer_id: string
+          contract_id: string | null
+          period_month: string | null
+          number: string | null
+          status: string
+          issued_on: string | null
+          due_on: string | null
+          tax_rate_bp: number
+          subtotal_cents: number
+          tax_cents: number
+          total_cents: number
+          amount_paid_cents: number
+          balance_cents: number
+          out_of_sync: boolean
+          notes: string | null
+          voided_at: string | null
+          void_reason: string | null
+          voided_by_person_id: string | null
+          issued_by_person_id: string | null
+          created_by_person_id: string | null
+          client_submission_id: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          location_id: string
+          customer_id: string
+          contract_id?: string | null
+          period_month?: string | null
+          number?: string | null
+          status?: string
+          issued_on?: string | null
+          due_on?: string | null
+          tax_rate_bp?: number
+          subtotal_cents?: number
+          tax_cents?: number
+          total_cents?: number
+          amount_paid_cents?: number
+          balance_cents?: number
+          out_of_sync?: boolean
+          notes?: string | null
+          voided_at?: string | null
+          void_reason?: string | null
+          voided_by_person_id?: string | null
+          issued_by_person_id?: string | null
+          created_by_person_id?: string | null
+          client_submission_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          location_id?: string
+          customer_id?: string
+          contract_id?: string | null
+          period_month?: string | null
+          number?: string | null
+          status?: string
+          issued_on?: string | null
+          due_on?: string | null
+          tax_rate_bp?: number
+          subtotal_cents?: number
+          tax_cents?: number
+          total_cents?: number
+          amount_paid_cents?: number
+          balance_cents?: number
+          out_of_sync?: boolean
+          notes?: string | null
+          voided_at?: string | null
+          void_reason?: string | null
+          voided_by_person_id?: string | null
+          issued_by_person_id?: string | null
+          created_by_person_id?: string | null
+          client_submission_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "invoices_contract_id_organization_id_location_id_customer__fkey"
+            columns: ["contract_id", "organization_id", "location_id", "customer_id"]
+            isOneToOne: false
+            referencedRelation: "season_contracts"
+            referencedColumns: ["id", "organization_id", "location_id", "customer_id"]
+          },
+          {
+            foreignKeyName: "invoices_created_by_person_id_organization_id_fkey"
+            columns: ["created_by_person_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "invoices_customer_id_organization_id_fkey"
+            columns: ["customer_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "customers"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "invoices_issued_by_person_id_organization_id_fkey"
+            columns: ["issued_by_person_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "invoices_location_id_organization_id_fkey"
+            columns: ["location_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "locations"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "invoices_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "invoices_voided_by_person_id_organization_id_fkey"
+            columns: ["voided_by_person_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "organization_id"]
+          },
+        ]
+      }
+      invoice_lines: {
+        Row: {
+          id: string
+          organization_id: string
+          location_id: string
+          invoice_id: string
+          line_type: string
+          booking_id: string | null
+          description: string
+          quantity_milli: number
+          unit_cents: number
+          amount_cents: number
+          live: boolean
+          sort_order: number
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          location_id: string
+          invoice_id: string
+          line_type: string
+          booking_id?: string | null
+          description: string
+          quantity_milli: number
+          unit_cents: number
+          amount_cents: number
+          live?: boolean
+          sort_order?: number
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          location_id?: string
+          invoice_id?: string
+          line_type?: string
+          booking_id?: string | null
+          description?: string
+          quantity_milli?: number
+          unit_cents?: number
+          amount_cents?: number
+          live?: boolean
+          sort_order?: number
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "invoice_lines_booking_id_organization_id_location_id_fkey"
+            columns: ["booking_id", "organization_id", "location_id"]
+            isOneToOne: false
+            referencedRelation: "bookings"
+            referencedColumns: ["id", "organization_id", "location_id"]
+          },
+          {
+            foreignKeyName: "invoice_lines_invoice_id_organization_id_location_id_fkey"
+            columns: ["invoice_id", "organization_id", "location_id"]
+            isOneToOne: false
+            referencedRelation: "invoices"
+            referencedColumns: ["id", "organization_id", "location_id"]
+          },
+          {
+            foreignKeyName: "invoice_lines_location_id_organization_id_fkey"
+            columns: ["location_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "locations"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "invoice_lines_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      payments: {
+        Row: {
+          id: string
+          organization_id: string
+          location_id: string
+          invoice_id: string
+          amount_cents: number
+          paid_on: string
+          method: string
+          reference: string | null
+          reverses_payment_id: string | null
+          reversal_reason: string | null
+          client_payment_key: string | null
+          recorded_by_person_id: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          location_id: string
+          invoice_id: string
+          amount_cents: number
+          paid_on: string
+          method: string
+          reference?: string | null
+          reverses_payment_id?: string | null
+          reversal_reason?: string | null
+          client_payment_key?: string | null
+          recorded_by_person_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          location_id?: string
+          invoice_id?: string
+          amount_cents?: number
+          paid_on?: string
+          method?: string
+          reference?: string | null
+          reverses_payment_id?: string | null
+          reversal_reason?: string | null
+          client_payment_key?: string | null
+          recorded_by_person_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "payments_invoice_id_organization_id_location_id_fkey"
+            columns: ["invoice_id", "organization_id", "location_id"]
+            isOneToOne: false
+            referencedRelation: "invoices"
+            referencedColumns: ["id", "organization_id", "location_id"]
+          },
+          {
+            foreignKeyName: "payments_location_id_organization_id_fkey"
+            columns: ["location_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "locations"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "payments_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "payments_recorded_by_person_id_organization_id_fkey"
+            columns: ["recorded_by_person_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "payments_reverses_payment_id_organization_id_location_id_fkey"
+            columns: ["reverses_payment_id", "organization_id", "location_id"]
+            isOneToOne: false
+            referencedRelation: "payments"
+            referencedColumns: ["id", "organization_id", "location_id"]
+          },
+        ]
+      }
+      billing_job_runs: {
+        Row: {
+          id: string
+          organization_id: string
+          location_id: string
+          run_on: string
+          status: string
+          contracts_seen: number
+          drafted_count: number
+          failed_count: number
+          note: string | null
+          started_at: string
+          finished_at: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          location_id: string
+          run_on: string
+          status: string
+          contracts_seen?: number
+          drafted_count?: number
+          failed_count?: number
+          note?: string | null
+          started_at?: string
+          finished_at?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          location_id?: string
+          run_on?: string
+          status?: string
+          contracts_seen?: number
+          drafted_count?: number
+          failed_count?: number
+          note?: string | null
+          started_at?: string
+          finished_at?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "billing_job_runs_location_id_organization_id_fkey"
+            columns: ["location_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "locations"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "billing_job_runs_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
           },
         ]
       }
@@ -6520,6 +8177,8 @@ export type Database = {
       admin_attention: {
         Args: { p_location_id: string }
         Returns: { overdue_tasks: number | null; uncovered_shifts_48h: number | null; missed_checklists_today: number | null; open_checklists_now: number | null; incidents_waiting: number | null; accidents_waiting: number | null; pending_time_off: number | null; pending_swaps_and_claims: number | null; handoffs_unread_by_me: number | null; over_capacity_today: number | null; coverage_gaps_48h: number | null; open_urgent_requests: number | null; overdue_work_orders: number | null; no_shows_today: number | null; open_punches_over_16h: number | null; audit_destruction_pending: number | null; qualifications_expiring_30d: number | null; documents_expiring_30d: number | null }[]
+        Returns: { overdue_tasks: number | null; uncovered_shifts_48h: number | null; missed_checklists_today: number | null; open_checklists_now: number | null; incidents_waiting: number | null; accidents_waiting: number | null; pending_time_off: number | null; pending_swaps_and_claims: number | null; handoffs_unread_by_me: number | null; over_capacity_today: number | null; coverage_gaps_48h: number | null; open_urgent_requests: number | null; overdue_work_orders: number | null; no_shows_today: number | null; open_punches_over_16h: number | null; import_sources_failing: number | null }[]
+        Returns: { overdue_tasks: number | null; uncovered_shifts_48h: number | null; missed_checklists_today: number | null; open_checklists_now: number | null; incidents_waiting: number | null; accidents_waiting: number | null; pending_time_off: number | null; pending_swaps_and_claims: number | null; handoffs_unread_by_me: number | null; over_capacity_today: number | null; coverage_gaps_48h: number | null; open_urgent_requests: number | null; overdue_work_orders: number | null; no_shows_today: number | null; open_punches_over_16h: number | null; overdue_invoices: number | null; unpriced_bookings: number | null }[]
       }
       apply_starter_checklists: {
         Args: { p_location_id: string; p_keys: string[] }
@@ -6702,11 +8361,11 @@ export type Database = {
         Returns: { person_id: string; reason: string }[]
       }
       clock_in: {
-        Args: { p_location_id: string; p_shift_id?: string | null; p_client_submission_id?: string | null }
+        Args: { p_location_id: string; p_shift_id?: string | null; p_client_submission_id?: string | null; p_latitude?: number | null; p_longitude?: number | null; p_accuracy_m?: number | null }
         Returns: string
       }
       clock_out: {
-        Args: { p_punch_id: string; p_break_minutes?: number | null; p_client_submission_id?: string | null }
+        Args: { p_punch_id: string; p_break_minutes?: number | null; p_client_submission_id?: string | null; p_latitude?: number | null; p_longitude?: number | null; p_accuracy_m?: number | null }
         Returns: string
       }
       my_open_punch: {
@@ -6723,11 +8382,11 @@ export type Database = {
       }
       time_clock_day: {
         Args: { p_location_id: string; p_date: string }
-        Returns: { shift_id: string | null; punch_id: string | null; person_id: string; person_name: string; position_name: string | null; shift_starts_at: string | null; shift_ends_at: string | null; clock_in_at: string | null; clock_out_at: string | null; break_minutes: number | null; source: string | null; edited: boolean; late: boolean; early_out: boolean; no_show: boolean; missed_clock_out: boolean; unscheduled: boolean; punched_elsewhere: boolean }[]
+        Returns: { shift_id: string | null; punch_id: string | null; person_id: string; person_name: string; position_name: string | null; shift_starts_at: string | null; shift_ends_at: string | null; clock_in_at: string | null; clock_out_at: string | null; break_minutes: number | null; source: string | null; edited: boolean; late: boolean; early_out: boolean; no_show: boolean; missed_clock_out: boolean; unscheduled: boolean; punched_elsewhere: boolean; clock_in_geo: string | null; clock_out_geo: string | null; off_site: boolean; kiosk_name: string | null }[]
       }
       my_punches: {
         Args: { p_from: string; p_to: string }
-        Returns: { punch_id: string; location_id: string; location_name: string; location_timezone: string; shift_id: string | null; shift_starts_at: string | null; shift_ends_at: string | null; clock_in_at: string; clock_out_at: string | null; break_minutes: number; source: string; edited: boolean; late: boolean; early_out: boolean; missed_clock_out: boolean; unscheduled: boolean }[]
+        Returns: { punch_id: string; location_id: string; location_name: string; location_timezone: string; shift_id: string | null; shift_starts_at: string | null; shift_ends_at: string | null; clock_in_at: string; clock_out_at: string | null; break_minutes: number; source: string; edited: boolean; late: boolean; early_out: boolean; missed_clock_out: boolean; unscheduled: boolean; clock_in_geo: string; clock_out_geo: string | null; off_site: boolean; kiosk_name: string | null }[]
       }
       flag_time_clock_exceptions: {
         Args: { p_limit?: number }
@@ -6776,6 +8435,114 @@ export type Database = {
       release_legal_hold: {
         Args: { p_hold_id: string; p_reason: string }
         Returns: undefined
+      }
+      time_clock_settings_get: {
+        Args: { p_organization_id: string }
+        Returns: { pay_period_kind: string; pay_period_anchor: string; week_starts_on: number; weekly_overtime_minutes: number | null; is_default: boolean }[]
+      }
+      set_time_clock_settings: {
+        Args: { p_organization_id: string; p_pay_period_kind: string; p_pay_period_anchor: string | null; p_week_starts_on: number; p_weekly_overtime_minutes: number | null }
+        Returns: undefined
+      }
+      time_clock_location_settings_get: {
+        Args: { p_location_id: string }
+        Returns: { geo_mode: string; radius_m: number; phone_clock_in: boolean; latitude: number | null; longitude: number | null }[]
+      }
+      set_time_clock_location_settings: {
+        Args: { p_location_id: string; p_geo_mode: string; p_latitude: number | null; p_longitude: number | null; p_radius_m: number; p_phone_clock_in: boolean }
+        Returns: undefined
+      }
+      pay_period_for: {
+        Args: { p_organization_id: string; p_date: string }
+        Returns: { starts_on: string; ends_on: string }[]
+      }
+      pay_periods_near: {
+        Args: { p_organization_id: string; p_date: string }
+        Returns: { starts_on: string; ends_on: string; is_current: boolean }[]
+      }
+      timesheet_summary: {
+        Args: { p_location_id: string; p_period_start: string }
+        Returns: { person_id: string; first_name: string; last_name: string; preferred_name: string | null; employee_number: string | null; punch_count: number; open_punches: number; worked_minutes: number; break_minutes: number; regular_minutes: number; overtime_minutes: number; edited_count: number; off_site_count: number; status: string; confirmed_at: string | null; approved_at: string | null; approved_by_name: string | null; changed_since_approval: boolean }[]
+      }
+      timesheet_status: {
+        Args: { p_location_id: string; p_person_id: string; p_period_start: string }
+        Returns: { timesheet_id: string | null; period_start: string; period_end: string; status: string; confirmed_at: string | null; approved_at: string | null; approved_by_name: string | null; punch_count: number; open_punches: number; worked_minutes: number; break_minutes: number; regular_minutes: number; overtime_minutes: number; edited_count: number; off_site_count: number; changed_since_approval: boolean; period_ended: boolean; can_confirm: boolean }[]
+      }
+      timesheet_detail: {
+        Args: { p_location_id: string; p_person_id: string; p_period_start: string }
+        Returns: { punch_id: string; local_date: string; clock_in_at: string; clock_out_at: string | null; break_minutes: number; worked_minutes: number; overtime_minutes: number; source: string; edited: boolean; clock_in_geo: string; clock_out_geo: string | null; clock_in_distance_m: number | null; clock_out_distance_m: number | null; off_site: boolean; kiosk_name: string | null; shift_id: string | null; shift_starts_at: string | null; shift_ends_at: string | null; late: boolean; early_out: boolean; missed_clock_out: boolean; unscheduled: boolean }[]
+      }
+      my_timesheets: {
+        Args: { p_period_start: string }
+        Returns: { organization_id: string; location_id: string; location_name: string; location_timezone: string; period_start: string; period_end: string; punch_count: number; open_punches: number; worked_minutes: number; break_minutes: number; regular_minutes: number; overtime_minutes: number; status: string; confirmed_at: string | null; approved_at: string | null; can_confirm: boolean }[]
+      }
+      confirm_timesheet: {
+        Args: { p_location_id: string; p_period_start: string }
+        Returns: string
+      }
+      approve_timesheet: {
+        Args: { p_location_id: string; p_person_id: string; p_period_start: string }
+        Returns: string
+      }
+      approve_timesheets: {
+        Args: { p_location_id: string; p_period_start: string; p_person_ids: string[] }
+        Returns: { person_id: string; result: string }[]
+      }
+      reopen_timesheet: {
+        Args: { p_location_id: string; p_person_id: string; p_period_start: string; p_reason: string }
+        Returns: string
+      }
+      payroll_report: {
+        Args: { p_organization_id: string; p_location_id: string | null; p_period_start: string }
+        Returns: { location_id: string; location_name: string; person_id: string; first_name: string; last_name: string; preferred_name: string | null; employee_number: string | null; regular_minutes: number; overtime_minutes: number; break_minutes: number; worked_minutes: number; status: string; approved_by_name: string | null; approved_at: string | null; open_punches: number }[]
+      }
+      set_my_time_clock_pin: {
+        Args: { p_organization_id: string; p_pin: string }
+        Returns: undefined
+      }
+      my_time_clock_pin: {
+        Args: { p_organization_id: string }
+        Returns: { has_pin: boolean; locked_until: string | null; set_at: string | null }[]
+      }
+      clear_time_clock_pin: {
+        Args: { p_person_id: string }
+        Returns: undefined
+      }
+      time_clock_pin_people: {
+        Args: { p_location_id: string }
+        Returns: { person_id: string; first_name: string; last_name: string; preferred_name: string | null; has_pin: boolean; locked_until: string | null }[]
+      }
+      create_time_clock_kiosk: {
+        Args: { p_location_id: string; p_name: string }
+        Returns: { kiosk_id: string; token: string }[]
+      }
+      time_clock_kiosks_list: {
+        Args: { p_location_id: string }
+        Returns: { id: string; name: string; created_by_name: string | null; created_at: string; last_used_at: string | null; locked_until: string | null; revoked_at: string | null }[]
+      }
+      revoke_time_clock_kiosk: {
+        Args: { p_kiosk_id: string }
+        Returns: undefined
+      }
+      unlock_time_clock_kiosk: {
+        Args: { p_kiosk_id: string }
+        Returns: undefined
+      }
+      kiosk_roster: {
+        Args: { p_token: string }
+        Returns: { kiosk_name: string; location_name: string; location_timezone: string; locked_until: string | null; person_id: string | null; display_name: string | null }[]
+      }
+      kiosk_check: {
+        Args: { p_token: string; p_person_id: string; p_pin: string }
+        Returns: { result: string; locked_until: string | null; display_name: string | null; open_punch_id: string | null; open_clock_in_at: string | null; open_location_name: string | null; open_here: boolean | null }[]
+      }
+      kiosk_clock_in: {
+        Args: { p_token: string; p_person_id: string; p_pin: string; p_client_submission_id: string }
+        Returns: { result: string; locked_until: string | null; punch_id: string | null; clock_in_at: string | null }[]
+      }
+      kiosk_clock_out: {
+        Args: { p_token: string; p_person_id: string; p_pin: string; p_punch_id: string; p_break_minutes: number; p_client_submission_id: string }
+        Returns: { result: string; locked_until: string | null; clock_out_at: string | null; worked_minutes: number | null }[]
       }
       worker_seed_login_candidates: {
         Args: never
@@ -6908,6 +8675,189 @@ export type Database = {
       set_period_report_recipient: {
         Args: { p_location_id: string; p_person_id: string; p_period: string; p_enabled: boolean }
         Returns: undefined
+      }
+      save_import_source: {
+        Args: { p_source_id: string | null; p_location_id: string; p_name: string; p_provider: string; p_default_space_id?: string | null; p_default_kind?: string | null; p_window_past_days?: number | null; p_window_future_days?: number | null; p_daysmart_company?: string | null }
+        Returns: string
+      }
+      set_import_source_secret: {
+        Args: { p_source_id: string; p_feed_url?: string | null; p_api_key?: string | null; p_api_secret?: string | null }
+        Returns: undefined
+      }
+      set_import_source_status: {
+        Args: { p_source_id: string; p_status: string }
+        Returns: undefined
+      }
+      save_import_place_rule: {
+        Args: { p_rule_id: string | null; p_source_id: string; p_match_type: string; p_pattern: string; p_space_id: string; p_priority?: number | null }
+        Returns: string
+      }
+      delete_import_place_rule: {
+        Args: { p_rule_id: string }
+        Returns: undefined
+      }
+      save_import_kind_rule: {
+        Args: { p_rule_id: string | null; p_source_id: string; p_match_type: string; p_pattern: string; p_kind: string; p_priority?: number | null }
+        Returns: string
+      }
+      delete_import_kind_rule: {
+        Args: { p_rule_id: string }
+        Returns: undefined
+      }
+      confirm_import_removal: {
+        Args: { p_source_id: string; p_max_removals: number }
+        Returns: undefined
+      }
+      start_import_run: {
+        Args: { p_source_id: string; p_trigger: string }
+        Returns: Json
+      }
+      import_schedule_status: {
+        Args: { p_location_id: string }
+        Returns: { source_id: string; name: string; provider: string; status: string; last_synced_at: string | null; last_status: string | null; stale: boolean }[]
+      }
+      import_run_secret: {
+        Args: { p_run_id: string }
+        Returns: Json
+      }
+      apply_import_run: {
+        Args: { p_run_id: string; p_events: Json; p_window_start: string; p_window_end: string; p_complete: boolean; p_unreadable_uids?: string[]; p_skipped?: number; p_unmatched_places?: Json; p_warnings?: string[] }
+        Returns: Json
+      }
+      fail_import_run: {
+        Args: { p_run_id: string; p_error: string | null }
+        Returns: undefined
+      }
+      import_sources_due: {
+        Args: { p_limit?: number }
+        Returns: string[]
+      }
+      worker_import_alert_for_event: {
+        Args: { p_event_id: string }
+        Returns: { source_id: string; organization_id: string; location_id: string; location_name: string; source_name: string; last_status: string | null }[]
+      }
+      worker_import_alert_recipients: {
+        Args: { p_event_id: string }
+        Returns: { person_id: string; reason: string }[]
+      save_billing_settings: {
+        Args: { p_organization_id: string; p_invoice_prefix: string; p_payment_terms_days: number; p_tax_rate_bp: number; p_tax_label?: string | null; p_remit_to?: string | null; p_footer_note?: string | null }
+        Returns: undefined
+      }
+      save_customer: {
+        Args: { p_organization_id: string; p_name: string; p_contact_name?: string | null; p_email?: string | null; p_phone?: string | null; p_billing_address?: string | null; p_notes?: string | null; p_customer_id?: string | null }
+        Returns: string
+      }
+      archive_customer: {
+        Args: { p_customer_id: string; p_archived?: boolean }
+        Returns: undefined
+      }
+      save_rate_card: {
+        Args: { p_location_id: string; p_name: string; p_hourly_cents: number; p_space_id?: string | null; p_booking_kind?: string | null; p_flat_cents?: number; p_prime_days?: number[] | null; p_prime_start?: string | null; p_prime_end?: string | null; p_prime_hourly_cents?: number | null; p_active_from?: string | null; p_active_to?: string | null; p_rate_card_id?: string | null }
+        Returns: string
+      }
+      archive_rate_card: {
+        Args: { p_rate_card_id: string; p_archived?: boolean }
+        Returns: undefined
+      }
+      quote_booking: {
+        Args: { p_booking_id: string }
+        Returns: { amount_cents: number | null; rate_card_id: string | null; rate_card_name: string | null; price_source: string | null; minutes: number | null; prime_minutes: number | null; reason: string | null }[]
+      }
+      set_booking_customer: {
+        Args: { p_booking_id: string; p_customer_id: string | null }
+        Returns: { charge_id: string; amount_cents: number | null; price_source: string | null; rate_card_id: string | null; contract_id: string | null }[]
+      }
+      set_series_customer: {
+        Args: { p_series_id: string; p_customer_id: string | null }
+        Returns: number
+      }
+      set_booking_price: {
+        Args: { p_booking_id: string; p_amount_cents: number | null }
+        Returns: { charge_id: string; amount_cents: number | null; price_source: string | null; rate_card_id: string | null; contract_id: string | null }[]
+      }
+      create_invoice_from_bookings: {
+        Args: { p_location_id: string; p_customer_id: string; p_booking_ids: string[]; p_client_submission_id: string }
+        Returns: string
+      }
+      create_manual_invoice: {
+        Args: { p_location_id: string; p_customer_id: string; p_client_submission_id: string; p_notes?: string | null }
+        Returns: string
+      }
+      add_invoice_line: {
+        Args: { p_invoice_id: string; p_description: string | null; p_quantity_milli: number | null; p_unit_cents: number | null; p_booking_id?: string | null }
+        Returns: string
+      }
+      update_invoice_line: {
+        Args: { p_line_id: string; p_description: string; p_quantity_milli: number; p_unit_cents: number }
+        Returns: undefined
+      }
+      remove_invoice_line: {
+        Args: { p_line_id: string }
+        Returns: undefined
+      }
+      update_invoice_notes: {
+        Args: { p_invoice_id: string; p_notes: string | null }
+        Returns: undefined
+      }
+      issue_invoice: {
+        Args: { p_invoice_id: string }
+        Returns: string
+      }
+      void_invoice: {
+        Args: { p_invoice_id: string; p_reason: string }
+        Returns: undefined
+      }
+      delete_draft_invoice: {
+        Args: { p_invoice_id: string }
+        Returns: undefined
+      }
+      record_payment: {
+        Args: { p_invoice_id: string; p_amount_cents: number; p_paid_on: string; p_method: string; p_reference: string | null; p_client_payment_key: string }
+        Returns: string
+      }
+      reverse_payment: {
+        Args: { p_payment_id: string; p_reason: string }
+        Returns: string
+      }
+      save_season_contract: {
+        Args: { p_location_id: string; p_customer_id: string; p_name: string; p_starts_on: string; p_ends_on: string; p_hourly_cents: number; p_bill_day: number; p_contract_id?: string | null }
+        Returns: string
+      }
+      activate_season_contract: {
+        Args: { p_contract_id: string }
+        Returns: undefined
+      }
+      cancel_season_contract: {
+        Args: { p_contract_id: string }
+        Returns: undefined
+      }
+      attach_contract_bookings: {
+        Args: { p_contract_id: string; p_booking_ids?: string[]; p_series_ids?: string[] }
+        Returns: { attached: number; remaining: number }[]
+      }
+      generate_contract_invoice_now: {
+        Args: { p_contract_id: string }
+        Returns: string
+      }
+      invoice_detail: {
+        Args: { p_invoice_id: string }
+        Returns: Json
+      }
+      billing_aging: {
+        Args: { p_location_id?: string | null; p_as_of?: string | null }
+        Returns: { customer_id: string; customer_name: string; current_cents: number; days_1_30_cents: number; days_31_60_cents: number; days_61_90_cents: number; over_90_cents: number; total_cents: number; invoice_count: number }[]
+      }
+      uninvoiced_bookings: {
+        Args: { p_location_id: string; p_customer_id?: string | null }
+        Returns: { booking_id: string; customer_id: string; contract_id: string | null; series_id: string | null; space_id: string; title: string; start_at: string; end_at: string; amount_cents: number | null; price_source: string | null }[]
+      }
+      make_contract_invoices: {
+        Args: { p_today?: string | null; p_location_id?: string | null }
+        Returns: number
+      }
+      billing_job_locations: {
+        Args: { p_limit?: number }
+        Returns: string[]
       }
     }
     Enums: {

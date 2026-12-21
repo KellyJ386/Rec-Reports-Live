@@ -58,3 +58,8 @@ export const RECORDS_SWEEP_LIMIT = 1000;
  * within 2 days).
  */
 export const REPORT_EMAIL_SWEEP_LIMIT = 500;
+ * Schedule imports synced per run of the hourly job (the database allows 1 to 100). Each sync can
+ * take up to a minute (a 10-second fetch, then one database transaction), so the job also stops
+ * starting sources at the soft budget; whatever is left stays due for the next hour.
+ */
+export const IMPORT_SYNC_LIMIT = 20;

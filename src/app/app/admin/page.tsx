@@ -199,6 +199,12 @@ export default async function AdminIndexPage({
             and missed punches
           </li>
         ) : null}
+        {access.canBilling ? (
+          <li>
+            <Link href="/app/admin/billing">Billing</Link>: customers, invoices, payments, aging and
+            season contracts
+          </li>
+        ) : null}
         {access.canAudit ? (
           <li>
             <Link href="/app/admin/jobs">Failed jobs</Link>: notices, tasks and messages that did

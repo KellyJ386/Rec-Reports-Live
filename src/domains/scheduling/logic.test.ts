@@ -148,6 +148,21 @@ describe('layoutDay', () => {
     expect(layout.columns[0]?.blocks).toEqual([]);
   });
 
+  it('marks imported bookings and their clashes on the block', () => {
+    const layout = layoutDay(
+      [gym, pool],
+      [
+        booking({ id: 'a', space_id: 'pool' }),
+        booking({ id: 'b', space_id: 'pool', source: 'imported', import_clash: true }),
+      ],
+      bounds,
+      TZ,
+    );
+    const [a, b] = layout.columns[1]?.blocks ?? [];
+    expect([a?.imported, a?.clash]).toEqual([false, false]);
+    expect([b?.imported, b?.clash]).toEqual([true, true]);
+  });
+
   it('stretches the hold over setup and cleanup', () => {
     const layout = layoutDay(
       [pool],

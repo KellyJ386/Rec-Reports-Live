@@ -38,6 +38,10 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         ),
         ...link(a.canSchedule, '/app/admin/shift-templates', 'Shift templates'),
         ...link(a.canTimeClock, '/app/admin/time', 'Time clock'),
+        ...link(a.canTimeClock, '/app/admin/time/timesheets', 'Timesheets'),
+        ...link(a.canTimeClock, '/app/admin/time/payroll', 'Payroll'),
+        ...link(a.canTimeClock, '/app/admin/time/kiosks', 'Kiosks and PINs'),
+        ...link(a.canTimeClock, '/app/admin/time/settings', 'Time clock settings'),
       ],
     },
     {
@@ -70,6 +74,10 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         ...link(a.canMaintenance, '/app/admin/maintenance', 'Maintenance'),
         ...link(a.canEquipment, '/app/admin/equipment', 'Equipment'),
       ],
+    },
+    {
+      title: 'Billing',
+      links: [...link(a.canBilling, '/app/admin/billing', 'Billing')],
     },
     {
       title: 'System',

@@ -93,4 +93,10 @@ describe('stampsActivity', () => {
     expect(stampsActivity('/app')).toBe(true);
     expect(stampsActivity('/api/offline-syncx')).toBe(true);
   });
+
+  it("does not count the shared kiosk as anyone's activity", () => {
+    expect(stampsActivity('/kiosk')).toBe(false);
+    expect(stampsActivity('/kiosk/x')).toBe(false);
+    expect(stampsActivity('/kioskx')).toBe(true);
+  });
 });

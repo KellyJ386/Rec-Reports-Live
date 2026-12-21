@@ -33,13 +33,28 @@ describe('parseMove', () => {
 describe('moveRefusal', () => {
   const now = Date.parse('2026-12-11T12:00:00.000Z');
   it('lets a confirmed booking that has not ended move', () => {
-    expect(moveRefusal({ status: 'confirmed', end_at: good.end_at }, now)).toBeNull();
+    expect(
+      moveRefusal({ status: 'confirmed', end_at: good.end_at, source: 'native' }, now),
+    ).toBeNull();
+  });
+  it('refuses an imported booking (changed in the other system)', () => {
+    expect(
+      moveRefusal({ status: 'confirmed', end_at: good.end_at, source: 'imported' }, now),
+    ).toMatch(/outside schedule/);
+    expect(
+      moveRefusal({ status: 'confirmed', end_at: good.end_at, source: 'native' }, now),
+    ).toBeNull();
   });
   it('refuses a cancelled or ended booking', () => {
-    expect(moveRefusal({ status: 'cancelled', end_at: good.end_at }, now)).toMatch(/cancelled/);
-    expect(moveRefusal({ status: 'confirmed', end_at: '2026-12-11T11:00:00.000Z' }, now)).toMatch(
-      /ended/,
-    );
+    expect(
+      moveRefusal({ status: 'cancelled', end_at: good.end_at, source: 'native' }, now),
+    ).toMatch(/cancelled/);
+    expect(
+      moveRefusal(
+        { status: 'confirmed', end_at: '2026-12-11T11:00:00.000Z', source: 'native' },
+        now,
+      ),
+    ).toMatch(/ended/);
   });
 });
 

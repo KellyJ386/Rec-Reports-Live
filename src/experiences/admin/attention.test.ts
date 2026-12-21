@@ -36,6 +36,11 @@ describe('attentionItems', () => {
       LOC,
     );
     expect(items).toHaveLength(18);
+        import_sources_failing: 15,
+      },
+      LOC,
+    );
+    expect(items).toHaveLength(16);
     const href = Object.fromEntries(items.map((i) => [i.key, i.href]));
     expect(href.overdue_tasks).toBe(`/app/admin/tasks?location=${LOC}`);
     expect(href.uncovered_shifts_48h).toBe(`/app/admin/schedule?location=${LOC}`);
@@ -48,6 +53,7 @@ describe('attentionItems', () => {
     expect(href.handoffs_unread_by_me).toBe(`/app/log?location=${LOC}`);
     expect(href.over_capacity_today).toBe(`/app/headcounts?location=${LOC}`);
     expect(href.coverage_gaps_48h).toBe(`/app/admin/facility?location=${LOC}`);
+    expect(href.import_sources_failing).toBe(`/app/admin/facility/imports?location=${LOC}`);
     expect(href.open_urgent_requests).toBe(`/app/admin/maintenance?location=${LOC}`);
     expect(href.overdue_work_orders).toBe(
       `/app/admin/maintenance?tab=orders&overdue=1&location=${LOC}`,

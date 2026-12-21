@@ -7,6 +7,7 @@ import { FacilityView, type FacilityViewMode } from '@/experiences/facility/faci
 import { AlertNote, PageHeader } from '@/experiences/ui/shell';
 import { getOrganizationSettings } from '@/domains/organizations';
 import { listSpaces } from '@/domains/resources';
+import { importBanner, importScheduleStatus } from '@/domains/schedule-imports';
 import {
   dateRun,
   layoutDay,
@@ -102,9 +103,10 @@ async function FacilityBody({
   }
   const bounds = monthRange ?? { start: first.start, end: last.end };
 
-  const [spacesRes, bookingsRes] = await Promise.all([
+  const [spacesRes, bookingsRes, importRes] = await Promise.all([
     listSpaces(orgId, location.id),
     listBookings(orgId, location.id, bounds),
+    importScheduleStatus(location.id),
   ]);
   const failed = !spacesRes.ok ? spacesRes.message : !bookingsRes.ok ? bookingsRes.message : null;
   if (failed || !spacesRes.ok || !bookingsRes.ok) {
@@ -137,12 +139,19 @@ async function FacilityBody({
       bookings={bookings}
       spaceName={spaceName}
       layout={view === 'day' ? layoutDay(spaces, bookings, first, zone) : null}
+      importBanner={importRes.ok ? importBanner(importRes.data, now) : null}
       nowPct={view === 'day' && date === today ? nowInDay(now, first) : null}
       month={grid ? layoutMonth(grid, bookings, zone) : null}
       weekStartsOn={weekStartsOn}
       drag={
         view === 'day' && canEdit
-          ? { bounds: first, bookings: bookings.filter((b) => Date.parse(b.end_at) > now) }
+          ? {
+              bounds: first,
+              // Imported bookings are read only (changed in the other system), so never dragged.
+              bookings: bookings.filter(
+                (b) => b.source !== 'imported' && Date.parse(b.end_at) > now,
+              ),
+            }
           : null
       }
     />
