@@ -48,7 +48,8 @@ export default async function NewInvoicePage({
         <input type="hidden" name="location" value={location.id} />
         <p>
           <label>
-            Customer <CustomerSelect customers={customers.data} value={picked?.id} />
+            Customer{' '}
+            <CustomerSelect name="customer" customers={customers.data} value={picked?.id} />
           </label>{' '}
           <button type="submit">Show their bookings</button>
         </p>
