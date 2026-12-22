@@ -443,8 +443,8 @@ Migration `20261222000100_retention_and_legal_hold`. How long records are kept, 
 | `headcounts` | `headcounts` | `counted_at` | headcounts | 30 / 730 | any |
 | `tasks` | `tasks` (+ events) | `created_at` | tasks | 30 / 730 | done or cancelled |
 | `notices` | `notices` (location optional) | `created_at` | communications | 30 / 730 | archived or expired |
-| `bookings` | `bookings` (contact name and note are left out of the archive) | `end_at` | facility_schedule | 30 / 730 | any |
-| `time_punches` | `time_punches` (+ fixes) | `clock_in_at` | time_clock | 1095 / 1095 | closed |
+| `bookings` | `bookings` (contact name and note are left out of the archive) | `end_at` | facility_schedule | 30 / 730 | any; one with a billing row waits (`20261224900100`) |
+| `time_punches` | `time_punches` (+ fixes) | `clock_in_at` | time_clock | 1095 / 1095 | closed; one inside an open or confirmed timesheet waits (`20261224900100`) |
 | `notifications` | `notifications` | `created_at` | (housekeeping) | 90, fixed | any; never archived |
 | `outbox_events` | `outbox_events` | `created_at` | (housekeeping) | 30, fixed | done or dead; never archived |
 | `audit_log` | `audit_log` | `occurred_at` | audit_log | 2555 / 2555 | archived, then deleted after two approvals |
@@ -514,7 +514,17 @@ Handler `send_period_report` (`src/domains/reports/worker/handlers.ts`).
 No table changes.
 
 - `public.admin_attention(uuid)` gains three counts at the end (every earlier column unchanged, in order): `audit_destruction_pending` (`audit_log` admin at organization scope: the organization's `audit_destructions` still `pending`; the same number at every location), `qualifications_expiring_30d` (`certifications` admin at the location: `person_qualifications` whose `expires_on` is between `private.organization_today(org)` and 30 days later, qualification and person not archived, the person an active member with a role assignment at the location) and `documents_expiring_30d` (`documents` admin at the location: the location's documents, not archived, with `expires_on` at most `private.document_today(org, location)` + 30, so expired ones count too). Null when the caller lacks the level, as for every other count.
-- `private.install_job_schedule()` schedules eleven jobs: the eight before, plus `rec-reports-retention` (`23 7 * * *`, `/api/cron/retention`), `rec-reports-records` (`30 10 * * *`, `/api/cron/records`) and `rec-reports-report-emails` (`5 11 * * *`, `/api/cron/report-emails`). `vercel.json` has a daily backup for each.
+- `private.install_job_schedule()` schedules eleven jobs (thirteen since `20261224900100`, with billing and schedule imports): the eight before, plus `rec-reports-retention` (`23 7 * * *`, `/api/cron/retention`), `rec-reports-records` (`30 10 * * *`, `/api/cron/records`) and `rec-reports-report-emails` (`5 11 * * *`, `/api/cron/report-emails`). `vercel.json` has a daily backup for each.
+
+## Records lane rewire (`20261224900100`)
+
+No table changes. Restates, after the billing and schedule import migrations, the three functions that several lanes define, as the union of every lane (see `docs/SECURITY.md`, "Records lane rewire"):
+
+- `private.write_limits()`: 62 rows (the 51 earlier ones, slice 5e's four, slice 7c's two, billing's four, lane 10's one).
+- `public.admin_attention(uuid)`: 21 columns, in this order: the 15 up to `20261213000100`, `audit_destruction_pending`, `qualifications_expiring_30d`, `documents_expiring_30d` (records), `overdue_invoices`, `unpriced_bookings` (billing), `import_sources_failing` (lane 10).
+- `private.install_job_schedule()`: 13 jobs (the eight up to `20261213000100`, retention, records and report emails, billing at `10 7 * * *`, schedule imports at `37 * * * *`). `vercel.json` has one daily backup per route (13).
+- `private.retention_registry`: `bookings` waits while any `booking_charges` or `invoice_lines` row points at the booking (imported bookings are purged like native ones); `time_punches` waits while the punch's local clock-in day is inside an `open` or `confirmed` timesheet of the same person and location.
+
 ## Billing schema (built)
 
 Migration `20261223000100_billing` (plan: `docs/plans/billing.md`; its "Deviations" section lists where the schema differs). Access rules, levels and RPC contracts are in `docs/SECURITY.md` ("Billing"). Same conventions as Phase 5: composite tenant FKs, immutable `id` / `organization_id` / `location_id` (`private.tg_immutable_columns`), server timestamps, `finite_<column>` CHECKs, length CHECKs and `private.no_card_number` on free text, RLS with SELECT policies only, `zz_audit`. No API role has INSERT, UPDATE or DELETE on any billing table and service_role has no SELECT: every write is a SECURITY DEFINER RPC (the job is `make_contract_invoices`). Money is integer cents (`bigint`) everywhere; every total is worked out in the database (`private.refresh_invoice_totals` is the only writer of an invoice's money columns), so no client ever sends a total.
@@ -558,6 +568,7 @@ None is a workflow trigger (`private.workflow_trigger_types()` is unchanged) and
 | `invoice.voided` | `invoices` | `void_invoice` | `invoice_id, location_id, customer_id, number, total_cents, anchor_at` |
 | `payment.recorded` | `payments` | `record_payment`, `reverse_payment` (negative `amount_cents`, `reverses_payment_id` set) | `payment_id, invoice_id, location_id, amount_cents, method, reverses_payment_id, balance_cents, anchor_at` |
 | `contract.invoice_drafted` | `invoices` | the job and `generate_contract_invoice_now`, once per draft | `invoice_id, contract_id, location_id, period_month, total_cents, anchor_at` |
+
 ## Slice 5e schema (built)
 
 Migration `20261221000300_timesheets_and_kiosk` (plan: `docs/plans/timesheets-and-kiosk.md`; ADR-0009). Timesheets, the payroll printout, the shared kiosk with PINs, and the location check at clock-in. Access rules, RPCs, refusal texts and write limits are in `docs/SECURITY.md` ("Timesheets, kiosk and location check"). Same conventions as Phase 5c: composite tenant FKs, immutable `organization_id` / `location_id` (plus the columns listed), `finite_<column>` CHECKs on every date and time, RLS with SELECT policies only, `zz_audit` (except `time_clock_pins`). No API role has INSERT, UPDATE or DELETE on any of these tables, and **`service_role` has no privilege at all** on them (no SELECT either); `anon` has none.

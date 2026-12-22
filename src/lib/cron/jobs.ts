@@ -44,6 +44,7 @@ import {
 } from '@/domains/retention';
 import { createDocumentExpiryHandlers, createDocumentExpiryPort } from '@/domains/documents';
 import { createPeriodReportHandlers, createPeriodReportPort } from '@/domains/reports';
+import {
   createImportAlertPort,
   createImportHandlers,
   runDueImports,
@@ -237,6 +238,9 @@ export async function runReportEmails(): Promise<CronSummary> {
   const emitted =
     await createPeriodReportPort(createAdminClient()).emitDue(REPORT_EMAIL_SWEEP_LIMIT);
   return { emitted };
+}
+
+/**
  * Syncs the schedule sources that are due (import_sources_due, at most 20): each in its own try,
  * none started once the soft time budget is spent (they stay due). A source that fails is
  * recorded on the source, and the first failure of an episode tells the facility admins (the
@@ -248,6 +252,9 @@ export async function runScheduleImports(): Promise<CronSummary> {
     limit: IMPORT_SYNC_LIMIT,
   });
   return { ...r };
+}
+
+/**
  * Drafts the monthly invoices of active season contracts (never issues one; nothing is emailed), one
  * database call per location so each location commits on its own (20261223000100 L5).
  */

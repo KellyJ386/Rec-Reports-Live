@@ -934,6 +934,9 @@ describe('Slices 7d and 7e messages (reports, exports, report emails)', () => {
 
   it('keeps a write limit as the slow-down text', () => {
     expect(mapDbError({ code: 'PT429', message: 'slow down' })).toBe(TOO_FAST_ERROR);
+  });
+});
+
 describe('mapDbError: outside schedule imports', () => {
   it('shows a write on an imported booking as the database wrote it, whatever the code text', () => {
     expect(
@@ -1077,6 +1080,9 @@ describe('billing review fixes (20261223000100)', () => {
       }),
     ).toBe('Billing changes need a staff profile in this organization.');
     expect(mapDbError({ code: '42501', message: 'not allowed' })).toBe(DENIED_ERROR);
+  });
+});
+
 describe('slice 5e: timesheets, kiosk and the location check', () => {
   it('maps the approve and reopen refusals, and the 42501 ones beat the plain "not allowed"', () => {
     expect(mapDbError({ code: '42501', message: 'you cannot approve your own hours' })).toMatch(

@@ -80,6 +80,12 @@ const SPECS: readonly Spec[] = [
     label: 'Audit log deletions waiting for approval',
     path: '/app/admin/retention',
   },
+  { key: 'overdue_invoices', label: 'Invoices past due', path: '/app/admin/billing/aging' },
+  {
+    key: 'unpriced_bookings',
+    label: 'Bookings with no price yet',
+    path: '/app/admin/billing',
+  },
   { key: 'overdue_tasks', label: 'Overdue tasks', path: '/app/admin/tasks' },
   {
     key: 'uncovered_shifts_48h',

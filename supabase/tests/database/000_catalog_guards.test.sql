@@ -404,7 +404,7 @@ select is((select coalesce(string_agg(sig, ', ' order by sig), '') from gf
                                  'report_headcounts', 'report_tasks', 'report_bookings', 'report_work_orders',
                                  'report_time_clock', 'report_export',
                                  -- Slice 7e (report emails, 20261222000500): reports admin at the location
-                                 'period_report_people', 'set_period_report_recipient')),
+                                 'period_report_people', 'set_period_report_recipient',
                                  -- Billing (20261223000100): each checks sign-in and the billing level in its body (settings:
                                  -- billing admin at organization scope; customers: billing edit anywhere in the organization);
                                  -- money columns are written only inside them; invoice_detail, billing_aging,
@@ -415,7 +415,7 @@ select is((select coalesce(string_agg(sig, ', ' order by sig), '') from gf
                                  'remove_invoice_line', 'update_invoice_notes', 'issue_invoice', 'void_invoice', 'delete_draft_invoice',
                                  'record_payment', 'reverse_payment', 'save_season_contract', 'activate_season_contract',
                                  'cancel_season_contract', 'attach_contract_bookings', 'generate_contract_invoice_now',
-                                 'invoice_detail', 'billing_aging', 'uninvoiced_bookings')),
+                                 'invoice_detail', 'billing_aging', 'uninvoiced_bookings',
                                  -- Slice 5e (timesheets, kiosk, location check, 20261221000300): each checks sign-in and the
                                  -- time_clock level in its body; my_* and set_my_* act on the caller's own person only; approve /
                                  -- reopen / clear refuse the caller's own person and apply the tier rule
@@ -498,7 +498,7 @@ select is((select coalesce(string_agg(x, ', '), '') from unnest(array[
              'report_headcounts', 'report_tasks', 'report_bookings', 'report_work_orders',
              'report_time_clock', 'report_export',
              -- Slice 7e (20261222000500)
-             'period_report_people', 'set_period_report_recipient']) x
+             'period_report_people', 'set_period_report_recipient',
              -- Billing (20261223000100)
              'save_billing_settings', 'save_customer', 'archive_customer', 'save_rate_card', 'archive_rate_card',
              'quote_booking', 'set_booking_customer', 'set_series_customer', 'set_booking_price',
@@ -506,7 +506,7 @@ select is((select coalesce(string_agg(x, ', '), '') from unnest(array[
              'remove_invoice_line', 'update_invoice_notes', 'issue_invoice', 'void_invoice', 'delete_draft_invoice',
              'record_payment', 'reverse_payment', 'save_season_contract', 'activate_season_contract',
              'cancel_season_contract', 'attach_contract_bookings', 'generate_contract_invoice_now',
-             'invoice_detail', 'billing_aging', 'uninvoiced_bookings']) x
+             'invoice_detail', 'billing_aging', 'uninvoiced_bookings',
              -- Slice 5e (20261221000300)
              'time_clock_settings_get', 'set_time_clock_settings', 'time_clock_location_settings_get',
              'set_time_clock_location_settings', 'pay_period_for', 'pay_periods_near', 'timesheet_summary',
@@ -591,11 +591,11 @@ insert into svc_only values
   ('public', 'worker_period_report_recipients'), ('public', 'worker_period_report_summary'),
   ('public', 'worker_send_period_report'),
   -- Records review fixes (20261222000700): who to tell that an audit log deletion has its first approval (person ids only)
-  ('public', 'worker_audit_destruction_recipients');
+  ('public', 'worker_audit_destruction_recipients'),
   -- Lane 10 (20261224000100): the sync (the feed link or key only while a run holds the lock) and the
   -- failure notification lookups (ids and names only)
   ('public', 'import_run_secret'), ('public', 'apply_import_run'), ('public', 'fail_import_run'),
-  ('public', 'import_sources_due'), ('public', 'worker_import_alert_for_event'), ('public', 'worker_import_alert_recipients');
+  ('public', 'import_sources_due'), ('public', 'worker_import_alert_for_event'), ('public', 'worker_import_alert_recipients'),
   -- Billing (20261223000100): the contract-invoice job (drafts only; ids and amounts in its events)
   ('public', 'make_contract_invoices'),
   -- Billing review fixes (20261223000100, L5): the locations the job visits, one call per location
