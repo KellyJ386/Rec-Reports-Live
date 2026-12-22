@@ -83,7 +83,7 @@ export default async function AreaPage({
   const assetName = new Map((assets ?? []).map((a) => [a.id, a.name]));
 
   const [shiftsBlock, tasksRes, checklistsBlock, ordersRes] = await Promise.all([
-    access.canSchedule ? loadShifts(orgId, location.id, date, day) : null,
+    access.canSchedule ? loadShifts(orgId, location.id, date, day, [...ids, ...above]) : null,
     access.canTasks
       ? listBoardTasks(
           orgId,
@@ -232,7 +232,7 @@ export default async function AreaPage({
         {shiftsBlock ? (
           <Section
             title="Working today"
-            count={shiftsBlock.shifts.length}
+            count={shiftsBlock.here.length}
             more={{
               href: buildHref('/app/admin/schedule', {
                 location: location.id,
@@ -241,33 +241,36 @@ export default async function AreaPage({
               label: 'Week board',
             }}
           >
-            <p className="mt-0 text-sm text-muted">
-              Everyone on shift at {location.name}. Shifts are not tied to one space yet.
-            </p>
-            {shiftsBlock.shifts.length === 0 ? (
-              <Empty>
-                {shiftsBlock.published
-                  ? 'Nobody is on shift on this day.'
-                  : 'This week has no published schedule.'}
-              </Empty>
+            {!shiftsBlock.published ? (
+              <Empty>This week has no published schedule.</Empty>
             ) : (
-              <ul className="m-0 list-none space-y-2 p-0">
-                {shiftsBlock.shifts.map((s) => (
-                  <li key={s.id}>
-                    <span className="font-semibold">
-                      {formatTimeSpan(s.starts_at, s.ends_at, zone)}
-                    </span>{' '}
-                    {s.assigned_person_id ? (
-                      (shiftsBlock.names[s.assigned_person_id] ?? 'Someone')
-                    ) : (
-                      <Chip tone="warn">Open</Chip>
-                    )}{' '}
-                    <span className="text-sm text-muted">
-                      {shiftsBlock.positions.get(s.position_id) ?? ''}
-                    </span>
-                  </li>
-                ))}
-              </ul>
+              <>
+                <ShiftList
+                  shifts={shiftsBlock.here}
+                  zone={zone}
+                  names={shiftsBlock.names}
+                  positions={shiftsBlock.positions}
+                  spaceName={spaceName}
+                  rootId={space.id}
+                  empty="Nobody is on shift in this area on this day."
+                />
+                {shiftsBlock.anywhere.length > 0 ? (
+                  <>
+                    <h3 className="mb-1 mt-3 text-sm font-semibold text-muted">
+                      Whole location ({shiftsBlock.anywhere.length})
+                    </h3>
+                    <ShiftList
+                      shifts={shiftsBlock.anywhere}
+                      zone={zone}
+                      names={shiftsBlock.names}
+                      positions={shiftsBlock.positions}
+                      spaceName={spaceName}
+                      rootId={space.id}
+                      empty=""
+                    />
+                  </>
+                ) : null}
+              </>
             )}
           </Section>
         ) : null}
@@ -419,6 +422,51 @@ function Section({
   );
 }
 
+function ShiftList({
+  shifts,
+  zone,
+  names,
+  positions,
+  spaceName,
+  rootId,
+  empty,
+}: {
+  shifts: readonly {
+    id: string;
+    starts_at: string;
+    ends_at: string;
+    assigned_person_id: string | null;
+    position_id: string;
+    space_id: string | null;
+  }[];
+  zone: string;
+  names: Record<string, string>;
+  positions: ReadonlyMap<string, string>;
+  spaceName: ReadonlyMap<string, string>;
+  rootId: string;
+  empty: string;
+}) {
+  if (shifts.length === 0) return empty ? <Empty>{empty}</Empty> : null;
+  return (
+    <ul className="m-0 list-none space-y-2 p-0">
+      {shifts.map((s) => (
+        <li key={s.id}>
+          <span className="font-semibold">{formatTimeSpan(s.starts_at, s.ends_at, zone)}</span>{' '}
+          {s.assigned_person_id ? (
+            (names[s.assigned_person_id] ?? 'Someone')
+          ) : (
+            <Chip tone="warn">Open</Chip>
+          )}{' '}
+          <span className="text-sm text-muted">
+            {positions.get(s.position_id) ?? ''}
+            {s.space_id && s.space_id !== rootId ? ` · ${spaceName.get(s.space_id) ?? ''}` : ''}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function Empty({ children }: { children: React.ReactNode }) {
   return <p className="m-0 text-sm text-muted">{children}</p>;
 }
@@ -428,6 +476,7 @@ async function loadShifts(
   locationId: string,
   date: string,
   day: { start: string; end: string },
+  areaIds: string[],
 ) {
   const lookups = await loadScheduleLookups(orgId);
   const week = weekStartOf(date, lookups.weekStartsOn) ?? date;
@@ -447,7 +496,11 @@ async function loadShifts(
     orgId,
     shifts.map((s) => s.assigned_person_id),
   );
-  return { week, shifts, names, positions: lookups.positions, published: ids.length > 0 };
+  // In the area: a shift of this space, a part of it, or a space it is part of. A shift with no space works anywhere
+  // at the location; a shift of another space is left out.
+  const here = shifts.filter((s) => s.space_id !== null && areaIds.includes(s.space_id));
+  const anywhere = shifts.filter((s) => s.space_id === null);
+  return { week, here, anywhere, names, positions: lookups.positions, published: ids.length > 0 };
 }
 
 async function loadChecklists(orgId: string, locationId: string, spaceIds: string[]) {

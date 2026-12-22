@@ -457,8 +457,11 @@ select is((select coalesce(string_agg(sig, ', ' order by sig), '') from gf
                                  -- rows only; approve books through create_booking; the contact only for editors
                                  'request_booking', 'approve_booking_request', 'decline_booking_request',
                                  'withdraw_booking_request', 'booking_request_contact', 'join_booking_waitlist',
-                                 'leave_booking_waitlist'
+                                 'leave_booking_waitlist',
                                  -- END PHASE 8 REQUESTS
+                                 -- Staffing areas (20261226000100): staff_schedule edit at the shift's location, through
+                                 -- lock_shift_for_scheduler
+                                 'set_shift_space'
                                  )),
   '', 'only the reviewed SECURITY DEFINER functions in public are callable by authenticated through /rpc (add new ones here on purpose)');
 

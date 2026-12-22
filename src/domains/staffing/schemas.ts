@@ -105,6 +105,13 @@ export const shiftUpdateSchema = z
   })
   .refine(endsAfterStart, { message: SPAN_MESSAGE, path: ['ends_at'] });
 
+/** The space a shift covers (null: the whole location). */
+export const shiftSpaceSchema = z.strictObject({
+  shift_id: z.uuid(),
+  space_id: z.uuid().nullable(),
+});
+export type ShiftSpace = z.infer<typeof shiftSpaceSchema>;
+
 export const shiftAssignSchema = z.strictObject({
   shift_id: z.uuid(),
   person_id: z.uuid().nullable(),

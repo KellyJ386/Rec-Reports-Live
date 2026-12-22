@@ -26,6 +26,7 @@ export function WeekBoardView<S extends BoardShift>({
   zone,
   today,
   positionName,
+  spaceName,
   selectedId,
   overridden,
   shiftHref,
@@ -36,6 +37,8 @@ export function WeekBoardView<S extends BoardShift>({
   zone: string;
   today: string;
   positionName: (id: string) => string;
+  /** The area of a shift, when it names one (staffing areas). */
+  spaceName?: (id: string) => string | undefined;
   selectedId: string | null;
   overridden: ReadonlySet<string>;
   shiftHref: (id: string) => string;
@@ -94,6 +97,11 @@ export function WeekBoardView<S extends BoardShift>({
                             {chipClock(x.starts_at, zone)}–{chipClock(x.ends_at, zone)}
                           </span>
                           <span className="block truncate">{positionName(x.position_id)}</span>
+                          {spaceName && 'space_id' in x && typeof x.space_id === 'string' ? (
+                            <span className="block truncate text-muted">
+                              {spaceName(x.space_id)}
+                            </span>
+                          ) : null}
                           {overridden.has(x.id) ? (
                             <span className="block text-[0.625rem] text-muted">Override</span>
                           ) : null}

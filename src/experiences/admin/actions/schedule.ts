@@ -55,6 +55,8 @@ import {
   setPersonQualification,
   shiftAssignSchema,
   shiftCreateSchema,
+  shiftSpaceSchema,
+  setShiftSpace,
   shiftUpdateSchema,
   staffingSettingsSchema,
   templateApplySchema,
@@ -136,9 +138,15 @@ export async function addShiftAction(
     notes: str(formData, 'notes'),
   });
   if (!parsed.success) return zodProblem(formData, parsed.error);
+  const space = optionalGuid(formData, 'space_id');
+  if (space === undefined) return bad(formData, BAD_ID);
   const result = await createShift(parsed.data);
   if (!result.ok) return bad(formData, result.message);
   refreshSchedule();
+  if (space) {
+    const placed = await saveShiftSpace(result.data, space);
+    if (!placed.ok) return good(`Shift added, but its space was not saved: ${placed.message}`);
+  }
   return good('Shift added. It has nobody on it yet: assign someone below.');
 }
 
@@ -165,10 +173,25 @@ export async function updateShiftAction(
     notes: str(formData, 'notes'),
   });
   if (!parsed.success) return zodProblem(formData, parsed.error);
+  // The space is a separate field: only when the form sends one, and only when it changed.
+  const space = formData.has('space_id') ? optionalGuid(formData, 'space_id') : undefined;
+  if (formData.has('space_id') && space === undefined) return bad(formData, BAD_ID);
   const result = await updateShift(parsed.data);
   if (!result.ok) return bad(formData, result.message);
   refreshSchedule();
+  if (space !== undefined && space !== (str(formData, 'current_space_id').trim() || null)) {
+    const placed = await saveShiftSpace(id, space);
+    if (!placed.ok) return bad(formData, placed.message);
+  }
   return good('Saved.');
+}
+
+async function saveShiftSpace(shiftId: string, spaceId: string | null) {
+  const parsed = shiftSpaceSchema.safeParse({ shift_id: shiftId, space_id: spaceId });
+  if (!parsed.success) return { ok: false as const, message: BAD_ID };
+  const result = await setShiftSpace(parsed.data);
+  if (result.ok) refreshSchedule();
+  return result;
 }
 
 /**

@@ -5,7 +5,7 @@
 begin;
 -- Needed by `supabase test db` (a no-op if pgTAP is already there, as in scripts/db/test-local.sh).
 create extension if not exists pgtap with schema extensions;
-select plan(564 + 18 * (select count(*)::int from pg_class c
+select plan(566 + 18 * (select count(*)::int from pg_class c
   where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p') and (c.relname = 'organizations'
     or exists (select 1 from pg_attribute a where a.attrelid = c.oid and a.attname = 'organization_id' and not a.attisdropped))));
 
@@ -1248,7 +1248,9 @@ insert into cases values
   (246, 'apply_starter_reading_types', $$public.apply_starter_reading_types(pg_temp.id('loc_a1'), array['food_cooler'])$$, '^ERR 42501$', '^\{[0-9a-f-]{36}\}$'),
   (247, 'record_reading',              $$public.record_reading(pg_temp.id('rt_a'), 5, gen_random_uuid())$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
   (248, 'readings_day',                $$(select count(*) from public.readings_day(pg_temp.id('loc_a1'), current_date))$$, '^ERR 42501$', '^[0-9]+$'),
-  (249, 'missed_logs_day',             $$(select count(*) from public.missed_logs_day(pg_temp.id('loc_a1'), current_date))$$, '^ERR 42501$', '^[0-9]+$');
+  (249, 'missed_logs_day',             $$(select count(*) from public.missed_logs_day(pg_temp.id('loc_a1'), current_date))$$, '^ERR 42501$', '^[0-9]+$'),
+  -- Staffing areas (20261226000100): clearing the space of the published shift shift_a1 (staff_schedule edit)
+  (250, 'set_shift_space',             $$public.set_shift_space(pg_temp.id('shift_a1'), null)$$, '^ERR 42501$', '^$');
 -- bk_mx: a booking of the lane at A1 (far future) with a charge for cust_a and a price by hand, on no invoice (owner rights).
 insert into public.bookings (id, organization_id, location_id, space_id, title, kind, start_at, end_at, created_by_person_id,
                              client_submission_id)

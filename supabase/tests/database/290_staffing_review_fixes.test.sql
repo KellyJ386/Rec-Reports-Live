@@ -308,8 +308,9 @@ select results_eq($$select assigned_person_id, override_kinds, override_by_perso
 select is((select array_agg(a.attname::text order by a.attnum) from pg_attribute a
            where a.attrelid = 'public.shifts'::regclass and a.attnum > 0 and not a.attisdropped
              and has_column_privilege('authenticated', 'public.shifts', a.attname, 'select')),
+  -- space_id: the staffing area of a shift (20261226000100), readable like the rest of the plan
   array['id', 'organization_id', 'location_id', 'schedule_id', 'position_id', 'starts_at', 'ends_at', 'assigned_person_id', 'status', 'notes',
-        'created_by_person_id', 'cancelled_at', 'created_at', 'updated_at'], 'authenticated can read exactly the shift columns that are not override or sweep bookkeeping');
+        'created_by_person_id', 'cancelled_at', 'created_at', 'updated_at', 'space_id'], 'authenticated can read exactly the shift columns that are not override or sweep bookkeeping');
 select is((select array_agg(a.attname::text order by a.attnum) from pg_attribute a
            where a.attrelid = 'public.shifts'::regclass and a.attnum > 0 and not a.attisdropped
              and not has_column_privilege('authenticated', 'public.shifts', a.attname, 'select')),
