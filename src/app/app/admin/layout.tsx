@@ -65,6 +65,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         ...link(a.canHeadcountPoints, '/app/admin/headcount-points', 'Counting points'),
         ...link(a.canDocuments, '/app/admin/documents', 'Documents'),
         ...link(a.canReportEmails, '/app/admin/report-emails', 'Report emails'),
+        ...link(a.canReadings, '/app/admin/readings', 'Readings'),
       ],
     },
     {

@@ -1,5 +1,8 @@
-import { describe, expect, it } from 'vitest';
-import { buildMoveUpdate, moveRefusal, parseMove } from './facility-move';
+import { describe, expect, it, vi } from 'vitest';
+
+// The scheduling index reaches the public schedule service, whose anon client is server-only.
+vi.mock('server-only', () => ({}));
+import { moveRefusal, parseMove } from './facility-move';
 
 const BOOKING = '11111111-1111-4111-8111-111111111111';
 const SPACE = '22222222-2222-4222-8222-222222222222';
@@ -58,34 +61,10 @@ describe('moveRefusal', () => {
   });
 });
 
-describe('buildMoveUpdate', () => {
-  const booking = { id: BOOKING, title: 'Practice', setup_minutes: 15, cleanup_minutes: 10 };
-  const contact = { contact_name: 'A coach', contact_note: null };
-  it('keeps the title, buffers and contact and never overrides', () => {
-    const out = buildMoveUpdate(booking, contact, good);
-    expect(out).toEqual({
-      ok: true,
-      value: {
-        booking_id: BOOKING,
-        space_id: SPACE,
-        title: 'Practice',
-        start_at: good.start_at,
-        end_at: good.end_at,
-        setup_minutes: 15,
-        cleanup_minutes: 10,
-        contact_name: 'A coach',
-        contact_note: null,
-        override: false,
-      },
-    });
-  });
+describe('parseMove times', () => {
   it('refuses an end before the start and more than 24 hours', () => {
-    expect(buildMoveUpdate(booking, contact, { ...good, end_at: good.start_at }).ok).toBe(false);
-    expect(
-      buildMoveUpdate(booking, contact, { ...good, end_at: '2026-12-13T00:00:00.000Z' }).ok,
-    ).toBe(false);
-  });
-  it('refuses a drop for another booking', () => {
-    expect(buildMoveUpdate({ ...booking, id: SPACE }, contact, good).ok).toBe(false);
+    expect(parseMove({ ...good, end_at: good.start_at }).ok).toBe(false);
+    expect(parseMove({ ...good, end_at: '2026-12-13T00:00:00.000Z' }).ok).toBe(false);
+    expect(parseMove({ ...good, end_at: '2026-12-12T23:00:00.000Z' }).ok).toBe(true);
   });
 });

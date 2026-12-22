@@ -612,10 +612,11 @@ select is(pg_temp.affected('delete from public.booking_space_holds'), -1::bigint
 select is(pg_temp.affected($$update public.booking_series set title = 'Direct'$$), -1::bigint, 'nor change a series');
 select is(pg_temp.affected('delete from public.booking_series'), -1::bigint, 'nor delete one');
 
--- Audit: contact details are redacted
+-- Audit: contact details are redacted. Match the whole phone number: a bare '555' also matched the random
+-- ids and the microseconds of the row's timestamps, so this failed now and then.
 select pg_temp.act_as('postgres');
 select is((select count(*) from public.audit_log a where a.table_name = 'bookings' and a.row_id = pg_temp.bid('Phone')::text
-           and (coalesce(a.new_row::text, '') || coalesce(a.old_row::text, '')) ~ '(Coach Kim|555)'),
+           and (coalesce(a.new_row::text, '') || coalesce(a.old_row::text, '')) ~ '(Coach Kim|555-123-4567)'),
   0::bigint, 'the audit log keeps no contact name or note');
 select is((select count(*) from public.audit_log a where a.table_name = 'bookings' and a.row_id = pg_temp.bid('Phone')::text), 2::bigint,
   'but records the booking (insert, then its confirmation event id)');

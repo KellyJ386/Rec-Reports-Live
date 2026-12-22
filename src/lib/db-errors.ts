@@ -738,6 +738,69 @@ const TRIGGER_MESSAGES: ReadonlyArray<readonly [string, string]> = [
     'billing changes need a staff profile in this organization',
     'Billing changes need a staff profile in this organization.',
   ],
+  // Phase 8 (20261225000100): public names and public links. Never repeats what was typed.
+  ['a public name has at most 80 characters', 'A public name has at most 80 characters.'],
+  ['choose a kind of public link', 'Choose a kind of public link.'],
+  ['choose whether public names show', 'Choose whether public names show.'],
+  ['show 1 to 31 days', 'Show 1 to 31 days.'],
+  // BEGIN PHASE 8 REQUESTS (20261225000200): booking requests and the waitlist. No text repeats a
+  // title, a contact or a decline reason. The clash and hours refusals are booking's own (above).
+  ['a request needs a submission id', 'Reload the page and try again.'],
+  ['a waitlist entry needs a submission id', 'Reload the page and try again.'],
+  ['this request is no longer waiting', 'This request is no longer waiting.'],
+  ['a reason needs 1 to 500 characters', 'Give a reason of 1 to 500 characters.'],
+  ['a window ends after it starts', 'The time must end after it starts.'],
+  ['a window lasts at most 24 hours', 'Wait for at most 24 hours at a time.'],
+  ['a window must end in the future', 'That time has passed.'],
+  ['a window starts at most 2 years ahead', 'That time is more than 2 years ahead.'],
+  [
+    'that space is free then: book it or ask for it',
+    'That space is free then. Ask for it instead.',
+  ],
+  ['you are already on the waitlist for that time', 'You are already waiting for that time.'],
+  ['you already left this waitlist', 'You already left this waitlist.'],
+  // END PHASE 8 REQUESTS
+  // Phase 11 (20261225000300): readings. None of these texts repeats a value or a note. The first
+  // is a 42501, so it comes before the plain "not allowed" mapping.
+  [
+    'only the person who took it or a readings admin can correct a reading',
+    'Only the person who took it or a manager can correct a reading.',
+  ],
+  ['a reading needs a submission id', 'Reload the page and try again.'],
+  ['this reading is not in use yet', 'This reading is not in use yet. Ask a manager.'],
+  ['this reading is archived', 'This reading is archived. Restore it first.'],
+  ['a reading with that name already exists', 'A reading with that name already exists here.'],
+  [
+    'a location has at most 100 readings',
+    'This location already has 100 readings. Archive one first.',
+  ],
+  ['the space of a reading cannot change', 'The space of a reading cannot change. Add a new one.'],
+  [
+    'say what was done (1 to 500 characters)',
+    'Out of range: say what was done (up to 500 characters).',
+  ],
+  ['the reading time is in the future', 'The reading time cannot be in the future.'],
+  ['the reading time is more than 4 hours ago', 'The reading time is more than 4 hours ago.'],
+  ['that is not an earlier reading of this kind', 'That is not an earlier reading of this kind.'],
+  ['enter a number', 'Enter a number.'],
+  ['a unit has at most 20 characters', 'A unit has at most 20 characters.'],
+  ['a safe value is between -999999 and 999999', 'A safe value is between -999999 and 999999.'],
+  ['the lowest safe value is above the highest', 'The lowest safe value is above the highest.'],
+  ['decimals are 0 to 3', 'Decimals are 0 to 3.'],
+  ['the grace time is 5 to 240 minutes', 'The grace time is 5 to 240 minutes.'],
+  ['choose when readings are due', 'Choose when readings are due.'],
+  [
+    'a reading with no schedule has no times or days',
+    'With no schedule, leave the times and days empty.',
+  ],
+  ['choose 1 to 7 different days', 'Choose 1 to 7 different days.'],
+  ['fixed times have no repeat', 'Fixed times have no repeat. Leave "Every" empty.'],
+  ['a repeat has no fixed times', 'A repeat has no fixed times. Leave "Times" empty.'],
+  ['repeat every 15 to 720 minutes', 'Repeat every 15 minutes to 12 hours.'],
+  ['the first time must be before the last', 'The first time must be before the last.'],
+  ['choose in use or draft', 'Choose in use or draft.'],
+  ['choose archive or restore', 'Choose archive or restore.'],
+  ['choose starter readings from the list', 'Choose starter readings from the list.'],
 ];
 
 const RULE_DETAIL_TEXT: Readonly<Record<string, string>> = {
@@ -760,6 +823,10 @@ const RULE_DETAIL_TEXT: Readonly<Record<string, string>> = {
   too_many_assets: 'This location already has 5,000 assets. Archive some first.',
   too_many_plans: 'This location already has 500 maintenance plans. Archive one first.',
   invalid_assignee: 'That person cannot take work orders at this location.',
+  // Phase 8 requests (20261225000200)
+  too_many_requests: 'You have 20 requests waiting already. Withdraw one first.',
+  too_many_waitlists: 'You are on 20 waitlists already. Leave one first.',
+  waitlist_full: 'The waitlist for that time is full.',
 };
 
 /** The clash text when the database gave none we can show (a raw constraint message). */

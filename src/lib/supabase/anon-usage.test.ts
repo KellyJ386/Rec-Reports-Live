@@ -1,5 +1,6 @@
-// Architecture guard (slice 5e): the cookie-less anon client is for the shared kiosk only. Only
-// src/app/kiosk/** and the kiosk service may import it, nothing may reach it dynamically or
+// Architecture guard (slice 5e, Phase 8): the cookie-less anon client is for the shared kiosk and
+// the public schedule views only. Only src/app/kiosk/**, the kiosk service and the public schedule
+// service may import it, nothing may reach it dynamically or
 // re-export it, it never touches the service-role key, and the PIN and device token are never
 // written to a log, storage or a URL in the kiosk files.
 import { describe, expect, it } from 'vitest';
@@ -19,12 +20,17 @@ const rel = (f: string) => relative(SRC, f).split('\\').join('/');
 const all = files(SRC);
 
 describe('anon client usage', () => {
-  it('is imported only by the kiosk service and kiosk files', () => {
+  it('is imported only by the kiosk service, kiosk files and the public schedule service', () => {
     const importers = all
       .filter((f) => /@\/lib\/supabase\/anon['"]/.test(readFileSync(f, 'utf8')))
       .map(rel)
       .sort();
-    expect(importers.every((f) => f === 'domains/time-clock/kiosk-service.ts' || f.startsWith('app/kiosk/'))).toBe(true);
+    const allowed = (f: string) =>
+      f === 'domains/time-clock/kiosk-service.ts' ||
+      f === 'domains/scheduling/public-service.ts' ||
+      f.startsWith('app/kiosk/');
+    expect(importers.filter((f) => !allowed(f))).toEqual([]);
+    expect(importers).toContain('domains/scheduling/public-service.ts');
     expect(importers).toContain('domains/time-clock/kiosk-service.ts');
   });
 

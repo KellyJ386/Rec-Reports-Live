@@ -65,3 +65,9 @@ export const REPORT_EMAIL_SWEEP_LIMIT = 500;
  * starting sources at the soft budget; whatever is left stays due for the next hour.
  */
 export const IMPORT_SYNC_LIMIT = 20;
+
+/**
+ * New rows the missed-log watch handles per run, for each of missed reading slots and missed
+ * checklist runs (the database allows 1 to 5000; the job runs every 15 minutes).
+ */
+export const READINGS_SWEEP_LIMIT = 500;

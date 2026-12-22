@@ -1,4 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+
+// The scheduling index reaches the public schedule service, whose anon client is server-only.
+vi.mock('server-only', () => ({}));
 import {
   billingSettingsSchema,
   contractSaveSchema,

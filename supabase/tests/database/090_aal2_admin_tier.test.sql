@@ -5,7 +5,7 @@
 begin;
 -- Needed by `supabase test db` (a no-op if pgTAP is already there, as in scripts/db/test-local.sh).
 create extension if not exists pgtap with schema extensions;
-select plan(522 + 18 * (select count(*)::int from pg_class c
+select plan(564 + 18 * (select count(*)::int from pg_class c
   where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p') and (c.relname = 'organizations'
     or exists (select 1 from pg_attribute a where a.attrelid = c.oid and a.attname = 'organization_id' and not a.attisdropped))));
 
@@ -588,6 +588,61 @@ select pg_temp.id('prr_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), 'week', 
 from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
 -- END SLICE 7E ROWS
 
+-- BEGIN PHASE 8 ROWS: byte-identical in every file that uses it (020, 050, 090, 100).
+-- Phase 8 rows: in each organization (A1, B1) one public schedule link, turned on, with the SHA-256 of a fixed test token,
+-- written with the owner's rights (the API roles cannot write this table).
+insert into public.facility_public_links (id, organization_id, location_id, kind, turned_on, token_hash, issued_at)
+select pg_temp.id('fpl_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), 'schedule', true,
+       sha256(convert_to('test-token-' || v.k, 'UTF8')), now()
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+-- END PHASE 8 ROWS
+
+-- BEGIN PHASE 8 REQUESTS ROWS: byte-identical in every file that uses it (020, 050, 090, 100).
+-- Phase 8 rows: in each organization (A1, B1) one waiting booking request by staff for the pool (with a contact) and one
+-- waitlist entry by staff for the time of the Phase 5a booking, written with the owner's rights (the API roles cannot write
+-- these tables). Far-future fixed week (Monday 2030-01-14 for the request, the Phase 5a Tuesday for the waitlist).
+insert into public.booking_requests (id, organization_id, location_id, space_id, title, kind, start_at, end_at, contact_name,
+                                     contact_note, requested_by_person_id, client_submission_id)
+select pg_temp.id('breq_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id(v.sp), 'Lane request ' || v.k, 'rental',
+       v.s::timestamptz, v.s::timestamptz + interval '1 hour', 'Renter ' || v.k, 'Call first', pg_temp.id(v.person),
+       pg_temp.id('breq_csid_' || v.k)
+from (values ('a', 'org_a', 'loc_a1', 'space_a1', 'p_staff_a1', '2030-01-14 10:00-05'),
+             ('b', 'org_b', 'loc_b1', 'space_b1', 'p_staff_b1', '2030-01-14 10:00-07')) v (k, org, loc, sp, person, s);
+insert into public.booking_waitlist_entries (id, organization_id, location_id, space_id, person_id, window_start, window_end,
+                                             client_submission_id)
+select pg_temp.id('bwl_' || v.k), b.organization_id, b.location_id, b.space_id, pg_temp.id(v.person), b.start_at, b.end_at,
+       pg_temp.id('bwl_csid_' || v.k)
+from (values ('a', 'p_staff_a1'), ('b', 'p_staff_b1')) v (k, person) join public.bookings b on b.id = pg_temp.id('bk_' || v.k);
+-- END PHASE 8 REQUESTS ROWS
+
+-- BEGIN PHASE 11 ROWS: byte-identical in every file that uses it (020, 050, 090, 100).
+-- Phase 11 rows: in each organization (A1, B1) one active reading type at the main pool, one out-of-range reading of it by
+-- staff (an hour ago, with what was done), the watch's memory of one missed slot and of one missed run of the Phase 4a checklist
+-- (Tuesday 2026-01-06), both with staff as on duty, written with the owner's rights (the API roles cannot write these tables).
+insert into public.reading_types (id, organization_id, location_id, space_id, name, unit, min_value, max_value, decimals,
+                                  schedule_kind, times, days_of_week, status, scheduled_since)
+select pg_temp.id('rt_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id(v.space), 'Pool free chlorine ' || v.k, 'ppm',
+       1.0, 10.0, 1, 'times', array[time '08:00'], '{1,2,3,4,5,6,7}', 'active', now()
+from (values ('a', 'org_a', 'loc_a1', 'space_a1'), ('b', 'org_b', 'loc_b1', 'space_b1')) v (k, org, loc, space);
+insert into public.readings (id, organization_id, location_id, reading_type_id, value, unit, min_value, max_value, out_of_range,
+                             action_note, taken_at, taken_by_person_id, client_submission_id)
+select pg_temp.id('rd_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('rt_' || v.k), 0.4, 'ppm', 1.0, 10.0, true,
+       'Added chlorine and closed the pool ' || v.k, now() - interval '1 hour', pg_temp.id(v.person), pg_temp.id('rd_csid_' || v.k)
+from (values ('a', 'org_a', 'loc_a1', 'p_staff_a1'), ('b', 'org_b', 'loc_b1', 'p_staff_b1')) v (k, org, loc, person);
+insert into public.reading_missed_slots (id, organization_id, location_id, reading_type_id, slot_at, on_duty_person_ids)
+select pg_temp.id('rms_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('rt_' || v.k), v.at::timestamptz,
+       array[pg_temp.id(v.person)]
+from (values ('a', 'org_a', 'loc_a1', 'p_staff_a1', '2030-01-08 08:00-05'),
+             ('b', 'org_b', 'loc_b1', 'p_staff_b1', '2030-01-08 08:00-07')) v (k, org, loc, person, at);
+insert into public.checklist_runs (id, organization_id, location_id, assignment_id, template_version_id, due_at, opens_at, status, missed_at)
+select pg_temp.id('cr_missed_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('ca_' || v.k), pg_temp.id('fv_' || v.k),
+       v.due::timestamptz, v.due::timestamptz - interval '60 minutes', 'missed', v.due::timestamptz + interval '61 minutes'
+from (values ('a', 'org_a', 'loc_a1', '2026-01-06 09:00-05'), ('b', 'org_b', 'loc_b1', '2026-01-06 09:00-07')) v (k, org, loc, due);
+insert into public.checklist_missed_alerts (id, organization_id, location_id, run_id, due_at, on_duty_person_ids)
+select pg_temp.id('cma_' || v.k), r.organization_id, r.location_id, r.id, r.due_at, array[pg_temp.id(v.person)]
+from (values ('a', 'p_staff_a1'), ('b', 'p_staff_b1')) v (k, person) join public.checklist_runs r on r.id = pg_temp.id('cr_missed_' || v.k);
+-- END PHASE 11 ROWS
+
 
 -- BEGIN GENERIC HELPERS: byte-identical in every file that uses them (020, 090).
 -- where-clause selecting one organization's rows (organizations has no organization_id: its id is the org)
@@ -897,6 +952,12 @@ insert into public.availability (id, organization_id, person_id, day_of_week, st
 values (pg_temp.id('avail_m'), pg_temp.id('org_a'), pg_temp.id('p_orgadmin_a'), 3, time '08:00', time '12:00', 'preferred');
 insert into public.time_off_requests (id, organization_id, person_id, starts_on, ends_on) values
   (pg_temp.id('to_m'), pg_temp.id('org_a'), pg_temp.id('p_orgadmin_a'), current_date + 90, current_date + 91);
+-- Phase 8: 11:00 local time at loc_a1 on the Monday p_weeks weeks ahead.
+create function pg_temp.req_at(p_weeks int) returns timestamptz language sql stable as $f$
+  select (date_trunc('week', now() at time zone l.timezone) + make_interval(weeks => p_weeks, hours => 11)) at time zone l.timezone
+  from public.locations l where l.id = pg_temp.id('loc_a1')
+$f$;
+grant execute on function pg_temp.req_at(int) to public;
 create temp table cases (n int primary key, fn text, expr text, e1 text, e2 text);
 grant all on cases to public;
 insert into cases values
@@ -1158,7 +1219,36 @@ insert into cases values
   (225, 'confirm_import_removal',      $$public.confirm_import_removal(pg_temp.id('isrc_a'), 10)$$, '^ERR 42501$', '^ERR 55000$'),
   (226, 'start_import_run',            $$public.start_import_run(pg_temp.id('isrc_a'), 'manual') ->> 'status'$$, '^ERR 42501$', '^started$'),
   (227, 'import_schedule_status',      $$(select count(*) from public.import_schedule_status(pg_temp.id('loc_a1')))$$, '^ERR 42501$', '^2$'),
-  (228, 'set_import_source_status',    $$public.set_import_source_status(pg_temp.id('isrc_a'), 'paused')$$, '^ERR 42501$', '^$');
+  (228, 'set_import_source_status',    $$public.set_import_source_status(pg_temp.id('isrc_a'), 'paused')$$, '^ERR 42501$', '^$'),
+  -- Phase 8 (20261225000100): drag moves, public titles, public links (the org admin is a facility_schedule admin; the Phase
+  -- 5a rows: booking bk_a in series bser_a, in 2030). move_booking at aal2 gets past the permission check to update_booking's
+  -- field rules (22023: 2030 is more than 2 years ahead), like the photo rows above.
+  (229, 'move_booking',                 $$public.move_booking(pg_temp.id('bk_a'), pg_temp.id('space_a1'), '2030-01-08 10:00-05', '2030-01-08 11:00-05')$$, '^ERR 42501$', '^ERR 22023$'),
+  (230, 'set_booking_public_title',     $$public.set_booking_public_title(pg_temp.id('bk_a'), 'Matrix public')$$, '^ERR 42501$', '^$'),
+  (231, 'set_booking_series_public_title', $$public.set_booking_series_public_title(pg_temp.id('bser_a'), 'Matrix public')$$, '^ERR 42501$', '^[0-9]+$'),
+  (232, 'issue_public_link',            $$public.issue_public_link(pg_temp.id('loc_a1'), 'feed')$$, '^ERR 42501$', '^[A-Za-z0-9_-]{43}$'),
+  (233, 'set_public_link_options',      $$public.set_public_link_options(pg_temp.id('loc_a1'), 'feed', false, 14)$$, '^ERR 42501$', '^$'),
+  (234, 'turn_off_public_link',         $$public.turn_off_public_link(pg_temp.id('loc_a1'), 'feed')$$, '^ERR 42501$', '^$'),
+  -- Phase 8 (20261225000200): booking requests and the waitlist (the org admin is a facility_schedule admin; the Phase 8 rows:
+  -- request breq_a by staff, the waitlist entry bwl_a; pg_temp.req_at(n) is 11:00 local on the Monday n weeks ahead, inside
+  -- the pool's Monday hours). 235 and 236 ask, 237 withdraws the second, 238 approves the first, 239 declines staff's request,
+  -- 241 waits for the booking 238 made.
+  (235, 'request_booking',             $$public.request_booking(pg_temp.id('loc_a1'), pg_temp.id('space_a1_lane'), 'Matrix request', 'rental', pg_temp.req_at(3), pg_temp.req_at(3) + interval '1 hour', gen_random_uuid())$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
+  (236, 'request_booking',             $$public.request_booking(pg_temp.id('loc_a1'), pg_temp.id('space_a1_lane'), 'Matrix request 2', 'rental', pg_temp.req_at(4), pg_temp.req_at(4) + interval '1 hour', gen_random_uuid())$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
+  (237, 'withdraw_booking_request',    $$public.withdraw_booking_request((select r.id from public.booking_requests r where r.title = 'Matrix request 2'))$$, '^ERR 42501$', '^$'),
+  (238, 'approve_booking_request',     $$public.approve_booking_request((select r.id from public.booking_requests r where r.title = 'Matrix request'))$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
+  (239, 'decline_booking_request',     $$public.decline_booking_request(pg_temp.id('breq_a'), 'Pool closed for a meet')$$, '^ERR 42501$', '^$'),
+  (240, 'booking_request_contact',     $$(select count(*) from public.booking_request_contact(pg_temp.id('breq_a')))$$, '^ERR 42501$', '^1$'),
+  (241, 'join_booking_waitlist',       $$public.join_booking_waitlist(pg_temp.id('loc_a1'), pg_temp.id('space_a1_lane'), pg_temp.req_at(3), pg_temp.req_at(3) + interval '1 hour', gen_random_uuid())$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
+  (242, 'leave_booking_waitlist',      $$public.leave_booking_waitlist((select w.id from public.booking_waitlist_entries w where w.person_id = pg_temp.id('p_orgadmin_a')))$$, '^ERR 42501$', '^$'),
+  -- Phase 11 (20261225000300): readings (the org admin is a readings admin at A1; the Phase 11 rows: reading type rt_a)
+  (243, 'save_reading_type',           $$public.save_reading_type(pg_temp.id('loc_a1'), 'Matrix reading', 'ppm', 1, 3, 1, 'none', null, null, null, null, null, 30)$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
+  (244, 'set_reading_type_status',     $$public.set_reading_type_status((select t.id from public.reading_types t where t.name = 'Matrix reading'), 'draft')$$, '^ERR 42501$', '^$'),
+  (245, 'archive_reading_type',        $$public.archive_reading_type((select t.id from public.reading_types t where t.name = 'Matrix reading'))$$, '^ERR 42501$', '^$'),
+  (246, 'apply_starter_reading_types', $$public.apply_starter_reading_types(pg_temp.id('loc_a1'), array['food_cooler'])$$, '^ERR 42501$', '^\{[0-9a-f-]{36}\}$'),
+  (247, 'record_reading',              $$public.record_reading(pg_temp.id('rt_a'), 5, gen_random_uuid())$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
+  (248, 'readings_day',                $$(select count(*) from public.readings_day(pg_temp.id('loc_a1'), current_date))$$, '^ERR 42501$', '^[0-9]+$'),
+  (249, 'missed_logs_day',             $$(select count(*) from public.missed_logs_day(pg_temp.id('loc_a1'), current_date))$$, '^ERR 42501$', '^[0-9]+$');
 -- bk_mx: a booking of the lane at A1 (far future) with a charge for cust_a and a price by hand, on no invoice (owner rights).
 insert into public.bookings (id, organization_id, location_id, space_id, title, kind, start_at, end_at, created_by_person_id,
                              client_submission_id)

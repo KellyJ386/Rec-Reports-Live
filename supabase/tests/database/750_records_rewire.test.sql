@@ -187,8 +187,8 @@ grant execute on function pg_temp.n(text) to public;
 -- ===========================================================================
 -- 1. Write limits: every lane's rows
 -- ===========================================================================
-select is((select count(*)::int from private.write_limits()), 62, 'write_limits has the 62 rows of every lane');
-select is((select count(distinct action)::int from private.write_limits()), 62, 'no action is listed twice');
+select is((select count(*)::int from private.write_limits()), 68, 'write_limits has the 62 rows of every lane, and the six of Phase 8 and 11 (20261225000200, 20261225000300)');
+select is((select count(distinct action)::int from private.write_limits()), 68, 'no action is listed twice');
 select is((select array_agg(action || ' ' || max_hits || '/' || window_seconds order by action collate "C") from private.write_limits()
            where action in ('time_clock_settings', 'timesheet_review', 'time_clock_pin', 'time_clock_kiosk_admin',
                             'document_edit', 'document_upload', 'billing_config', 'invoice_edit', 'invoice_issue',
@@ -215,8 +215,9 @@ select is((select array_agg(n order by o) from pg_proc p,
         'accidents_waiting', 'pending_time_off', 'pending_swaps_and_claims', 'handoffs_unread_by_me', 'over_capacity_today',
         'coverage_gaps_48h', 'open_urgent_requests', 'overdue_work_orders', 'no_shows_today', 'open_punches_over_16h',
         'audit_destruction_pending', 'qualifications_expiring_30d', 'documents_expiring_30d',
-        'overdue_invoices', 'unpriced_bookings', 'import_sources_failing']::text[],
-  'admin_attention returns 21 counts: the 15 earlier ones, then records, billing and lane 10');
+        'overdue_invoices', 'unpriced_bookings', 'import_sources_failing',
+        'out_of_range_readings_today', 'missed_readings_today']::text[],
+  'admin_attention returns 23 counts: the 15 earlier ones, then records, billing and lane 10, then readings (20261225000300)');
 select is((select prosecdef from pg_proc where oid = 'public.admin_attention(uuid)'::regprocedure), true,
   'admin_attention is still SECURITY DEFINER');
 select ok(has_function_privilege('authenticated', 'public.admin_attention(uuid)', 'execute')
@@ -282,16 +283,16 @@ begin
 end $f$;
 select pg_temp.set_secret('rec_reports_app_url', 'https://rec.example.com');
 select pg_temp.set_secret('rec_reports_cron_secret', repeat('s', 40));
-select matches(private.install_job_schedule(), '^scheduled 13 jobs: ', 'the installer schedules thirteen jobs');
+select matches(private.install_job_schedule(), '^scheduled 14 jobs: ', 'the installer schedules fourteen jobs (readings since 20261225000300)');
 select is((select array_agg(jobname || ' ' || schedule order by jobname collate "C") from cron.job),
   array['rec-reports-billing 10 7 * * *', 'rec-reports-checklists 4-59/15 * * * *', 'rec-reports-coverage 9-59/15 * * * *',
         'rec-reports-deliver-notifications 1-59/5 * * * *', 'rec-reports-drain-outbox */5 * * * *', 'rec-reports-maintenance 11 * * * *',
-        'rec-reports-records 30 10 * * *', 'rec-reports-report-emails 5 11 * * *', 'rec-reports-retention 23 7 * * *',
+        'rec-reports-readings 3-59/15 * * * *', 'rec-reports-records 30 10 * * *', 'rec-reports-report-emails 5 11 * * *', 'rec-reports-retention 23 7 * * *',
         'rec-reports-schedule-imports 37 * * * *', 'rec-reports-task-overdue 2-59/15 * * * *', 'rec-reports-time-clock 13-59/15 * * * *',
         'rec-reports-uncovered-shifts 7-59/15 * * * *'],
   'every lane''s job, each on its own schedule (records, billing and imports included)');
 select is((select count(*)::int from cron.job
-           where strpos(command, '/api/cron/' || substr(jobname, length('rec-reports-') + 1) || '''') > 0), 13,
+           where strpos(command, '/api/cron/' || substr(jobname, length('rec-reports-') + 1) || '''') > 0), 14,
   'each job calls the /api/cron route of its own name');
 select ok(not has_function_privilege('service_role', 'private.install_job_schedule()', 'execute')
           and not has_function_privilege('authenticated', 'private.install_job_schedule()', 'execute'),

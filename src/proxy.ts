@@ -7,6 +7,7 @@ import {
   activityCookieOptions,
   classifyActivity,
   idleVerdict,
+  isPublicViewPath,
   needsAdminTierLookup,
   signActivity,
   stampsActivity,
@@ -23,11 +24,14 @@ import { getSessionSecret } from '@/lib/env';
  * go on, no lookup. Stale, missing or invalid: look up whether the session holds admin-tier
  * access; if so sign out and send the person to /sign-in, otherwise re-stamp. Every matched
  * request counts as activity, including page prefetches, except /api/offline-sync
- * (stampsActivity).
+ * (stampsActivity). The public views return before any of this (isPublicViewPath).
  */
 export async function proxy(request: NextRequest) {
-  const session = await updateSession(request);
   const { pathname, search } = request.nextUrl;
+  // The public views (/p/, /board/, /feeds/) never touch auth cookies: a lobby board left open in
+  // an admin's browser neither refreshes nor ends that session, and never redirects to sign-in.
+  if (isPublicViewPath(pathname)) return NextResponse.next();
+  const session = await updateSession(request);
 
   let stamp: string | null = null;
   if (session.userId) {

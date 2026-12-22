@@ -27,9 +27,9 @@ const hasRoute = (name: string) =>
   existsSync(path.join(root, 'src', 'app', 'api', 'cron', name, 'route.ts'));
 
 describe('scheduled job paths', () => {
-  it('finds the thirteen scheduled jobs and their thirteen daily backups (retention, records, report emails since 20261222000600; billing since 20261223000100; schedule imports since 20261224000100)', () => {
-    expect(scheduled.size).toBeGreaterThanOrEqual(13);
-    expect(backups.size).toBe(13);
+  it('finds the fourteen scheduled jobs and their fourteen daily backups (retention, records, report emails since 20261222000600; billing since 20261223000100; schedule imports since 20261224000100; readings since 20261225000300)', () => {
+    expect(scheduled.size).toBeGreaterThanOrEqual(14);
+    expect(backups.size).toBe(14);
   });
 
   it('has a route for every path the database schedules', () => {

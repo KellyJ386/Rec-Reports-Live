@@ -42,6 +42,8 @@ describe('getAdminAttention', () => {
           overdue_invoices: 3,
           unpriced_bookings: null,
           import_sources_failing: 2,
+          out_of_range_readings_today: 3,
+          missed_readings_today: null,
         },
       ],
       error: null,
@@ -65,6 +67,8 @@ describe('getAdminAttention', () => {
       overdue_invoices: 3,
       unpriced_bookings: null,
       import_sources_failing: 2,
+      out_of_range_readings_today: 3,
+      missed_readings_today: null,
     });
   });
 

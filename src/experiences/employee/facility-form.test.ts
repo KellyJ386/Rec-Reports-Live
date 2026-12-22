@@ -1,4 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+
+// The scheduling index reaches the public schedule service, whose anon client is server-only.
+vi.mock('server-only', () => ({}));
 import {
   blankToNull,
   parseDays,
@@ -6,6 +9,7 @@ import {
   readCommon,
   readId,
   readOneOff,
+  readPublicTitle,
   readSearchRange,
   readWeekly,
   type Fields,
@@ -170,5 +174,18 @@ describe('readSearchRange and readId', () => {
       '11111111-1111-4111-8111-111111111111',
     );
     expect(readId(fields({ id: 'nope' }), 'id')).toBeNull();
+  });
+});
+
+describe('readPublicTitle', () => {
+  it('blank is none, trimmed otherwise, refuses long names and card numbers', () => {
+    expect(readPublicTitle(fields({}))).toEqual({ ok: true, value: null });
+    expect(readPublicTitle(fields({ public_title: '  ' }))).toEqual({ ok: true, value: null });
+    expect(readPublicTitle(fields({ public_title: ' Open gym ' }))).toEqual({
+      ok: true,
+      value: 'Open gym',
+    });
+    expect(readPublicTitle(fields({ public_title: 'x'.repeat(81) })).ok).toBe(false);
+    expect(readPublicTitle(fields({ public_title: '4111 1111 1111 1111' })).ok).toBe(false);
   });
 });

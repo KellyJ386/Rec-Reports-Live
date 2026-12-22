@@ -56,6 +56,17 @@ const SPECS: readonly Spec[] = [
     path: '/app/admin/maintenance',
     params: { tab: 'orders', overdue: '1' },
   },
+  {
+    key: 'out_of_range_readings_today',
+    label: 'Readings out of range today',
+    path: '/app/admin/readings',
+  },
+  {
+    key: 'missed_readings_today',
+    label: 'Missed readings today',
+    path: '/app/admin/readings',
+    params: { view: 'missed' },
+  },
   { key: 'no_shows_today', label: 'No-shows today', path: '/app/admin/time' },
   {
     key: 'open_punches_over_16h',

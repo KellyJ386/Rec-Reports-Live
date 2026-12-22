@@ -37,6 +37,7 @@ const NO_ADMIN: AdminAccess = {
   canReportEmails: false,
   canBilling: false,
   canBillingAdmin: false,
+  canReadings: false,
 };
 
 const staffWith = (flags: Partial<StaffAccess>): StaffAccess => ({ ...NO_STAFF_ACCESS, ...flags });

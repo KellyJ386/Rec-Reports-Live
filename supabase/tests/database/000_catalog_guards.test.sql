@@ -19,7 +19,7 @@
 begin;
 -- Needed by `supabase test db` (a no-op if pgTAP is already there, as in scripts/db/test-local.sh).
 create extension if not exists pgtap with schema extensions;
-select plan(42);
+select plan(43);
 
 -- Guarded objects: ordinary relations and functions in public/private that do
 -- not belong to an extension.
@@ -262,8 +262,11 @@ select is((select coalesce(string_agg(n.nspname || '.' || c.relname, ', ' order 
 select is((select coalesce(string_agg(g.sig || ' [owner ' || p.proowner::regrole::text || ', acl ' || coalesce(p.proacl::text, 'default') || ']', ', ' order by g.sig), '')
            from gf g join pg_proc p on p.oid = g.oid where has_function_privilege('anon', g.oid, 'execute')
              and not (g.nspname = 'public' and g.proname in ('kiosk_roster', 'kiosk_check', 'kiosk_clock_in', 'kiosk_clock_out')
-                      and p.prosecdef)),
-  '', 'anon (and PUBLIC through it) cannot execute any function in public or private, except the kiosk functions');
+                      and p.prosecdef)
+             -- Phase 8 (20261225000100): the one other function anon may call. It takes a link token, compares only its
+             -- SHA-256, returns only public columns and is rate-limited per token (901). Add nothing here lightly.
+             and g.sig <> 'public_facility_schedule(text,text,uuid)'),
+  '', 'anon (and PUBLIC through it) cannot execute any function in public or private, except the kiosk functions and public_facility_schedule');
 select is((select string_agg(g.sig, ', ' order by g.sig) from gf g
            where g.nspname = 'public' and g.proname in ('kiosk_roster', 'kiosk_check', 'kiosk_clock_in', 'kiosk_clock_out')
              and g.prosecdef and has_function_privilege('anon', g.oid, 'execute')
@@ -271,6 +274,14 @@ select is((select string_agg(g.sig, ', ' order by g.sig) from gf g
              and not has_function_privilege('service_role', g.oid, 'execute')),
   'kiosk_check(text,uuid,text), kiosk_clock_in(text,uuid,text,uuid), kiosk_clock_out(text,uuid,text,uuid,integer,uuid), kiosk_roster(text)',
   'the kiosk functions are SECURITY DEFINER and executable by anon only (not authenticated, not service_role)');
+select is((select coalesce(string_agg(p.oid::regprocedure::text || ' secdef=' || p.prosecdef || ' path=' || coalesce(array_to_string(p.proconfig, ','), ''), ', '), '')
+           from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+           where n.nspname in ('public', 'private') and has_function_privilege('anon', p.oid, 'execute')
+             and not (n.nspname = 'public' and p.proname in ('kiosk_roster', 'kiosk_check', 'kiosk_clock_in', 'kiosk_clock_out'))
+             and not (p.oid = 'public.public_facility_schedule(text, text, uuid)'::regprocedure
+                      and p.prosecdef and p.proconfig = array['search_path=""']
+                      and not has_function_privilege('public', p.oid, 'execute'))),
+  '', 'the Phase 8 anon exception is exactly public_facility_schedule: SECURITY DEFINER, search_path empty, not through PUBLIC');
 
 select is((select coalesce(string_agg(g.nspname || '.' || g.relname, ', ' order by g.relname), '') from gt g
            join pg_class c on c.oid = g.oid, aclexplode(coalesce(c.relacl, acldefault('r', c.relowner))) a
@@ -378,6 +389,11 @@ select is((select coalesce(string_agg(sig, ', ' order by sig), '') from gf
                                  -- its body; clock_in / clock_out act on the caller's own punches only; the two fixes
                                  -- refuse the caller's own punches; my_punches reads the caller's own punches only
                                  'clock_in', 'clock_out', 'admin_fix_punch', 'admin_add_punch', 'time_clock_day', 'my_punches', 'my_open_punch',
+                                 -- Phase 11 (readings, 20261225000300): each checks sign-in and the readings level at the row's
+                                 -- own location in its body; record_reading acts as the caller only; missed_logs_day needs
+                                 -- readings or checklists admin there
+                                 'save_reading_type', 'set_reading_type_status', 'archive_reading_type',
+                                 'apply_starter_reading_types', 'record_reading', 'readings_day', 'missed_logs_day',
                                  -- Slice 4d (photos and the report PDF, 20261214000100): each checks sign-in and the
                                  -- incidents / accidents / maintenance level in its body; finish_* only for the uploader;
                                  -- open_incident_photo audits every accident photo; record_incident_export audits
@@ -430,7 +446,20 @@ select is((select coalesce(string_agg(sig, ', ' order by sig), '') from gf
                                  -- is ever returned; start_import_run refuses 'cron' from a signed-in caller
                                  'save_import_source', 'set_import_source_secret', 'set_import_source_status', 'save_import_place_rule',
                                  'delete_import_place_rule', 'save_import_kind_rule', 'delete_import_kind_rule',
-                                 'confirm_import_removal', 'start_import_run', 'import_schedule_status')),
+                                 'confirm_import_removal', 'start_import_run', 'import_schedule_status',
+                                 -- Phase 8 (public schedule and feeds, 20261225000100): move_booking runs update_booking
+                                 -- (facility_schedule edit); the public titles: facility_schedule edit; the link RPCs:
+                                 -- facility_schedule admin
+                                 'move_booking', 'set_booking_public_title', 'set_booking_series_public_title',
+                                 'issue_public_link', 'turn_off_public_link', 'set_public_link_options',
+                                 -- BEGIN PHASE 8 REQUESTS (20261225000200): each checks sign-in and the facility_schedule
+                                 -- level on the row's own location in its body; withdraw / leave act on the caller's own
+                                 -- rows only; approve books through create_booking; the contact only for editors
+                                 'request_booking', 'approve_booking_request', 'decline_booking_request',
+                                 'withdraw_booking_request', 'booking_request_contact', 'join_booking_waitlist',
+                                 'leave_booking_waitlist'
+                                 -- END PHASE 8 REQUESTS
+                                 )),
   '', 'only the reviewed SECURITY DEFINER functions in public are callable by authenticated through /rpc (add new ones here on purpose)');
 
 select is((select coalesce(string_agg(x, ', '), '') from unnest(array[
@@ -481,6 +510,9 @@ select is((select coalesce(string_agg(x, ', '), '') from unnest(array[
              'save_maintenance_plan', 'archive_maintenance_plan', 'booking_space_warnings',
              -- Phase 5c (20261213000100)
              'clock_in', 'clock_out', 'admin_fix_punch', 'admin_add_punch', 'time_clock_day', 'my_punches', 'my_open_punch',
+             -- Phase 11 (20261225000300)
+             'save_reading_type', 'set_reading_type_status', 'archive_reading_type',
+             'apply_starter_reading_types', 'record_reading', 'readings_day', 'missed_logs_day',
              -- Slice 4d (20261214000100)
              'begin_incident_photo', 'finish_incident_photo', 'open_incident_photo', 'remove_incident_photo',
              'record_incident_export', 'begin_work_order_photo', 'finish_work_order_photo',
@@ -517,7 +549,10 @@ select is((select coalesce(string_agg(x, ', '), '') from unnest(array[
              -- Lane 10 (20261224000100)
              'save_import_source', 'set_import_source_secret', 'set_import_source_status', 'save_import_place_rule',
              'delete_import_place_rule', 'save_import_kind_rule', 'delete_import_kind_rule',
-             'confirm_import_removal', 'start_import_run', 'import_schedule_status']) x
+             'confirm_import_removal', 'start_import_run', 'import_schedule_status',
+             -- Phase 8 requests (20261225000200)
+             'request_booking', 'approve_booking_request', 'decline_booking_request', 'withdraw_booking_request',
+             'booking_request_contact', 'join_booking_waitlist', 'leave_booking_waitlist']) x
            where not exists (select 1 from gf where gf.nspname = 'public' and gf.proname = x and gf.prosecdef)),
   '', 'the /rpc allowlist has no stale entries');
 
@@ -599,7 +634,12 @@ insert into svc_only values
   -- Billing (20261223000100): the contract-invoice job (drafts only; ids and amounts in its events)
   ('public', 'make_contract_invoices'),
   -- Billing review fixes (20261223000100, L5): the locations the job visits, one call per location
-  ('public', 'billing_job_locations');
+  ('public', 'billing_job_locations'),
+  -- Phase 8 requests (20261225000200): booking request and waitlist notification lookups (ids, place and times only)
+  ('public', 'worker_booking_request_for_event'), ('public', 'worker_booking_request_recipients'),
+  ('public', 'worker_waitlist_recipients'),
+  -- Phase 11 (20261225000300): the missed-log watch and the notification lookups (ids, place and times only)
+  ('public', 'flag_missed_readings'), ('public', 'worker_reading_for_event'), ('public', 'worker_reading_recipients');
 
 select is((select coalesce(string_agg(g.sig, ', ' order by g.sig), '') from gf g
            join svc_only s on s.schema_name = g.nspname and s.proname = g.proname

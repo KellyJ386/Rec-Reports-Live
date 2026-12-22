@@ -248,6 +248,8 @@ export type AdminAttention = {
   overdue_invoices: number | null;
   unpriced_bookings: number | null;
   import_sources_failing: number | null;
+  out_of_range_readings_today: number | null;
+  missed_readings_today: number | null;
 };
 
 export async function getAdminAttention(locationId: string): Promise<Result<AdminAttention>> {
@@ -280,6 +282,8 @@ export async function getAdminAttention(locationId: string): Promise<Result<Admi
     overdue_invoices: num(row.overdue_invoices),
     unpriced_bookings: num(row.unpriced_bookings),
     import_sources_failing: num(row.import_sources_failing),
+    out_of_range_readings_today: num(row.out_of_range_readings_today),
+    missed_readings_today: num(row.missed_readings_today),
   });
 }
 
@@ -306,5 +310,7 @@ export function emptyAttention(): AdminAttention {
     overdue_invoices: null,
     unpriced_bookings: null,
     import_sources_failing: null,
+    out_of_range_readings_today: null,
+    missed_readings_today: null,
   };
 }

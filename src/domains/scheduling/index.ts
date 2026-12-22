@@ -7,6 +7,10 @@
 export * from './schemas';
 export * from './logic';
 export * from './month';
+export * from './public-links';
+export * from './ics';
+export { getPublicSchedule } from './public-service';
+export type { PublicRead } from './public-service';
 export {
   archiveBookingTaskTemplate,
   archiveCoverageRule,
@@ -19,6 +23,13 @@ export {
   getBooking,
   getBookingContact,
   getSeries,
+  issuePublicLink,
+  listPublicLinks,
+  moveBooking,
+  setBookingPublicTitle,
+  setPublicLinkOptions,
+  setSeriesPublicTitle,
+  turnOffPublicLink,
   listBookingTaskTemplates,
   listBookings,
   listCoverageRules,
@@ -33,6 +44,7 @@ export type {
   CoverageGap,
   CoverageRuleRow,
   FreeSpace,
+  PublicLinkRow,
   SeriesRow,
   TaskTemplateRow,
 } from './service';
@@ -52,3 +64,32 @@ export {
 } from './worker/handlers';
 export { createBookingPort } from './worker/supabase-ports';
 export type { BookingNotifier, BookingPlace, BookingPort, CoverageRecipient } from './worker/types';
+
+// Booking requests and the waitlist (Phase 8, 20261225000200).
+export * from './requests';
+export {
+  approveBookingRequest,
+  declineBookingRequest,
+  getBookingRequest,
+  getBookingRequestContact,
+  joinWaitlist,
+  leaveWaitlist,
+  listMyBookingRequests,
+  listMyWaitlist,
+  listPendingBookingRequests,
+  requestBooking,
+  withdrawBookingRequest,
+} from './requests-service';
+export type { BookingRequestRow, BookingRequestContact, WaitlistRow } from './requests-service';
+export {
+  BOOKING_REQUEST_EVENT_TYPES,
+  REQUEST_HANDLER_NAME,
+  REQUEST_KINDS,
+  WAITLIST_HANDLER_NAME,
+  WAITLIST_KIND,
+  createBookingRequestHandlers,
+  createRequestNotifyHandler,
+  createWaitlistNotifyHandler,
+} from './worker/request-handlers';
+export { createBookingRequestPort } from './worker/request-ports';
+export type { RequestPort, RequestRecipient, WaitlistRecipient } from './worker/request-types';

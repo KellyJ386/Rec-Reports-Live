@@ -48,6 +48,8 @@ export const MODULE_KEYS = [
   'documents',
   'reports',
   'billing',
+  // Phase 11 (20261225000300)
+  'readings',
 ] as const;
 export const moduleKeySchema = z.enum(MODULE_KEYS);
 

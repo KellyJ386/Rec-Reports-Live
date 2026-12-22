@@ -1,4 +1,4 @@
--- ADR-0007: the background job installer (20261207000100; fifth job rec-reports-checklists since 20261208000100; sixth job rec-reports-coverage since 20261211000100; seventh job rec-reports-maintenance, hourly, since 20261212000100; eighth job rec-reports-time-clock since 20261213000100; ninth to eleventh, daily, rec-reports-retention, rec-reports-records and rec-reports-report-emails since 20261222000600; twelfth job rec-reports-billing, daily, since 20261223000100; thirteenth job rec-reports-schedule-imports, hourly, since 20261224000100).
+-- ADR-0007: the background job installer (20261207000100; fifth job rec-reports-checklists since 20261208000100; sixth job rec-reports-coverage since 20261211000100; seventh job rec-reports-maintenance, hourly, since 20261212000100; eighth job rec-reports-time-clock since 20261213000100; ninth to eleventh, daily, rec-reports-retention, rec-reports-records and rec-reports-report-emails since 20261222000600; twelfth job rec-reports-billing, daily, since 20261223000100; thirteenth job rec-reports-schedule-imports, hourly, since 20261224000100; fourteenth job rec-reports-readings since 20261225000300).
 -- The test databases have no pg_cron, pg_net or Vault, so this checks the refusals and the
 -- grants. The installer's happy path runs once on the hosted project, by hand.
 begin;
@@ -57,16 +57,16 @@ select pg_temp.set_secret('rec_reports_app_url', 'https://rec.example.com');
 select throws_ok('select private.install_job_schedule()', '22023', null, 'a secret under 32 characters is refused');
 select pg_temp.set_secret('rec_reports_cron_secret', repeat('s', 40));
 select is(private.install_job_schedule(),
-  'scheduled 13 jobs: rec-reports-drain-outbox, rec-reports-deliver-notifications, rec-reports-task-overdue, rec-reports-uncovered-shifts, rec-reports-checklists, rec-reports-coverage, rec-reports-maintenance, rec-reports-time-clock, rec-reports-retention, rec-reports-records, rec-reports-report-emails, rec-reports-billing, rec-reports-schedule-imports',
-  'with both secrets stored it schedules the thirteen jobs (20261208000100 added rec-reports-checklists, 20261211000100 rec-reports-coverage, 20261212000100 rec-reports-maintenance, 20261213000100 rec-reports-time-clock, 20261222000600 rec-reports-retention, rec-reports-records and rec-reports-report-emails, 20261223000100 rec-reports-billing, 20261224000100 rec-reports-schedule-imports)');
+  'scheduled 14 jobs: rec-reports-drain-outbox, rec-reports-deliver-notifications, rec-reports-task-overdue, rec-reports-uncovered-shifts, rec-reports-checklists, rec-reports-coverage, rec-reports-maintenance, rec-reports-time-clock, rec-reports-retention, rec-reports-records, rec-reports-report-emails, rec-reports-billing, rec-reports-schedule-imports, rec-reports-readings',
+  'with both secrets stored it schedules the fourteen jobs (20261208000100 added rec-reports-checklists, 20261211000100 rec-reports-coverage, 20261212000100 rec-reports-maintenance, 20261213000100 rec-reports-time-clock, 20261222000600 rec-reports-retention, rec-reports-records and rec-reports-report-emails, 20261223000100 rec-reports-billing, 20261224000100 rec-reports-schedule-imports, 20261225000300 rec-reports-readings)');
 select is(private.install_job_schedule(),
-  'scheduled 13 jobs: rec-reports-drain-outbox, rec-reports-deliver-notifications, rec-reports-task-overdue, rec-reports-uncovered-shifts, rec-reports-checklists, rec-reports-coverage, rec-reports-maintenance, rec-reports-time-clock, rec-reports-retention, rec-reports-records, rec-reports-report-emails, rec-reports-billing, rec-reports-schedule-imports',
+  'scheduled 14 jobs: rec-reports-drain-outbox, rec-reports-deliver-notifications, rec-reports-task-overdue, rec-reports-uncovered-shifts, rec-reports-checklists, rec-reports-coverage, rec-reports-maintenance, rec-reports-time-clock, rec-reports-retention, rec-reports-records, rec-reports-report-emails, rec-reports-billing, rec-reports-schedule-imports, rec-reports-readings',
   'running it again is safe');
 select is((select array_agg(jobname || ' ' || schedule order by jobname) from cron.job),
   array['rec-reports-billing 10 7 * * *', 'rec-reports-checklists 4-59/15 * * * *', 'rec-reports-coverage 9-59/15 * * * *', 'rec-reports-deliver-notifications 1-59/5 * * * *', 'rec-reports-drain-outbox */5 * * * *',
-        'rec-reports-maintenance 11 * * * *', 'rec-reports-records 30 10 * * *', 'rec-reports-report-emails 5 11 * * *', 'rec-reports-retention 23 7 * * *',
+        'rec-reports-maintenance 11 * * * *', 'rec-reports-readings 3-59/15 * * * *', 'rec-reports-records 30 10 * * *', 'rec-reports-report-emails 5 11 * * *', 'rec-reports-retention 23 7 * * *',
         'rec-reports-schedule-imports 37 * * * *', 'rec-reports-task-overdue 2-59/15 * * * *', 'rec-reports-time-clock 13-59/15 * * * *', 'rec-reports-uncovered-shifts 7-59/15 * * * *'],
-  'and leaves exactly thirteen jobs, on the 5- and 15-minute cadence, two hourly and four daily, staggered');
+  'and leaves exactly fourteen jobs, on the 5- and 15-minute cadence, two hourly and four daily, staggered');
 select ok(not exists (select 1 from cron.job where command like '%' || repeat('s', 40) || '%')
           and (select bool_and(command like '%vault.decrypted_secrets%' and command like '%/api/cron/%') from cron.job),
   'the secret is not written into the job; each run reads it from Vault and calls its /api/cron route');

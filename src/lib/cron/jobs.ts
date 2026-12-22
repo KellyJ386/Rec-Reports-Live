@@ -33,10 +33,16 @@ import { createIncidentHandlers, createIncidentPort } from '@/domains/incidents'
 import { createHandoffHandlers, createHandoffPort } from '@/domains/daily-log';
 import { createOverCapacityHandlers, createOverCapacityPort } from '@/domains/headcounts';
 import { createChecklistPort, runChecklistSweep } from '@/domains/checklists';
-import { createBookingHandlers, createBookingPort } from '@/domains/scheduling';
+import {
+  createBookingHandlers,
+  createBookingPort,
+  createBookingRequestHandlers,
+  createBookingRequestPort,
+} from '@/domains/scheduling';
 import { createMaintenanceHandlers, createMaintenancePort } from '@/domains/maintenance';
 import { runContractInvoices } from '@/domains/billing';
 import { createTimeClockHandlers, createTimeClockPort } from '@/domains/time-clock';
+import { createReadingsHandlers, createReadingsPort } from '@/domains/readings';
 import {
   createAuditDestructionHandlers,
   createAuditDestructionPort,
@@ -64,6 +70,7 @@ import {
   RETENTION_MAX_SECONDS,
   RECORDS_SWEEP_LIMIT,
   REPORT_EMAIL_SWEEP_LIMIT,
+  READINGS_SWEEP_LIMIT,
   SOFT_BUDGET_MS,
   TIME_CLOCK_SWEEP_LIMIT,
   UNCOVERED_WITHIN_HOURS,
@@ -93,6 +100,7 @@ export async function runDrainOutbox(): Promise<CronSummary> {
       ...createHandoffHandlers({ handoffs: createHandoffPort(client), notifier }),
       ...createOverCapacityHandlers({ counts: createOverCapacityPort(client), notifier }),
       ...createBookingHandlers({ bookings: createBookingPort(client), notifier }),
+      ...createBookingRequestHandlers({ requests: createBookingRequestPort(client), notifier }),
       ...createMaintenanceHandlers({ maintenance: createMaintenancePort(client), notifier }),
       ...createTimeClockHandlers({ timeClock: createTimeClockPort(client), notifier }),
       ...createQualificationExpiryHandlers({
@@ -106,6 +114,7 @@ export async function runDrainOutbox(): Promise<CronSummary> {
         notifier,
       }),
       ...createImportHandlers({ imports: createImportAlertPort(client), notifier }),
+      ...createReadingsHandlers({ readings: createReadingsPort(client), notifier }),
     ],
   });
   const summary = await drainOutbox(createOutboxPort(client), registry, {
@@ -260,4 +269,14 @@ export async function runScheduleImports(): Promise<CronSummary> {
  */
 export async function runBilling(): Promise<CronSummary> {
   return runContractInvoices(createAdminClient(), SOFT_BUDGET_MS);
+}
+
+/**
+ * The missed-log watch: emits reading.missed once per expected reading time with no reading in its
+ * grace window, and checklist.missed once per missed checklist run (the checklist sweep marks runs
+ * missed but tells nobody). The drain turns those into notifications.
+ */
+export async function runReadings(): Promise<CronSummary> {
+  const emitted = await createReadingsPort(createAdminClient()).flagMissed(READINGS_SWEEP_LIMIT);
+  return { emitted };
 }

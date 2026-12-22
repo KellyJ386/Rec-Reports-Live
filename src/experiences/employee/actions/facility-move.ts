@@ -1,19 +1,19 @@
 'use server';
 
 // Drag to move or resize a booking in the day view. Called from the browser with four values
-// (booking, space, start, end); everything else comes from the database. The caller needs
-// facility_schedule edit at the booking's location (the same rule as the edit page), and
-// update_booking checks it again with every booking rule (clash, closures, opening hours, space
-// moves, write limits). The contact is read here only to send it back unchanged: it never leaves
-// the server, and nothing here logs a title or a contact.
+// (booking, space, start, end). The caller needs facility_schedule edit at the booking's location
+// (the same rule as the edit page); move_booking checks it again and keeps every other field from
+// the booking row it locks (title, setup, cleanup, contact, public name), then runs update_booking
+// with every booking rule (clash, closures, opening hours, space moves, write limits), never an
+// override. The contact is never read here. Nothing here logs a title.
 import { revalidatePath } from 'next/cache';
 import { requireModulePermission } from '@/lib/auth';
 import { hasPermission } from '@/experiences/admin/access';
 import { activeOrgId, BAD_ID } from '@/experiences/admin/actions/helpers';
 import { currentTimeMs } from '@/experiences/employee/clock';
-import { getBooking, getBookingContact, updateBooking } from '@/domains/scheduling';
+import { getBooking, moveBooking } from '@/domains/scheduling';
 import { DENIED_ERROR } from '@/lib/db-errors';
-import { buildMoveUpdate, moveRefusal, parseMove, type MoveResult } from '../facility-move';
+import { moveRefusal, parseMove, type MoveResult } from '../facility-move';
 
 export async function moveBookingAction(input: unknown): Promise<MoveResult> {
   const move = parseMove(input);
@@ -30,11 +30,7 @@ export async function moveBookingAction(input: unknown): Promise<MoveResult> {
   await requireModulePermission(orgId, booking.location_id, 'facility_schedule', 'edit');
   const refused = moveRefusal(booking, currentTimeMs());
   if (refused) return { ok: false, message: refused };
-  const contact = await getBookingContact(booking.id);
-  if (!contact.ok) return { ok: false, message: contact.message };
-  const update = buildMoveUpdate(booking, contact.data, move.value);
-  if (!update.ok) return update;
-  const result = await updateBooking(update.value);
+  const result = await moveBooking(move.value);
   if (!result.ok) return { ok: false, message: result.message };
   revalidatePath('/app/facility', 'layout');
   return { ok: true };
