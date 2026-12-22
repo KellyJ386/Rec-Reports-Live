@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useRef } from 'react';
 import { Icon, type IconName } from './icons';
+import { activeAdminHref, type AdminNavGroup } from '@/experiences/admin/admin-nav';
 
 export type NavLink = { key: string; href: string; label: string; icon: IconName };
 
@@ -26,8 +27,19 @@ export function activeKey(pathname: string, items: readonly NavLink[]): string |
   return best?.key ?? null;
 }
 
-export function SideNav({ items }: { items: NavLink[] }) {
-  const active = activeKey(usePathname(), items);
+export function SideNav({
+  items,
+  adminGroups,
+}: {
+  items: NavLink[];
+  /** In the admin area the side menu becomes the admin menu (Setup, Module admin, System). */
+  adminGroups?: AdminNavGroup[];
+}) {
+  const pathname = usePathname();
+  const active = activeKey(pathname, items);
+  if (adminGroups && adminGroups.length > 0 && /^\/app\/admin(\/|$)/.test(pathname)) {
+    return <AdminSideNav groups={adminGroups} pathname={pathname} />;
+  }
   return (
     <ul className="space-y-0.5">
       {items.map((i) => (
@@ -117,5 +129,49 @@ export function TabBar({ tabs, rest }: { tabs: NavLink[]; rest: NavLink[] }) {
         </li>
       ) : null}
     </ul>
+  );
+}
+
+export function AdminSideNav({ groups, pathname }: { groups: AdminNavGroup[]; pathname: string }) {
+  const here = activeAdminHref(pathname, groups);
+  const row = (href: string, label: string, icon: IconName) => (
+    <Link
+      href={href}
+      aria-current={href === here ? 'page' : undefined}
+      className={`flex min-h-10 items-center gap-3 rounded-xl px-3 text-[0.9375rem] font-medium no-underline ${
+        href === here ? 'bg-brand-soft text-brand' : 'text-ink hover:bg-surface-2'
+      }`}
+    >
+      <Icon name={icon} className="size-[1.125rem]" />
+      {label}
+    </Link>
+  );
+  return (
+    <div className="space-y-5">
+      <ul className="space-y-0.5">
+        <li>
+          <Link
+            href="/app"
+            className="flex min-h-10 items-center gap-2 rounded-xl px-3 text-sm font-semibold text-muted no-underline hover:bg-surface-2"
+          >
+            <Icon name="chevronLeft" className="size-4" />
+            Back to the staff app
+          </Link>
+        </li>
+        <li>{row('/app/admin', 'Admin home', 'home')}</li>
+      </ul>
+      {groups.map((g) => (
+        <div key={g.label}>
+          <p className="mb-1 px-3 text-xs font-bold uppercase tracking-wider text-muted">
+            {g.label}
+          </p>
+          <ul className="space-y-0.5">
+            {g.items.map((i) => (
+              <li key={i.href}>{row(i.href, i.label, i.icon)}</li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </div>
   );
 }

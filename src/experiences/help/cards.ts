@@ -546,7 +546,7 @@ export const HELP_CARDS: readonly HelpCard[] = [
       'Tap "Admin".',
       '"Needs attention" shows counts for one location. Tap a location name to switch.',
       'A red number needs you, such as "Overdue work orders" or "No-shows today". Tap it to go there.',
-      '"All clear." means nothing is waiting for you.',
+      '"All clear at" a location means nothing is waiting for you there.',
     ],
   },
   {
@@ -558,11 +558,11 @@ export const HELP_CARDS: readonly HelpCard[] = [
     needs: [admin('canSchedule')],
     routes: ['/app/admin/schedule'],
     steps: [
-      'Open "Admin", then "Schedule". Pick the "Location" and tap "Show".',
+      'Open Admin, then Staff scheduling. Pick a location and use the arrows to pick the week.',
       'Tap "Start this week". It is a draft: staff do not see it yet.',
-      'Under "Add a shift", pick a "Position" and the times. Tap "Add shift".',
+      'Tap + on the Open shifts row (or "Add shift"), pick a "Position" and the times, and tap "Add shift".',
       'Or add a ready week under "Use a template".',
-      'To put someone on a shift, open "Change this shift", pick the "Person", and tap "Assign".',
+      'The board has a row per person. Tap a shift to open it, pick the "Person", and tap "Assign".',
       'When the week is ready, tap "Publish" and confirm. Everyone on it is told.',
     ],
   },

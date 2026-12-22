@@ -6,6 +6,7 @@ import Link from 'next/link';
 import type { StaffAccess } from '@/experiences/employee/access';
 import { Icon, type IconName } from './icons';
 import { SideNav, TabBar } from './shell-nav';
+import type { AdminNavGroup } from '@/experiences/admin/admin-nav';
 
 export type NavKey =
   | 'home'
@@ -107,10 +108,13 @@ export function AppShell({
   isAdmin,
   orgName,
   unreadNotifications,
+  adminGroups,
   children,
 }: {
   access: StaffAccess;
   isAdmin: boolean;
+  /** The admin menu, shown in the side menu while on an admin screen. */
+  adminGroups?: AdminNavGroup[];
   orgName: string | null;
   /** Shown as a number on the bell; null or 0 shows none. */
   unreadNotifications?: number | null;
@@ -135,7 +139,7 @@ export function AppShell({
         Skip to content
       </a>
       <header className="sticky top-0 z-30 border-b border-line bg-surface/90 backdrop-blur supports-[backdrop-filter]:bg-surface/75">
-        <div className="mx-auto flex h-14 max-w-6xl items-center gap-3 px-4">
+        <div className="mx-auto flex h-14 max-w-7xl items-center gap-3 px-4">
           <Link href="/app" className="flex min-w-0 items-center gap-2.5 text-ink no-underline">
             <LogoMark />
             <span className="min-w-0 leading-tight">
@@ -167,12 +171,12 @@ export function AppShell({
         </div>
       </header>
 
-      <div className="mx-auto flex max-w-6xl">
+      <div className="mx-auto flex max-w-7xl">
         <nav
           aria-label="Menu"
           className="sticky top-14 hidden h-[calc(100dvh-3.5rem)] w-60 shrink-0 overflow-y-auto border-r border-line px-3 py-4 lg:block"
         >
-          <SideNav items={items} />
+          <SideNav items={items} adminGroups={adminGroups} />
         </nav>
 
         <div id="content" className="content min-w-0 flex-1 px-4 pb-28 pt-5 lg:px-8 lg:pb-12">
