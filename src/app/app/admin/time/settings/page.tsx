@@ -1,3 +1,4 @@
+import { ModuleConsole } from '@/experiences/admin/module-console';
 import Link from 'next/link';
 import { ActionForm } from '@/experiences/admin/action-form';
 import { hasPermission, requireAdminArea } from '@/experiences/admin/access';
@@ -49,7 +50,7 @@ export default async function TimeClockSettingsPage({
 
   return (
     <main>
-      <h1>Time clock settings</h1>
+      <ModuleConsole name="time" />
       <p>
         <Link href={buildHref('/app/admin/time', { location: location.id })}>
           Back to the time clock

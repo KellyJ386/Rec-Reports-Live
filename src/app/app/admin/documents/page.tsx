@@ -1,3 +1,4 @@
+import { ModuleConsole } from '@/experiences/admin/module-console';
 import { randomUUID } from 'node:crypto';
 import Link from 'next/link';
 import { getLocationsWithPermission, requireAdminArea } from '@/experiences/admin/access';
@@ -59,7 +60,7 @@ export default async function AdminDocumentsPage({
 
   return (
     <main>
-      <h1>Documents</h1>
+      <ModuleConsole name="documents" />
       <p>
         Emergency plans, policies, permits, certificates and manuals. Staff see the current file of
         documents for everyone; old files and admins-only documents are for documents admins.

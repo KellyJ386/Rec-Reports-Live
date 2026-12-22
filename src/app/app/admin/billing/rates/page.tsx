@@ -1,3 +1,4 @@
+import { ModuleConsole } from '@/experiences/admin/module-console';
 import { ActionForm } from '@/experiences/admin/action-form';
 import { ConfirmAction } from '@/experiences/admin/confirm-action';
 import { requireAdminArea } from '@/experiences/admin/access';
@@ -38,7 +39,7 @@ export default async function RatesPage({
   const path = `${BILLING_PATH}/rates`;
   return (
     <main>
-      <h1>Rates</h1>
+      <ModuleConsole name="billing" />
       <LocationLinks places={places} currentId={location.id} path={path} />
       <BillingNav locationId={location.id} isAdmin />
       <p>

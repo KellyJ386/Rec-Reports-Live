@@ -1,3 +1,4 @@
+import { ModuleConsole } from '@/experiences/admin/module-console';
 import Link from 'next/link';
 import { z } from 'zod';
 import { ActionForm } from '@/experiences/admin/action-form';
@@ -70,7 +71,7 @@ export default async function AdminMaintenancePage({
     );
   return (
     <main>
-      <h1>Maintenance</h1>
+      <ModuleConsole name="maintenance" />
       <LocationLinks places={places} currentId={location.id} path={PATH} params={{ tab }} />
       <p>
         {tabLink('requests', 'Problem reports')} | {tabLink('orders', 'Work orders')} |{' '}
@@ -181,7 +182,7 @@ function RequestItem({ r, zone, lookups }: { r: RequestRow; zone: string; lookup
       {r.status === 'new' ? (
         <>
           <details>
-            <summary>Accept into a work order</summary>
+            <summary className="btn btn-primary">Accept into a work order</summary>
             <ActionForm action={acceptRequestAction} submitLabel="Make the work order">
               <input type="hidden" name="request_id" value={r.id} />
               <p>
@@ -215,7 +216,7 @@ function RequestItem({ r, zone, lookups }: { r: RequestRow; zone: string; lookup
             </ActionForm>
           </details>
           <details>
-            <summary>Decline</summary>
+            <summary className="btn">Decline</summary>
             <ActionForm action={declineRequestAction} submitLabel="Decline">
               <input type="hidden" name="request_id" value={r.id} />
               <p>

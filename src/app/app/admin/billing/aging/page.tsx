@@ -1,3 +1,4 @@
+import { ModuleConsole } from '@/experiences/admin/module-console';
 import Link from 'next/link';
 import { requireAdminArea } from '@/experiences/admin/access';
 import { ErrorMessage } from '@/experiences/admin/ui';
@@ -42,7 +43,7 @@ export default async function AgingPage({
   const path = `${BILLING_PATH}/aging`;
   return (
     <main>
-      <h1>Who owes us</h1>
+      <ModuleConsole name="billing" />
       <LocationLinks places={places} currentId={location.id} path={path} />
       <BillingNav locationId={location.id} isAdmin={isAdmin} />
       <p>

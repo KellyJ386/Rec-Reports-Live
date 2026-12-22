@@ -1,3 +1,4 @@
+import { ModuleConsole } from '@/experiences/admin/module-console';
 import Link from 'next/link';
 import { requireAdminArea } from '@/experiences/admin/access';
 import { ArchivedMark, ErrorMessage, Pager } from '@/experiences/admin/ui';
@@ -30,7 +31,7 @@ export default async function PeoplePage({
 
   return (
     <main>
-      <h1>People</h1>
+      <ModuleConsole name="people" />
       {access.canPeopleAdmin ? (
         <p>
           <Link href="/app/admin/people/new">Add a person</Link>

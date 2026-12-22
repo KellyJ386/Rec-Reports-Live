@@ -1,3 +1,4 @@
+import { ModuleConsole } from '@/experiences/admin/module-console';
 import Link from 'next/link';
 import { ActionForm } from '@/experiences/admin/action-form';
 import { getLocationsWithPermission, requireAdminArea } from '@/experiences/admin/access';
@@ -20,7 +21,7 @@ export default async function NewNoticePage() {
   if (!places.ok) {
     return (
       <main>
-        <h1>Write a notice</h1>
+        <ModuleConsole name="notices" />
         <ErrorMessage message={places.message} />
       </main>
     );
@@ -30,7 +31,7 @@ export default async function NewNoticePage() {
 
   return (
     <main>
-      <h1>Write a notice</h1>
+      <ModuleConsole name="notices" />
       <p>
         <Link href="/app/admin/notices">Back to notices</Link>
       </p>

@@ -1,3 +1,4 @@
+import { ModuleConsole } from '@/experiences/admin/module-console';
 import { requireAdminArea } from '@/experiences/admin/access';
 import { ActionForm } from '@/experiences/admin/action-form';
 import {
@@ -22,7 +23,7 @@ export default async function IncidentChoicesPage() {
   if (!lookups.ok) return <ErrorMessage message={lookups.message} />;
   return (
     <main>
-      <h1>Report choices</h1>
+      <ModuleConsole name="incidents" />
       <p>
         The lists staff pick from on incident and accident reports. Old reports keep their choice.
       </p>

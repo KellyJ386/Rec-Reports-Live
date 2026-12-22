@@ -1,3 +1,4 @@
+import { ModuleConsole } from '@/experiences/admin/module-console';
 import Link from 'next/link';
 import { ActionForm } from '@/experiences/admin/action-form';
 import { requireAdminArea, permissionAnywhere } from '@/experiences/admin/access';
@@ -26,7 +27,7 @@ export default async function CustomersPage({
   if (!res.ok) return <ErrorMessage message={res.message} />;
   return (
     <main>
-      <h1>Customers</h1>
+      <ModuleConsole name="billing" />
       <BillingNav isAdmin={access.canBillingAdmin} />
       <p>
         {all ? (

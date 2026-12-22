@@ -5,7 +5,7 @@ describe('adminNavGroups', () => {
   it('shows only what the flags allow, and drops empty groups but System', () => {
     const groups = adminNavGroups({ canSchedule: true });
     expect(groups.map((g) => g.label)).toEqual(['Module admin', 'System']);
-    expect(groups[0]?.items.map((i) => i.label)).toEqual(['Staff scheduling']);
+    expect(groups[0]?.items.map((i) => i.label)).toEqual(['Areas', 'Staff scheduling']);
   });
   it('puts setup first for an organization admin', () => {
     const groups = adminNavGroups({ isOrgAdmin: true, canPeople: true, canLocations: true });

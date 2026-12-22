@@ -1,3 +1,4 @@
+import { ModuleConsole } from '@/experiences/admin/module-console';
 import { ActionForm } from '@/experiences/admin/action-form';
 import { requireAdminArea } from '@/experiences/admin/access';
 import { saveSettingsAction } from '@/experiences/admin/actions/billing';
@@ -18,7 +19,7 @@ export default async function BillingSettingsPage() {
     : '0';
   return (
     <main>
-      <h1>Billing settings</h1>
+      <ModuleConsole name="billing" />
       <BillingNav isAdmin />
       <p>These apply to every location. They apply to invoices issued from now on.</p>
       <ActionForm action={saveSettingsAction} submitLabel="Save">

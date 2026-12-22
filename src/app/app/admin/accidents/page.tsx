@@ -1,3 +1,4 @@
+import { ModuleConsole } from '@/experiences/admin/module-console';
 import Link from 'next/link';
 import { z } from 'zod';
 import { getLocationsWithPermission, requireAdminArea } from '@/experiences/admin/access';
@@ -54,7 +55,7 @@ export default async function AdminAccidentsPage({
   ]);
   return (
     <main>
-      <h1>Accidents</h1>
+      <ModuleConsole name="accidents" />
       {admins.data.length > 0 ? (
         <>
           <p>Accident reports at the locations you manage.</p>

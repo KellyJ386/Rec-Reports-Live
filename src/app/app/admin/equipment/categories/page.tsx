@@ -1,3 +1,4 @@
+import { ModuleConsole } from '@/experiences/admin/module-console';
 import Link from 'next/link';
 import { ActionForm } from '@/experiences/admin/action-form';
 import { requireAdminArea } from '@/experiences/admin/access';
@@ -21,7 +22,7 @@ export default async function AssetCategoriesPage({
   const canEdit = access.canAssetCategories;
   return (
     <main>
-      <h1>Asset categories</h1>
+      <ModuleConsole name="equipment" />
       <p>
         <Link href={buildHref('/app/admin/equipment', { location })}>All equipment</Link>
       </p>

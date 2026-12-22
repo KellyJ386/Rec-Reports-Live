@@ -1,3 +1,4 @@
+import { ModuleConsole } from '@/experiences/admin/module-console';
 import { ActionForm } from '@/experiences/admin/action-form';
 import { retryJobAction } from '@/experiences/admin/actions/jobs';
 import { ErrorMessage, Pager } from '@/experiences/admin/ui';
@@ -46,7 +47,7 @@ export default async function FailedJobsPage({
 
   return (
     <main>
-      <h1>Failed jobs</h1>
+      <ModuleConsole name="system" />
       <p>
         Background jobs that did not work: the notices, tasks and messages that were meant to go
         out. A job marked &quot;Failing&quot; will try again by itself. A job that &quot;stopped

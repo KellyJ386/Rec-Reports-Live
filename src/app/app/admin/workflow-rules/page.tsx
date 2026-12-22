@@ -1,3 +1,4 @@
+import { ModuleConsole } from '@/experiences/admin/module-console';
 import Link from 'next/link';
 import { requireAdminArea } from '@/experiences/admin/access';
 import { ArchivedMark, ErrorMessage, Pager } from '@/experiences/admin/ui';
@@ -30,7 +31,7 @@ export default async function WorkflowRulesPage({
 
   return (
     <main>
-      <h1>Workflow rules</h1>
+      <ModuleConsole name="tasks" />
       <p>
         A rule makes a task by itself when something happens, such as a booking being confirmed.{' '}
         <Link href="/app/admin/workflow-rules/new">New rule</Link> |{' '}

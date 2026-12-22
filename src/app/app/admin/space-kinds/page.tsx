@@ -1,3 +1,4 @@
+import { ModuleConsole } from '@/experiences/admin/module-console';
 import { requireAdminArea } from '@/experiences/admin/access';
 import { ActionForm } from '@/experiences/admin/action-form';
 import {
@@ -16,7 +17,7 @@ export default async function SpaceKindsPage() {
 
   return (
     <main>
-      <h1>Space kinds</h1>
+      <ModuleConsole name="spaces" />
       <p>
         A kind is a label for a type of space, such as pool, gym or court. It applies to the whole
         organization.

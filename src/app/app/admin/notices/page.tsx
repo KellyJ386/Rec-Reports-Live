@@ -1,3 +1,4 @@
+import { ModuleConsole } from '@/experiences/admin/module-console';
 import Link from 'next/link';
 import { requireAdminArea } from '@/experiences/admin/access';
 import { ErrorMessage, Pager } from '@/experiences/admin/ui';
@@ -32,7 +33,7 @@ export default async function AdminNoticesPage({
 
   return (
     <main>
-      <h1>Notices</h1>
+      <ModuleConsole name="notices" />
       <p>
         <Link href="/app/admin/notices/new">Write a notice</Link>
       </p>

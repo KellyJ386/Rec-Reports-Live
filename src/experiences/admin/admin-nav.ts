@@ -58,6 +58,16 @@ export function adminNavGroups(a: Flags): AdminNavGroup[] {
     {
       label: 'Module admin',
       items: [
+        ...pick(
+          a.canSpaces ||
+            a.canFacility ||
+            a.canSchedule ||
+            a.canTasks ||
+            a.canChecklists ||
+            a.canMaintenance ||
+            a.canEquipment,
+          { href: '/app/admin/areas', label: 'Areas', icon: 'pin' },
+        ),
         ...pick(a.canSchedule || a.canScheduleRequests || a.canScheduleAdmin, {
           href: '/app/admin/schedule',
           label: 'Staff scheduling',

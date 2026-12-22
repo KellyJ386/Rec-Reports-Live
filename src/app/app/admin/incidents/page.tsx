@@ -1,3 +1,4 @@
+import { ModuleConsole } from '@/experiences/admin/module-console';
 import { z } from 'zod';
 import { getLocationsWithPermission, requireAdminArea } from '@/experiences/admin/access';
 import { ErrorMessage, Pager } from '@/experiences/admin/ui';
@@ -30,7 +31,7 @@ export default async function AdminIncidentsPage({
   ]);
   return (
     <main>
-      <h1>Incidents</h1>
+      <ModuleConsole name="incidents" />
       <p>Reports from staff at the locations you manage.</p>
       <Filters path={PATH} status={status} locationId={location?.id} places={places.data} />
       {!reports.ok ? <ErrorMessage message={reports.message} /> : null}

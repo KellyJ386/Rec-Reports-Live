@@ -232,7 +232,11 @@ export default async function AdminSchedulePage({
                       <p>
                         <label>
                           Person{' '}
-                          <select name="person_id" defaultValue={sel.assigned_person_id ?? ''}>
+                          <select
+                            key={sel.assigned_person_id ?? 'open'}
+                            name="person_id"
+                            defaultValue={sel.assigned_person_id ?? ''}
+                          >
                             <option value="">Nobody (open shift)</option>
                             {people.map((p) => (
                               <option key={p.id} value={p.id}>

@@ -1,3 +1,4 @@
+import { ModuleConsole } from '@/experiences/admin/module-console';
 import Link from 'next/link';
 import { ActionForm } from '@/experiences/admin/action-form';
 import { hasPermission, requireAdminArea } from '@/experiences/admin/access';
@@ -48,7 +49,7 @@ export default async function LegalHoldPage({
 
   return (
     <main>
-      <h1>Legal holds</h1>
+      <ModuleConsole name="system" />
       <p>
         A legal hold keeps records from being deleted, by the nightly clean-up or by anyone, until
         it is released. Use it when records may be needed for a claim, an inspection or a lawsuit.
