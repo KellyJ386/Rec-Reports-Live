@@ -62,6 +62,7 @@ export {
   savePosition,
   saveTemplate,
   setPersonQualification,
+  setShiftSpace,
   updateShift,
 } from './service';
 export type {

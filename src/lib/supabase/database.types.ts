@@ -4730,6 +4730,7 @@ export type Database = {
           organization_id: string
           location_id: string
           schedule_id: string
+          space_id: string | null
           position_id: string
           starts_at: string
           ends_at: string
@@ -4750,6 +4751,7 @@ export type Database = {
           organization_id: string
           location_id: string
           schedule_id: string
+          space_id?: string | null
           position_id: string
           starts_at: string
           ends_at: string
@@ -4770,6 +4772,7 @@ export type Database = {
           organization_id?: string
           location_id?: string
           schedule_id?: string
+          space_id?: string | null
           position_id?: string
           starts_at?: string
           ends_at?: string
@@ -8982,6 +8985,10 @@ export type Database = {
       time_clock_settings_get: {
         Args: { p_organization_id: string }
         Returns: { pay_period_kind: string; pay_period_anchor: string; week_starts_on: number; weekly_overtime_minutes: number | null; is_default: boolean }[]
+      }
+      set_shift_space: {
+        Args: { p_shift_id: string; p_space_id: string | null }
+        Returns: undefined
       }
       set_time_clock_settings: {
         Args: { p_organization_id: string; p_pay_period_kind: string; p_pay_period_anchor: string | null; p_week_starts_on: number; p_weekly_overtime_minutes: number | null }

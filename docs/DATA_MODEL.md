@@ -701,3 +701,9 @@ None is a workflow trigger. No payload carries a value, a note or a name.
 | `checklist.missed` | `checklist_runs` | `flag_missed_readings`, once per missed run; 30 per location per clock hour | `run_id, location_id, due_at, anchor_at` |
 
 Handlers (`src/domains/readings/worker`): each sends one notification per recipient from `worker_reading_recipients` (`reading.out_of_range`: the readings admins at the location, the person who took it excluded; `reading.missed`: the readings admins while no reading covers the slot; `checklist.missed`: the checklists admins while the run is still missed), titled "Out of range: <type>, <location>, <local time>", "Missed reading: ..." or "Missed checklist: ...", linking to `/app/admin/readings?location=&date=`.
+
+## Staffing areas (built, migration `20261226000100_shift_spaces`)
+
+- `shifts.space_id uuid null`: the space a shift covers. Composite key `(space_id, organization_id, location_id)` to `spaces`, so it is always a space of the shift's own location; null means the whole location. Index `shifts_space_idx`.
+- Set and cleared only through `set_shift_space(p_shift_id, p_space_id)` (staff_schedule edit, `shift_edit` write limit, an active space, never on a cancelled shift; DETAIL `shift_space` on a wrong space). `create_shift`, `update_shift`, templates, swaps and claims are unchanged, so a template's shifts start with no space.
+- No outbox event. The Area page (`/app/admin/areas/[spaceId]`) lists shifts of the space, its parts and the spaces it is part of, then shifts with no space as "Whole location".

@@ -25,6 +25,7 @@ import type {
   ScheduleCreate,
   ShiftAssign,
   ShiftCreate,
+  ShiftSpace,
   ShiftUpdate,
   SwapRequest,
   TemplateApply,
@@ -52,13 +53,14 @@ export type ScheduleRow = Pick<
   'id' | 'location_id' | 'week_start' | 'status' | 'published_at'
 >;
 const SHIFT_COLUMNS =
-  'id, location_id, schedule_id, position_id, starts_at, ends_at, assigned_person_id, status, notes';
+  'id, location_id, schedule_id, position_id, space_id, starts_at, ends_at, assigned_person_id, status, notes';
 export type ShiftRow = Pick<
   Tables<'shifts'>,
   | 'id'
   | 'location_id'
   | 'schedule_id'
   | 'position_id'
+  | 'space_id'
   | 'starts_at'
   | 'ends_at'
   | 'assigned_person_id'
@@ -456,6 +458,16 @@ export async function updateShift(input: ShiftUpdate): Promise<AssignResult> {
 }
 
 /** A null person opens the shift. */
+/** Sets or clears (null) the space a shift covers: an active space of the shift's location (staffing areas). */
+export async function setShiftSpace(input: ShiftSpace): Promise<Result<null>> {
+  const supabase = await createClient();
+  const { error } = await supabase.rpc('set_shift_space', {
+    p_shift_id: input.shift_id,
+    p_space_id: input.space_id,
+  });
+  return done(error, null);
+}
+
 export async function assignShift(input: ShiftAssign): Promise<AssignResult> {
   const supabase = await createClient();
   const { error } = await supabase.rpc('assign_shift', {
