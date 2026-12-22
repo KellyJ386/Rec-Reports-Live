@@ -1151,6 +1151,10 @@ Migration `20261224000200_schedule_imports_review_fixes` (000100 is unchanged by
 | R8 runs were pruned only for the source being started | `import_sources_due` (now volatile) first deletes up to 5,000 finished runs older than 90 days of any source, archived ones included (index `schedule_import_runs_started_idx`). |
 | 9 the source name in the lock message | Accepted as is. |
 
+#### Imported bookings are not billed here (20261224000300)
+
+ADR-0008: the system an imported booking came from bills it. `20261224000300_imports_not_billable` redefines billing's hook `private.booking_billable(uuid)` (SECURITY DEFINER, `search_path` empty, stable, no API role) to answer false for `bookings.source = 'imported'`. Every charge (`private.write_charge`: `set_booking_customer`, `set_series_customer`, `attach_contract_bookings`) and every booking line (`private.add_booking_line`: `create_invoice_from_bookings`, `add_invoice_line` with a booking, the contract drafts) asks it, and `private.require_billable` refuses with 22023 DETAIL `not_billable`; `src/lib/db-errors.ts` shows "This booking is billed by another system." A booking never changes `source` (`bookings_immutable`), so a native booking with a charge never becomes imported. The billing screens list only bookings with a charge, so an imported booking never appears there; the booking page shows "Billed elsewhere" in place of the Customer box for billing editors. pgTAP `760_imports_not_billable` (refusals with `not_billable` on an imported booking, even one carrying an owner-written charge; native twins still work).
+
 ### Offline on the phone (slice 5d, no migration)
 
 What a phone keeps, all of it tagged with the signed-in account (the auth user id, `owner`) and partitioned by it (`src/lib/offline/owners.ts`); a person's own sign-out deletes their part:

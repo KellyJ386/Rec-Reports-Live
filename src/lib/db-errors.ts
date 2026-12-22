@@ -911,6 +911,8 @@ const BILLING_WRITTEN_DETAILS: ReadonlySet<string> = new Set([
   'void',
   'closed',
   'active',
+  // Schedule imports (20261224000300): an imported booking is billed by the other system.
+  'not_billable',
 ]);
 const BILLING_WRITTEN_START =
   /^(an invoice (prefix|needs|number)|payment terms|a tax (rate|label)|a card or account|a customer needs|a contact has|that email|a rate card needs|a price is|unknown (space|booking kind|customer|booking)|prime time|the last day|this rate card is|choose |notes have|a line needs|a quantity|a unit price|a payment (is|needs|date)|that payment key|issue the invoice|a reference has|a reversal needs|voiding needs|a contract needs|a season ends|a bill day|the season cannot|activate the contract|that submission id|this booking is cancelled|this (invoice|contract) is|a draft is deleted|only a draft)/i;
