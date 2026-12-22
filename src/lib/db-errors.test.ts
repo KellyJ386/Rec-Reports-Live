@@ -22,6 +22,18 @@ describe('mapDbError: schedule import removal waiver', () => {
   });
 });
 
+describe('schedule imports: billing refuses an imported booking (20261224000300)', () => {
+  it('shows the not_billable refusal as plain words', () => {
+    expect(
+      mapDbError({
+        code: '22023',
+        message: 'This booking is billed by another system',
+        details: 'not_billable',
+      }),
+    ).toBe('This booking is billed by another system.');
+  });
+});
+
 describe('mapDbError', () => {
   it('maps 42501 and RLS messages to a permission message', () => {
     expect(mapDbError({ code: '42501', message: 'x' })).toBe(DENIED_ERROR);
