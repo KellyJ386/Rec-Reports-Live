@@ -181,7 +181,7 @@ export default async function AreaPage({
         {access.canTasks ? (
           <Link
             href={buildHref('/app/tasks/new', { location: location.id })}
-            className="btn min-h-10 px-3 text-sm"
+            className="btn btn-secondary min-h-10 px-3 text-sm"
           >
             Add a task
           </Link>
@@ -189,7 +189,7 @@ export default async function AreaPage({
         {access.canSpaces ? (
           <Link
             href={`/app/admin/locations/${location.id}/spaces/${space.id}`}
-            className="btn min-h-10 px-3 text-sm"
+            className="btn btn-secondary min-h-10 px-3 text-sm"
           >
             Edit this space
           </Link>
@@ -405,7 +405,7 @@ function Section({
   children: React.ReactNode;
 }) {
   return (
-    <section className="card m-0">
+    <section className="card m-0 p-4">
       <div className="mb-2 flex items-center justify-between gap-2">
         <h2 className="m-0 text-lg">
           {title} <span className="text-muted">({count})</span>

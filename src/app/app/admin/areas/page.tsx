@@ -52,7 +52,7 @@ export default async function AreasPage({
       ) : (
         <ul className="grid list-none gap-3 p-0 sm:grid-cols-2 lg:grid-cols-3">
           {top.map((s) => (
-            <li key={s.id} className="card m-0">
+            <li key={s.id} className="card m-0 p-4">
               <Link
                 href={buildHref(`${PATH}/${s.id}`, { location: location.id })}
                 className="text-lg font-bold"
