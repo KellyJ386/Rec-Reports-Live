@@ -48,6 +48,7 @@ import {
   refusedText,
   removePersonQualification,
   removeTemplateItem,
+  setTemplateItemSpace,
   savePosition,
   saveQualification,
   saveTemplate,
@@ -61,6 +62,7 @@ import {
   staffingSettingsSchema,
   templateApplySchema,
   templateItemSchema,
+  templateItemSpaceSchema,
   templateSaveSchema,
   updateShift,
   type AssignRule,
@@ -603,9 +605,38 @@ export async function addTemplateItemAction(
     notes: str(formData, 'notes'),
   });
   if (!parsed.success) return zodProblem(formData, parsed.error);
+  const space = optionalGuid(formData, 'space_id');
+  if (space === undefined) return bad(formData, BAD_ID);
   const result = await addTemplateItem(parsed.data);
-  if (result.ok) revalidatePath(`/app/admin/shift-templates/${parsed.data.template_id}`);
-  return fromResult(formData, result, 'Added.');
+  if (!result.ok) return bad(formData, result.message);
+  revalidatePath(`/app/admin/shift-templates/${parsed.data.template_id}`);
+  if (space) {
+    const placed = await setTemplateItemSpace({ item_id: result.data, space_id: space });
+    if (!placed.ok) return good(`Added, but its area was not saved: ${placed.message}`);
+  }
+  return good('Added.');
+}
+
+/** Sets or clears (blank) the area of a template line. */
+export async function setTemplateItemSpaceAction(
+  _previous: AdminFormState,
+  formData: FormData,
+): Promise<AdminFormState> {
+  const orgId = await activeOrgId();
+  const locationId = guid(formData, 'location_id');
+  const templateId = guid(formData, 'template_id');
+  if (!locationId || !templateId) return bad(formData, BAD_ID);
+  await requireModulePermission(orgId, locationId, 'staff_schedule', 'edit');
+  const space = optionalGuid(formData, 'space_id');
+  if (space === undefined) return bad(formData, BAD_ID);
+  const parsed = templateItemSpaceSchema.safeParse({
+    item_id: guid(formData, 'item_id'),
+    space_id: space,
+  });
+  if (!parsed.success) return zodProblem(formData, parsed.error);
+  const result = await setTemplateItemSpace(parsed.data);
+  if (result.ok) revalidatePath(`/app/admin/shift-templates/${templateId}`);
+  return fromResult(formData, result, 'Saved.');
 }
 
 export async function removeTemplateItemAction(

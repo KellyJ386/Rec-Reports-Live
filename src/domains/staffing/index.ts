@@ -63,6 +63,7 @@ export {
   saveTemplate,
   setPersonQualification,
   setShiftSpace,
+  setTemplateItemSpace,
   updateShift,
 } from './service';
 export type {

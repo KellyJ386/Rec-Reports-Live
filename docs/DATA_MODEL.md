@@ -705,5 +705,10 @@ Handlers (`src/domains/readings/worker`): each sends one notification per recipi
 ## Staffing areas (built, migration `20261226000100_shift_spaces`)
 
 - `shifts.space_id uuid null`: the space a shift covers. Composite key `(space_id, organization_id, location_id)` to `spaces`, so it is always a space of the shift's own location; null means the whole location. Index `shifts_space_idx`.
-- Set and cleared only through `set_shift_space(p_shift_id, p_space_id)` (staff_schedule edit, `shift_edit` write limit, an active space, never on a cancelled shift; DETAIL `shift_space` on a wrong space). `create_shift`, `update_shift`, templates, swaps and claims are unchanged, so a template's shifts start with no space.
+- Set and cleared only through `set_shift_space(p_shift_id, p_space_id)` (staff_schedule edit, `shift_edit` write limit, an active space, never on a cancelled shift; DETAIL `shift_space` on a wrong space). `create_shift`, `update_shift`, swaps and claims are unchanged.
 - No outbox event. The Area page (`/app/admin/areas/[spaceId]`) lists shifts of the space, its parts and the spaces it is part of, then shifts with no space as "Whole location".
+
+### Staffing areas on templates (migration `20261226000200_shift_template_spaces`)
+
+- `shift_template_items.space_id uuid null`, composite key `(space_id, organization_id, location_id)` to `spaces` (always a space of the template's location), index `shift_template_items_space_idx`. Set and cleared only through `set_shift_template_item_space(p_item_id, p_space_id)` (staff_schedule edit, `staffing_config` write limit, an active space; DETAIL `shift_space`).
+- `apply_shift_template` (restated, same signature) copies the line's space onto each shift it makes while that space is still active; an archived space, or no space, gives a shift for the whole location.

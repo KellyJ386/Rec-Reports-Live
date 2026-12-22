@@ -5,7 +5,7 @@
 begin;
 -- Needed by `supabase test db` (a no-op if pgTAP is already there, as in scripts/db/test-local.sh).
 create extension if not exists pgtap with schema extensions;
-select plan(566 + 18 * (select count(*)::int from pg_class c
+select plan(568 + 18 * (select count(*)::int from pg_class c
   where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p') and (c.relname = 'organizations'
     or exists (select 1 from pg_attribute a where a.attrelid = c.oid and a.attname = 'organization_id' and not a.attisdropped))));
 
@@ -933,7 +933,8 @@ insert into public.person_qualifications (id, organization_id, person_id, qualif
   (pg_temp.id('pq_m'),  pg_temp.id('org_a'), pg_temp.id('p_manager_a1'), pg_temp.id('q_m2'));
 insert into public.shift_templates (id, organization_id, location_id, name) values (pg_temp.id('stpl_m'), pg_temp.id('org_a'), pg_temp.id('loc_a1'), 'Matrix template');
 insert into public.shift_template_items (id, organization_id, location_id, template_id, position_id, day_offset, start_time, duration_minutes)
-values (pg_temp.id('stpl_item_m'), pg_temp.id('org_a'), pg_temp.id('loc_a1'), pg_temp.id('stpl_m'), pg_temp.id('pos_m'), 2, time '09:00', 60);
+values (pg_temp.id('stpl_item_m'), pg_temp.id('org_a'), pg_temp.id('loc_a1'), pg_temp.id('stpl_m'), pg_temp.id('pos_m'), 2, time '09:00', 60),
+       (pg_temp.id('stpl_item_m2'), pg_temp.id('org_a'), pg_temp.id('loc_a1'), pg_temp.id('stpl_m'), pg_temp.id('pos_m'), 3, time '09:00', 60);
 insert into public.schedules (id, organization_id, location_id, week_start) values
   (pg_temp.id('sched_m1'), pg_temp.id('org_a'), pg_temp.id('loc_a1'), pg_temp.p3_week(0)),
   (pg_temp.id('sched_m2'), pg_temp.id('org_a'), pg_temp.id('loc_a1'), pg_temp.p3_week(1));
@@ -1250,7 +1251,9 @@ insert into cases values
   (248, 'readings_day',                $$(select count(*) from public.readings_day(pg_temp.id('loc_a1'), current_date))$$, '^ERR 42501$', '^[0-9]+$'),
   (249, 'missed_logs_day',             $$(select count(*) from public.missed_logs_day(pg_temp.id('loc_a1'), current_date))$$, '^ERR 42501$', '^[0-9]+$'),
   -- Staffing areas (20261226000100): clearing the space of the published shift shift_a1 (staff_schedule edit)
-  (250, 'set_shift_space',             $$public.set_shift_space(pg_temp.id('shift_a1'), null)$$, '^ERR 42501$', '^$');
+  (250, 'set_shift_space',             $$public.set_shift_space(pg_temp.id('shift_a1'), null)$$, '^ERR 42501$', '^$'),
+  -- Staffing areas on templates (20261226000200): clearing the area of a template line (staff_schedule edit)
+  (251, 'set_shift_template_item_space', $$public.set_shift_template_item_space(pg_temp.id('stpl_item_m2'), null)$$, '^ERR 42501$', '^$');
 -- bk_mx: a booking of the lane at A1 (far future) with a charge for cust_a and a price by hand, on no invoice (owner rights).
 insert into public.bookings (id, organization_id, location_id, space_id, title, kind, start_at, end_at, created_by_person_id,
                              client_submission_id)

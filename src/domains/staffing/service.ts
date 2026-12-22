@@ -26,6 +26,7 @@ import type {
   ShiftAssign,
   ShiftCreate,
   ShiftSpace,
+  TemplateItemSpace,
   ShiftUpdate,
   SwapRequest,
   TemplateApply,
@@ -81,6 +82,7 @@ export type TemplateItemRow = Pick<
   | 'duration_minutes'
   | 'assigned_person_id'
   | 'notes'
+  | 'space_id'
 >;
 export type AvailabilityRow = Pick<
   Tables<'availability'>,
@@ -468,6 +470,16 @@ export async function setShiftSpace(input: ShiftSpace): Promise<Result<null>> {
   return done(error, null);
 }
 
+/** Sets or clears the area of a template line; apply_shift_template copies it onto the shifts it makes. */
+export async function setTemplateItemSpace(input: TemplateItemSpace): Promise<Result<null>> {
+  const supabase = await createClient();
+  const { error } = await supabase.rpc('set_shift_template_item_space', {
+    p_item_id: input.item_id,
+    p_space_id: input.space_id,
+  });
+  return done(error, null);
+}
+
 export async function assignShift(input: ShiftAssign): Promise<AssignResult> {
   const supabase = await createClient();
   const { error } = await supabase.rpc('assign_shift', {
@@ -523,7 +535,7 @@ export async function listTemplateItems(
     supabase
       .from('shift_template_items')
       .select(
-        'id, template_id, position_id, day_offset, start_time, duration_minutes, assigned_person_id, notes',
+        'id, template_id, position_id, day_offset, start_time, duration_minutes, assigned_person_id, notes, space_id',
       )
       .eq('organization_id', orgId)
       .eq('template_id', templateId)
