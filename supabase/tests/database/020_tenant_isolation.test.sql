@@ -441,6 +441,154 @@ select pg_temp.id('wph_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.
        pg_temp.id(v.person), pg_temp.id('wph_csid_' || v.k), 'ready', 1000, now()
 from (values ('a', 'org_a', 'loc_a1', 'p_staff_a1'), ('b', 'org_b', 'loc_b1', 'p_staff_b1')) v (k, org, loc, person);
 -- END PHASE 4D ROWS
+-- BEGIN SCHEDULE IMPORT ROWS: byte-identical in every file that uses it (020, 050, 090, 100).
+-- Lane 10 rows: in each organization (A1, B1) its own space "Rink" (so native bookings of the other spaces stay
+-- free), one calendar feed source into it with one place rule, one kind rule and one finished run, written with
+-- the owner's rights (the API roles cannot write these tables). No secret.
+insert into public.spaces (id, organization_id, location_id, space_kind_id, name)
+select pg_temp.id(v.sp), pg_temp.id(v.org), pg_temp.id(v.loc), k.id, v.nm
+from (values ('space_imp_a', 'org_a', 'loc_a1', 'A1 Rink'), ('space_imp_b', 'org_b', 'loc_b1', 'B1 Rink')) v (sp, org, loc, nm)
+join public.space_kinds k on k.organization_id = pg_temp.id(v.org) and k.key = 'pool';
+insert into public.schedule_import_sources (id, organization_id, location_id, name, provider, default_space_id,
+                                            created_by_person_id)
+select pg_temp.id('isrc_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), 'League feed', 'ical_feed',
+       pg_temp.id('space_imp_' || v.k), pg_temp.id(v.person)
+from (values ('a', 'org_a', 'loc_a1', 'p_orgadmin_a'), ('b', 'org_b', 'loc_b1', 'p_orgadmin_b')) v (k, org, loc, person);
+insert into public.schedule_import_place_rules (id, organization_id, location_id, source_id, match_type, pattern, space_id)
+select pg_temp.id('iplr_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('isrc_' || v.k), 'contains', 'Rink',
+       pg_temp.id('space_imp_' || v.k)
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+insert into public.schedule_import_kind_rules (id, organization_id, location_id, source_id, match_type, pattern, kind)
+select pg_temp.id('iknr_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('isrc_' || v.k), 'prefix', 'Game', 'game'
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+insert into public.schedule_import_runs (id, organization_id, location_id, source_id, trigger, status, finished_at)
+select pg_temp.id('irun_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('isrc_' || v.k), 'cron', 'ok', now()
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+-- END SCHEDULE IMPORT ROWS
+
+-- BEGIN BILLING ROWS: byte-identical in every file that uses it (020, 050, 090, 100).
+-- Billing rows: in each organization (A1, B1) settings, a customer, a rate card, an active season contract, the Phase 5a series
+-- and booking on that contract with their charge, an issued contract invoice for January 2030 with the booking's line, one
+-- partial payment, and one contract job run, written with the owner's rights (the API roles cannot write these tables).
+insert into public.billing_settings (organization_id, invoice_prefix, payment_terms_days, tax_rate_bp)
+select pg_temp.id(v.org), 'INV', 30, 0 from (values ('org_a'), ('org_b')) v (org);
+insert into public.customers (id, organization_id, name, contact_name, email)
+select pg_temp.id('cust_' || v.k), pg_temp.id(v.org), 'Swim Club ' || v.k, 'Coach ' || v.k, 'club-' || v.k || '@test.invalid'
+from (values ('a', 'org_a'), ('b', 'org_b')) v (k, org);
+insert into public.rate_cards (id, organization_id, location_id, name, hourly_cents)
+select pg_temp.id('rc_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), 'Standard ' || v.k, 10000
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+insert into public.season_contracts (id, organization_id, location_id, customer_id, name, starts_on, ends_on, hourly_cents, bill_day,
+                                     status, activated_at, last_invoiced_month)
+select pg_temp.id('con_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('cust_' || v.k), 'Winter season ' || v.k,
+       date '2030-01-01', date '2030-03-31', 8000, 1, 'active', now(), date '2030-01-01'
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+insert into public.booking_series_customers (organization_id, location_id, series_id, customer_id, contract_id)
+select pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('bser_' || v.k), pg_temp.id('cust_' || v.k), pg_temp.id('con_' || v.k)
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+insert into public.booking_charges (organization_id, location_id, booking_id, customer_id, contract_id, amount_cents, price_source,
+                                    priced_at)
+select pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('bk_' || v.k), pg_temp.id('cust_' || v.k), pg_temp.id('con_' || v.k), 8000,
+       'contract', now()
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+insert into public.invoices (id, organization_id, location_id, customer_id, contract_id, period_month, subtotal_cents, total_cents,
+                             balance_cents)
+select pg_temp.id('inv_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('cust_' || v.k), pg_temp.id('con_' || v.k),
+       date '2030-01-01', 8000, 8000, 8000
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+insert into public.invoice_lines (organization_id, location_id, invoice_id, line_type, booking_id, description, quantity_milli,
+                                  unit_cents, amount_cents, sort_order)
+select pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('inv_' || v.k), 'booking', pg_temp.id('bk_' || v.k), 'Swim team ' || v.k,
+       1000, 8000, 8000, 10
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+update public.invoices set status = 'issued', number = 'INV-2030-0001', issued_on = date '2030-01-01', due_on = date '2030-01-31'
+where id in (pg_temp.id('inv_a'), pg_temp.id('inv_b'));
+insert into public.payments (id, organization_id, location_id, invoice_id, amount_cents, paid_on, method, client_payment_key)
+select pg_temp.id('pay_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('inv_' || v.k), 3000, date '2030-01-15', 'check',
+       pg_temp.id('pay_key_' || v.k)
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+update public.invoices set amount_paid_cents = 3000, balance_cents = 5000, status = 'partially_paid'
+where id in (pg_temp.id('inv_a'), pg_temp.id('inv_b'));
+insert into public.billing_job_runs (organization_id, location_id, run_on, status, contracts_seen, drafted_count, finished_at)
+select pg_temp.id(v.org), pg_temp.id(v.loc), date '2030-01-01', 'succeeded', 1, 1, now()
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+-- Run the deferred totals check now (it passes), so no trigger event stays pending (a later TRUNCATE would fail with 55006).
+set constraints public.billing_totals_match immediate;
+set constraints public.billing_totals_match deferred;
+-- END BILLING ROWS
+
+-- BEGIN SLICE 5E ROWS: byte-identical in every file that uses it (020, 050, 090, 100).
+-- Slice 5e rows: in each organization (A1, B1) the pay period settings, the location's clock settings (location check off,
+-- with a map point), one kiosk made by the organization admin, staff's confirmed timesheet for a far-future period with its
+-- 'confirmed' history row, and staff's kiosk PIN, written with the owner's rights (the API roles cannot write these tables).
+insert into public.time_clock_settings (organization_id, pay_period_kind, pay_period_anchor, week_starts_on, weekly_overtime_minutes)
+select pg_temp.id(v.org), 'biweekly', date '2026-01-04', 0, 2400
+from (values ('org_a'), ('org_b')) v (org);
+insert into public.time_clock_location_settings (location_id, organization_id, geo_mode, latitude, longitude, radius_m, phone_clock_in)
+select pg_temp.id(v.loc), pg_temp.id(v.org), 'off', v.lat, v.lng, 150, true
+from (values ('org_a', 'loc_a1', 44.000000, -93.000000), ('org_b', 'loc_b1', 40.000000, -105.000000)) v (org, loc, lat, lng);
+insert into public.time_clock_kiosks (id, organization_id, location_id, name, token_hash, created_by_person_id)
+select pg_temp.id('kiosk_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), 'Front desk ' || v.k,
+       sha256(convert_to('kiosk-token-' || v.k, 'UTF8')), pg_temp.id(v.admin)
+from (values ('a', 'org_a', 'loc_a1', 'p_orgadmin_a'), ('b', 'org_b', 'loc_b1', 'p_orgadmin_b')) v (k, org, loc, admin);
+insert into public.timesheets (id, organization_id, location_id, person_id, period_start, period_end, status, confirmed_at)
+select pg_temp.id('ts_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id(v.person), date '2031-01-05', date '2031-01-18',
+       'confirmed', now()
+from (values ('a', 'org_a', 'loc_a1', 'p_staff_a1'), ('b', 'org_b', 'loc_b1', 'p_staff_b1')) v (k, org, loc, person);
+insert into public.timesheet_events (organization_id, location_id, timesheet_id, kind, actor_person_id)
+select t.organization_id, t.location_id, t.id, 'confirmed', t.person_id
+from (values ('a'), ('b')) v (k) join public.timesheets t on t.id = pg_temp.id('ts_' || v.k);
+insert into public.time_clock_pins (organization_id, person_id, pin_hash)
+select pg_temp.id(v.org), pg_temp.id(v.person), '$2a$08$y0eGoXZqeeiqQjOYlw1gLO2muRWTfHriaO92WwcnAezztr5Dwl/zW'
+from (values ('org_a', 'p_staff_a1'), ('org_b', 'p_staff_b1')) v (org, person);
+-- END SLICE 5E ROWS
+
+-- BEGIN PHASE 7A ROWS: byte-identical in every file that uses it (020, 050, 090, 100).
+-- Slice 7a rows: in each organization one retention setting (tasks), one date-range legal hold on days long past (it holds
+-- nothing the other files use) and one pending audit log destruction, written with the owner's rights (the API roles cannot
+-- write these tables), and one archive of each organization's tasks.
+insert into public.retention_settings (organization_id, record_type, keep_days, auto_purge)
+select pg_temp.id(v.org), 'tasks', 365, false from (values ('org_a'), ('org_b')) v (org);
+insert into public.legal_holds (organization_id, scope, from_date, until_date, covers_from, covers_until, reason, placed_by_person_id)
+select pg_temp.id(v.org), 'range', date '2001-01-01', date '2001-01-02', timestamptz '2001-01-01 00:00+00', timestamptz '2001-01-03 00:00+00',
+       'Fixture hold ' || v.k, pg_temp.id(v.admin)
+from (values ('a', 'org_a', 'p_orgadmin_a'), ('b', 'org_b', 'p_orgadmin_b')) v (k, org, admin);
+insert into public.audit_destructions (organization_id, covers_from, covers_until, row_count, archive_ids)
+select pg_temp.id(v.org), timestamptz '2001-01-01 00:00+00', timestamptz '2001-01-31 00:00+00', 1, '{}'::uuid[]
+from (values ('org_a'), ('org_b')) v (org);
+insert into private.retention_archives (organization_id, record_type, access, month, covers_from, covers_until, row_count, byte_size,
+                                        sha256, csv)
+select pg_temp.id(v.org), 'tasks', 'module', date '2001-01-01', timestamptz '2001-01-01 00:00+00', timestamptz '2001-01-02 00:00+00', 1,
+       octet_length(c.csv), encode(sha256(convert_to(c.csv, 'UTF8')), 'hex'), c.csv
+from (values ('org_a'), ('org_b')) v (org), (select private.retention_csv_header() || E'\r\n' as csv) c;
+-- END PHASE 7A ROWS
+-- BEGIN PHASE 7C ROWS: byte-identical in every file that uses it (020, 050, 090, 100).
+-- Slice 7c rows: in each organization one document of its first location (A1, B1) for everyone, with one finished
+-- version added by the organization admin, written with the owner's rights (the API roles cannot write these tables).
+-- No Storage file. The document categories are seeded for every organization.
+insert into public.documents (id, organization_id, location_id, category_id, title, audience, expires_on, current_version_no,
+                              created_by_person_id, client_submission_id)
+select pg_temp.id('doc_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), c.id, 'Pool safety plan ' || v.k, 'everyone',
+       date '2030-01-31', 1, pg_temp.id(v.admin), pg_temp.id('doc_csid_' || v.k)
+from (values ('a', 'org_a', 'loc_a1', 'p_orgadmin_a'), ('b', 'org_b', 'loc_b1', 'p_orgadmin_b')) v (k, org, loc, admin)
+join public.document_categories c on c.organization_id = pg_temp.id(v.org) and c.key = 'safety';
+insert into public.document_versions (id, organization_id, document_id, version_no, storage_path, file_name, mime_type,
+                                      byte_size, status, uploaded_by_person_id, client_submission_id, ready_at)
+select pg_temp.id('docv_' || v.k), pg_temp.id(v.org), pg_temp.id('doc_' || v.k), 1,
+       pg_temp.id(v.org)::text || '/' || pg_temp.id('doc_' || v.k)::text || '/' || pg_temp.id('docv_' || v.k)::text || '.pdf',
+       'safety-plan.pdf', 'application/pdf', 1000, 'ready', pg_temp.id(v.admin), pg_temp.id('docv_csid_' || v.k), now()
+from (values ('a', 'org_a', 'p_orgadmin_a'), ('b', 'org_b', 'p_orgadmin_b')) v (k, org, admin);
+-- END PHASE 7C ROWS
+-- BEGIN SLICE 7E ROWS: byte-identical in every file that uses it (020, 050, 090, 100).
+-- Slice 7e rows: in each organization (A1, B1) one report email setting (staff turned on for the weekly email) and one run of
+-- a far-future week, written with the owner's rights (the API roles cannot write these tables).
+insert into public.period_report_recipients (organization_id, location_id, person_id, period, enabled)
+select pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id(v.person), 'week', true
+from (values ('org_a', 'loc_a1', 'p_staff_a1'), ('org_b', 'loc_b1', 'p_staff_b1')) v (org, loc, person);
+insert into public.period_report_runs (id, organization_id, location_id, period, start_date, end_date)
+select pg_temp.id('prr_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), 'week', date '2030-01-07', date '2030-01-13'
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+-- END SLICE 7E ROWS
 
 -- BEGIN PHASE 8 ROWS: byte-identical in every file that uses it (020, 050, 090, 100).
 -- Phase 8 rows: in each organization (A1, B1) one public schedule link, turned on, with the SHA-256 of a fixed test token,
@@ -634,23 +782,27 @@ from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind in (
 -- deny tests above cannot be passing because the fixture or the actors are broken.
 
 select pg_temp.act_as('u_orgadmin_a');
-select cmp_ok(pg_temp.cnt(t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_a'))), '>', 0::bigint, 'org admin A reads org A rows in ' || t.relname) from pg_temp.tt t where t.relname not in (select relname from pg_temp.private_tt) and t.relname <> 'incident_sensitive_details' order by t.relname;
+select cmp_ok(pg_temp.cnt(t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_a'))), '>', 0::bigint, 'org admin A reads org A rows in ' || t.relname) from pg_temp.tt t where t.relname not in (select relname from pg_temp.private_tt) and t.relname not in ('incident_sensitive_details', 'time_clock_pins') order by t.relname;
 select is(pg_temp.cnt('incident_sensitive_details', pg_temp.orgf('incident_sensitive_details', pg_temp.id('org_a'))), -1::bigint, 'org admin A has no direct SELECT on incident_sensitive_details (org A; read through get_accident_details since 20261209000200)');
+select is(pg_temp.cnt('time_clock_pins', pg_temp.orgf('time_clock_pins', pg_temp.id('org_a'))), -1::bigint, 'org admin A has no direct SELECT on time_clock_pins (org A; PIN hashes are read only by the kiosk and PIN functions, 20261221000300)');
 select is(pg_temp.cnt(t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_a'))), 0::bigint, 'org admin A reads no org A rows in ' || t.relname || ' (private by design)') from pg_temp.private_tt t order by t.relname;
 select cmp_ok(pg_temp.upd(t, pg_temp.id('org_a')), '>', 0::bigint, 'org admin A can update org A rows in ' || t) from (values ('organizations'),('organization_settings'),('locations'),('space_kinds'),('spaces'),('space_hours'),('space_closures'),('roles'),('role_default_permissions'),('people'),('accounts'),('user_permissions'),('job_titles'),('task_templates'),('workflow_rules'),('notices')) v (t) order by t;
 
 select pg_temp.act_as('u_orgadmin_b');
-select cmp_ok(pg_temp.cnt(t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_b'))), '>', 0::bigint, 'org admin B reads org B rows in ' || t.relname) from pg_temp.tt t where t.relname not in (select relname from pg_temp.private_tt) and t.relname <> 'incident_sensitive_details' order by t.relname;
+select cmp_ok(pg_temp.cnt(t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_b'))), '>', 0::bigint, 'org admin B reads org B rows in ' || t.relname) from pg_temp.tt t where t.relname not in (select relname from pg_temp.private_tt) and t.relname not in ('incident_sensitive_details', 'time_clock_pins') order by t.relname;
 select is(pg_temp.cnt('incident_sensitive_details', pg_temp.orgf('incident_sensitive_details', pg_temp.id('org_b'))), -1::bigint, 'org admin B has no direct SELECT on incident_sensitive_details (org B; read through get_accident_details since 20261209000200)');
+select is(pg_temp.cnt('time_clock_pins', pg_temp.orgf('time_clock_pins', pg_temp.id('org_b'))), -1::bigint, 'org admin B has no direct SELECT on time_clock_pins (org B; PIN hashes are read only by the kiosk and PIN functions, 20261221000300)');
 select is(pg_temp.cnt(t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_b'))), 0::bigint, 'org admin B reads no org B rows in ' || t.relname || ' (private by design)') from pg_temp.private_tt t order by t.relname;
 select cmp_ok(pg_temp.upd(t, pg_temp.id('org_b')), '>', 0::bigint, 'org admin B can update org B rows in ' || t) from (values ('organizations'),('organization_settings'),('locations'),('space_kinds'),('spaces'),('space_hours'),('space_closures'),('roles'),('role_default_permissions'),('people'),('accounts'),('user_permissions'),('job_titles'),('task_templates'),('workflow_rules'),('notices')) v (t) order by t;
 
 select pg_temp.act_as('u_platform');
-select cmp_ok(pg_temp.cnt(t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_a'))), '>', 0::bigint, 'platform admin reads org A rows in ' || t.relname) from pg_temp.tt t where t.relname not in (select relname from pg_temp.private_tt) and t.relname <> 'incident_sensitive_details' order by t.relname;
+select cmp_ok(pg_temp.cnt(t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_a'))), '>', 0::bigint, 'platform admin reads org A rows in ' || t.relname) from pg_temp.tt t where t.relname not in (select relname from pg_temp.private_tt) and t.relname not in ('incident_sensitive_details', 'time_clock_pins') order by t.relname;
 select is(pg_temp.cnt('incident_sensitive_details', pg_temp.orgf('incident_sensitive_details', pg_temp.id('org_a'))), -1::bigint, 'platform admin has no direct SELECT on incident_sensitive_details (org A; read through get_accident_details since 20261209000200)');
+select is(pg_temp.cnt('time_clock_pins', pg_temp.orgf('time_clock_pins', pg_temp.id('org_a'))), -1::bigint, 'platform admin has no direct SELECT on time_clock_pins (org A; PIN hashes are read only by the kiosk and PIN functions, 20261221000300)');
 select is(pg_temp.cnt(t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_a'))), 0::bigint, 'platform admin reads no org A rows in ' || t.relname || ' (private by design)') from pg_temp.private_tt t order by t.relname;
-select cmp_ok(pg_temp.cnt(t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_b'))), '>', 0::bigint, 'platform admin reads org B rows in ' || t.relname) from pg_temp.tt t where t.relname not in (select relname from pg_temp.private_tt) and t.relname <> 'incident_sensitive_details' order by t.relname;
+select cmp_ok(pg_temp.cnt(t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_b'))), '>', 0::bigint, 'platform admin reads org B rows in ' || t.relname) from pg_temp.tt t where t.relname not in (select relname from pg_temp.private_tt) and t.relname not in ('incident_sensitive_details', 'time_clock_pins') order by t.relname;
 select is(pg_temp.cnt('incident_sensitive_details', pg_temp.orgf('incident_sensitive_details', pg_temp.id('org_b'))), -1::bigint, 'platform admin has no direct SELECT on incident_sensitive_details (org B; read through get_accident_details since 20261209000200)');
+select is(pg_temp.cnt('time_clock_pins', pg_temp.orgf('time_clock_pins', pg_temp.id('org_b'))), -1::bigint, 'platform admin has no direct SELECT on time_clock_pins (org B; PIN hashes are read only by the kiosk and PIN functions, 20261221000300)');
 select is(pg_temp.cnt(t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_b'))), 0::bigint, 'platform admin reads no org B rows in ' || t.relname || ' (private by design)') from pg_temp.private_tt t order by t.relname;
 
 -- Private by design, with allowed twins: the people the rows belong to read them; admins do not.

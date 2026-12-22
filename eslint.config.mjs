@@ -18,6 +18,11 @@ const domains = [
   'scheduling',
   'maintenance',
   'time-clock',
+  'documents',
+  'retention',
+  'reports',
+  'billing',
+  'schedule-imports',
   'readings',
 ];
 

@@ -63,8 +63,9 @@
 -- ===========================================================================
 
 -- Same signature as 20261214000100, every earlier row kept, Phase 11 rows added.
--- HOT SPOT: every migration replaces this wholesale. This copy carries every row of 20261221000200
--- (security) and 20261225000200 (booking requests), then the "Phase 11 (20261225000300)" block.
+-- HOT SPOT: every migration replaces this wholesale. This copy carries all 62 rows of 20261224900100
+-- (the records re-wire) and the four of 20261225000200 (booking requests), then the "Phase 11
+-- (20261225000300)" block: 68 rows.
 create or replace function private.write_limits()
 returns table (action text, max_hits integer, window_seconds integer)
 language sql
@@ -126,7 +127,7 @@ as $$
     ('work_order_update', 60, 600),   -- add_work_order_update: 60 per 10 minutes
     ('maintenance_config', 120, 600), -- save / archive maintenance plans: 120 per 10 minutes
     -- Phase 5c (20261213000100)
-    ('time_clock_punch', 20,  3600),  -- clock_in, clock_out (a replay is free): 20 per hour
+    ('time_clock_punch', 20,  3600),  -- clock_in, clock_out, kiosk_clock_in, kiosk_clock_out (a replay is free): 20 per hour
     ('time_clock_fix',  120,  600),   -- admin_fix_punch, admin_add_punch: 120 per 10 minutes
     -- Slice 4d (20261214000100)
     ('photo_add',       30,   600),   -- begin_incident_photo, begin_work_order_photo (a replay is free): 30 per 10 minutes
@@ -135,6 +136,21 @@ as $$
     -- Function review fixes (20261221000200)
     ('profile_edit',    30,   600),   -- update_own_profile: 30 per 10 minutes
     ('person_create',   60,   600),   -- create_person_with_assignment: 60 per 10 minutes
+    -- Slice 5e (20261221000300)
+    ('time_clock_settings', 30, 600), -- set_time_clock_settings, set_time_clock_location_settings: 30 per 10 minutes
+    ('timesheet_review', 600, 600),   -- confirm, approve, approve_timesheets (once a call), reopen: 600 per 10 minutes
+    ('time_clock_pin',  10,   3600),  -- set_my_time_clock_pin: 10 per hour
+    ('time_clock_kiosk_admin', 30, 3600), -- create / revoke / unlock a kiosk, clear_time_clock_pin: 30 per hour
+    -- Slice 7c (20261222000300)
+    ('document_edit',   60,   600),   -- create_document (a replay is free), update_document, archive_document: 60 per 10 minutes
+    ('document_upload', 30,   600),   -- begin_document_version (a replay is free): 30 per 10 minutes
+    -- Billing (20261223000100)
+    ('billing_config',  120,  600),   -- settings, customers, rate cards, booking and series customers, prices, contracts: 120 per 10 minutes
+    ('invoice_edit',    300,  600),   -- make, edit and delete draft invoices and their lines, contract invoice now (a replay is free): 300 per 10 minutes
+    ('invoice_issue',   60,   600),   -- issue_invoice, void_invoice: 60 per 10 minutes
+    ('payment_record',  60,   600),   -- record_payment, reverse_payment (a replay is free): 60 per 10 minutes
+    -- Lane 10 (20261224000100)
+    ('schedule_import_admin', 120, 600), -- every schedule import RPC of a person (sources, links, rules, waivers, start_import_run): 120 per 10 minutes
     -- Phase 8 booking requests and waitlist (20261225000200)
     ('booking_request', 20,   3600),  -- request_booking (a replay is free): 20 per hour (below the location cap of 30)
     ('booking_request_decide', 120, 600),   -- approve_booking_request, decline_booking_request: 120 per 10 minutes
@@ -1266,7 +1282,8 @@ $$;
 -- ===========================================================================
 -- Admin home: admin_attention gains two readings counts (new columns, so drop and create)
 -- ===========================================================================
--- Same as 20261213000100 (every count, null rule, refusal and column order unchanged), plus, at the end:
+-- Same as 20261224900100 (the records re-wire: all 21 counts of every lane, every null rule, refusal and
+-- column order unchanged), plus, at the end:
 --   out_of_range_readings_today  readings = admin: today's (the location's date) readings that were out of range
 --                                and have not been corrected by a later reading
 --   missed_readings_today        readings = admin: today's flagged missed slots of active (not draft, not
@@ -1277,8 +1294,10 @@ returns table (
   overdue_tasks bigint, uncovered_shifts_48h bigint, missed_checklists_today bigint, open_checklists_now bigint,
   incidents_waiting bigint, accidents_waiting bigint, pending_time_off bigint, pending_swaps_and_claims bigint,
   handoffs_unread_by_me bigint, over_capacity_today bigint, coverage_gaps_48h bigint, open_urgent_requests bigint,
-  overdue_work_orders bigint, no_shows_today bigint, open_punches_over_16h bigint, out_of_range_readings_today bigint,
-  missed_readings_today bigint)
+  overdue_work_orders bigint, no_shows_today bigint, open_punches_over_16h bigint,
+  audit_destruction_pending bigint, qualifications_expiring_30d bigint, documents_expiring_30d bigint,
+  overdue_invoices bigint, unpriced_bookings bigint, import_sources_failing bigint,
+  out_of_range_readings_today bigint, missed_readings_today bigint)
 language plpgsql
 stable
 security definer
@@ -1291,6 +1310,7 @@ declare
   v_day_start timestamptz;
   v_day_end timestamptz;
   v_now timestamptz := now();
+  v_org_today date;
 begin
   if (select auth.uid()) is null then
     raise exception 'not signed in' using errcode = 'insufficient_privilege';
@@ -1304,6 +1324,7 @@ begin
   if v_me is not null and v_me not in (select private.my_person_ids()) then
     v_me := null;
   end if;
+  v_org_today := private.organization_today(v_org);
   v_day_start := date_trunc('day', v_now at time zone v_l.timezone) at time zone v_l.timezone;
   v_day_end := (date_trunc('day', v_now at time zone v_l.timezone) + interval '1 day') at time zone v_l.timezone;
 
@@ -1371,6 +1392,44 @@ begin
       (select count(*) from public.time_punches p
        where p.organization_id = v_org and p.location_id = v_l.id and p.clock_out_at is null
          and p.clock_in_at < v_now - make_interval(hours => private.time_clock_missed_out_hours())) end,
+    -- Phase 7 (records lane): audit log deletions waiting for approval (organization-wide; the same
+    -- count at every location), qualifications and documents running out in the next 30 days.
+    case when public.has_permission(v_org, null, 'audit_log', 'admin') then
+      (select count(*) from public.audit_destructions d
+       where d.organization_id = v_org and d.status = 'pending') end,
+    case when public.has_permission(v_org, v_l.id, 'certifications', 'admin') then
+      (select count(*) from public.person_qualifications x
+       join public.qualifications q on q.id = x.qualification_id and q.organization_id = x.organization_id
+       join public.people p on p.id = x.person_id and p.organization_id = x.organization_id
+       where x.organization_id = v_org
+         and x.expires_on between v_org_today and v_org_today + 30
+         and q.archived_at is null and p.archived_at is null
+         and private.person_is_active_member(v_org, x.person_id)
+         and exists (select 1 from public.role_assignments ra
+                     where ra.organization_id = v_org and ra.person_id = x.person_id and ra.location_id = v_l.id)) end,
+    case when public.has_permission(v_org, v_l.id, 'documents', 'admin') then
+      (select count(*) from public.documents d
+       where d.organization_id = v_org and d.location_id = v_l.id and d.archived_at is null
+         and d.expires_on <= private.document_today(v_org, v_l.id) + 30) end,
+    -- Billing (20261223000100, as written there): issued invoices past their due day, and confirmed
+    -- bookings with a charge but no price and no live invoice line (billing view at the location).
+    case when public.has_permission(v_org, v_l.id, 'billing', 'view') then
+      (select count(*) from public.invoices i
+       where i.organization_id = v_org and i.location_id = v_l.id and i.status in ('issued', 'partially_paid')
+         and i.due_on < (v_now at time zone v_l.timezone)::date) end,
+    case when public.has_permission(v_org, v_l.id, 'billing', 'view') then
+      (select count(*) from public.booking_charges c
+       join public.bookings b on b.id = c.booking_id and b.organization_id = c.organization_id
+       where c.organization_id = v_org and c.location_id = v_l.id and c.amount_cents is null and b.status = 'confirmed'
+         and not exists (select 1 from public.invoice_lines l where l.booking_id = c.booking_id and l.live)) end,
+    -- Lane 10 (20261224000100, as written there): sources that failed, were refused or went stale
+    -- (facility_schedule admin at the location).
+    case when public.has_permission(v_org, v_l.id, 'facility_schedule', 'admin') then
+      (select count(*) from public.schedule_import_sources s
+       where s.organization_id = v_org and s.location_id = v_l.id and s.status <> 'archived'
+         and (s.last_status in ('failed', 'refused') or private.import_source_stale(s.provider, s.last_synced_at))) end,
+    -- Phase 11 (20261225000300): readings out of range today and not corrected, missed readings today
+    -- that no reading covers yet (readings admin at the location).
     case when public.has_permission(v_org, v_l.id, 'readings', 'admin') then
       (select count(*) from public.readings r
        where r.organization_id = v_org and r.location_id = v_l.id and r.taken_at >= v_day_start
@@ -1656,9 +1715,9 @@ grant execute on function
 to service_role;
 
 -- ===========================================================================
--- Job schedule (20261207000100, ADR-0007): a ninth job for /api/cron/readings
--- HOT SPOT (lane merge): the imports lane adds its own job at minute 37 (20261224000100). After that
--- merge this list keeps every job and rec-reports-readings (minute 8, every 15 minutes) is the tenth.
+-- Job schedule (20261207000100, ADR-0007): a fourteenth job for /api/cron/readings
+-- HOT SPOT: the same thirteen jobs as 20261224900100 (the records re-wire), then rec-reports-readings
+-- every 15 minutes at minute 3 (no other job runs at minutes 3, 18, 33 or 48).
 -- ===========================================================================
 create or replace function private.install_job_schedule()
 returns text
@@ -1679,7 +1738,13 @@ declare
     jsonb_build_object('name', 'rec-reports-coverage',              'schedule', '9-59/15 * * * *', 'path', '/api/cron/coverage'),
     jsonb_build_object('name', 'rec-reports-maintenance',           'schedule', '11 * * * *',      'path', '/api/cron/maintenance'),
     jsonb_build_object('name', 'rec-reports-time-clock',            'schedule', '13-59/15 * * * *', 'path', '/api/cron/time-clock'),
-    jsonb_build_object('name', 'rec-reports-readings',              'schedule', '8-59/15 * * * *', 'path', '/api/cron/readings')
+    jsonb_build_object('name', 'rec-reports-retention',             'schedule', '23 7 * * *',       'path', '/api/cron/retention'),
+    jsonb_build_object('name', 'rec-reports-records',               'schedule', '30 10 * * *',      'path', '/api/cron/records'),
+    jsonb_build_object('name', 'rec-reports-report-emails',         'schedule', '5 11 * * *',       'path', '/api/cron/report-emails'),
+    jsonb_build_object('name', 'rec-reports-billing',               'schedule', '10 7 * * *',       'path', '/api/cron/billing'),
+    jsonb_build_object('name', 'rec-reports-schedule-imports',      'schedule', '37 * * * *',      'path', '/api/cron/schedule-imports'),
+    -- Phase 11 (20261225000300): the missed-log watch, every 15 minutes at minute 3
+    jsonb_build_object('name', 'rec-reports-readings',              'schedule', '3-59/15 * * * *', 'path', '/api/cron/readings')
   );
   v_names text[] := array[]::text[];
 begin

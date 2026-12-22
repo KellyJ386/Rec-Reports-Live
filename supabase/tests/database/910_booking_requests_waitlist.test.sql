@@ -589,19 +589,20 @@ select pg_temp.act_as('postgres');
 select is(pg_temp.ocnt('outbox_events', format('entity_table = %L', 'booking_waitlist_entries')), 0::bigint, 'the waitlist emits no event of its own');
 
 -- ===========================================================================
--- 8. Imported spaces: requests and the waitlist are off (once the imports migration adds import_source_for_space)
+-- 8. Imported spaces: requests and the waitlist are off (a schedule import source reads into Court B)
 -- ===========================================================================
-create function private.import_source_for_space(p_space_id uuid) returns uuid language sql stable
-as $f$ select case when p_space_id = md5('rec-reports-test-fixture:court_b')::uuid then gen_random_uuid() end $f$;
+insert into public.schedule_import_sources (id, organization_id, location_id, name, provider, default_space_id)
+values (md5('rec-reports-test-fixture:import_court_b')::uuid, pg_temp.id('org_a'), pg_temp.id('loc_a1'), 'Town calendar', 'file',
+        pg_temp.id('court_b'));
 select pg_temp.act_as('u_staff_a1');
 select is(pg_temp.vd(pg_temp.rq('court_b', 'Imported', 80, 81, gen_random_uuid())),
-  '42501 | this space comes from an outside schedule: ask the office | imported_space', 'no request for an imported space');
+  '42501 | This space gets its schedule from another system. Ask the office. | imported_space', 'no request for an imported space');
 select alike(pg_temp.vd(pg_temp.rq('gym', 'Imported parent', 80, 81, gen_random_uuid())), '42501 | %| imported_space',
   'nor for its parent');
 select alike(pg_temp.vd(pg_temp.wl('court_b', 50, 51, gen_random_uuid())), '42501 | %| imported_space', 'nor a waitlist');
 select ok(pg_temp.v(pg_temp.rq('court_a', 'Not imported', 80, 81, gen_random_uuid())) ~ '^[0-9a-f-]{36}$', 'a sibling space is unaffected');
 select pg_temp.act_as('postgres');
-drop function private.import_source_for_space(uuid);
+delete from public.schedule_import_sources where id = md5('rec-reports-test-fixture:import_court_b')::uuid;
 
 -- ===========================================================================
 -- 9. The worker reads

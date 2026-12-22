@@ -77,6 +77,11 @@ export function MonthGridView({
                         style={{ background: 'var(--k-soft)', borderLeftColor: 'var(--k)' }}
                       >
                         {b.title}
+                        {b.source === 'imported' ? (
+                          <span className={b.import_clash ? 'text-danger' : 'text-muted'}>
+                            {b.import_clash ? ' · Clash' : ' · Imported'}
+                          </span>
+                        ) : null}
                       </li>
                     ))}
                     {day.more > 0 ? (

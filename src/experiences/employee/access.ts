@@ -48,6 +48,12 @@ export type StaffAccess = {
   maintenanceEdit: boolean;
   /** time_clock >= edit somewhere: sees the Clock in / Clock out button and "My time". */
   timeClock: boolean;
+  /** documents >= view somewhere: sees "Documents". */
+  documents: boolean;
+  /** certifications >= view somewhere: sees their own expiring qualifications on Home. */
+  certifications: boolean;
+  /** reports >= view somewhere: sees "Reports" (slice 7d). */
+  reports: boolean;
   /** readings >= view somewhere: sees "Readings". */
   readings: boolean;
   /** readings >= edit somewhere: may record a reading. */
@@ -73,6 +79,9 @@ export const getStaffAccess = cache(async (orgId: string): Promise<StaffAccess> 
     facilityEdit,
     maintenanceEdit,
     timeClock,
+    documents,
+    certifications,
+    reports,
     readings,
     readingsEdit,
   ] = await Promise.all([
@@ -93,6 +102,9 @@ export const getStaffAccess = cache(async (orgId: string): Promise<StaffAccess> 
     permissionAnywhere(orgId, 'facility_schedule', 'edit'),
     permissionAnywhere(orgId, 'maintenance', 'edit'),
     permissionAnywhere(orgId, 'time_clock', 'edit'),
+    permissionAnywhere(orgId, 'documents', 'view'),
+    permissionAnywhere(orgId, 'certifications', 'view'),
+    permissionAnywhere(orgId, 'reports', 'view'),
     permissionAnywhere(orgId, 'readings', 'view'),
     permissionAnywhere(orgId, 'readings', 'edit'),
   ]);
@@ -115,6 +127,9 @@ export const getStaffAccess = cache(async (orgId: string): Promise<StaffAccess> 
     facilityEdit,
     maintenanceEdit,
     timeClock,
+    documents,
+    certifications,
+    reports,
     readings,
     readingsEdit,
   };

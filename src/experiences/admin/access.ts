@@ -65,6 +65,20 @@ export type AdminAccess = {
   canMaintenance: boolean;
   /** time_clock = admin somewhere (the day's shifts and punches, fixes, missed punches). */
   canTimeClock: boolean;
+  /** audit_log = admin at organization scope (keep periods, archives, audit log deletions). */
+  canRetention: boolean;
+  /** audit_log = admin somewhere (place and release legal holds there). */
+  canLegalHold: boolean;
+  /** documents = admin somewhere (add, replace, archive documents; old versions). */
+  canDocuments: boolean;
+  /** certifications = admin somewhere (the "Expiring" view of qualifications). */
+  canCertifications: boolean;
+  /** reports = admin somewhere (who gets the report emails, slice 7e). */
+  canReportEmails: boolean;
+  /** billing >= view somewhere (customers, invoices, aging, contracts). */
+  canBilling: boolean;
+  /** billing = admin somewhere (rate cards, settings, void an invoice). */
+  canBillingAdmin: boolean;
   /** readings = admin somewhere (reading types, starters, the day's readings and missed logs). */
   canReadings: boolean;
 };
@@ -164,6 +178,13 @@ export const getAdminAccess = cache(async (orgId: string): Promise<AdminAccess> 
     canAssetCategories,
     canMaintenance,
     canTimeClock,
+    canRetention,
+    canLegalHold,
+    canDocuments,
+    canCertifications,
+    canReportEmails,
+    canBilling,
+    canBillingAdmin,
     canReadings,
   ] = await Promise.all([
     hasRole(orgId, null, 'admin'),
@@ -191,6 +212,13 @@ export const getAdminAccess = cache(async (orgId: string): Promise<AdminAccess> 
     hasPermission(orgId, null, 'equipment', 'admin'),
     permissionAnywhere(orgId, 'maintenance', 'admin'),
     permissionAnywhere(orgId, 'time_clock', 'admin'),
+    hasPermission(orgId, null, 'audit_log', 'admin'),
+    permissionAnywhere(orgId, 'audit_log', 'admin'),
+    permissionAnywhere(orgId, 'documents', 'admin'),
+    permissionAnywhere(orgId, 'certifications', 'admin'),
+    permissionAnywhere(orgId, 'reports', 'admin'),
+    permissionAnywhere(orgId, 'billing', 'view'),
+    permissionAnywhere(orgId, 'billing', 'admin'),
     permissionAnywhere(orgId, 'readings', 'admin'),
   ]);
   return {
@@ -218,6 +246,13 @@ export const getAdminAccess = cache(async (orgId: string): Promise<AdminAccess> 
     canAssetCategories,
     canMaintenance,
     canTimeClock,
+    canRetention,
+    canLegalHold,
+    canDocuments,
+    canCertifications,
+    canReportEmails,
+    canBilling,
+    canBillingAdmin,
     canReadings,
   };
 });

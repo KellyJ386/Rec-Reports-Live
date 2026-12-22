@@ -19,7 +19,7 @@
 begin;
 -- Needed by `supabase test db` (a no-op if pgTAP is already there, as in scripts/db/test-local.sh).
 create extension if not exists pgtap with schema extensions;
-select plan(41);
+select plan(43);
 
 -- Guarded objects: ordinary relations and functions in public/private that do
 -- not belong to an extension.
@@ -67,17 +67,19 @@ select is((select coalesce(string_agg(t.relname, ', ' order by t.relname), '') f
 
 select is((select coalesce(string_agg(t.relname, ', ' order by t.relname), '') from gtp t
            where not exists (select 1 from pg_policy p where p.polrelid = t.oid)
-             and t.relname not in ('platform_admins')),  -- platform_admins: service_role only, deliberately policy-less
-  '', 'every table in public has at least one policy, except the policy-less allowlist (platform_admins)');
+             and t.relname not in ('platform_admins', 'time_clock_pins')),
+             -- platform_admins: service_role only, deliberately policy-less. time_clock_pins (20261221000300): kiosk PIN
+             -- hashes, read only by the SECURITY DEFINER PIN and kiosk functions; no API role (service_role included) holds anything.
+  '', 'every table in public has at least one policy, except the policy-less allowlist (platform_admins, time_clock_pins)');
 
 select is((select coalesce(string_agg(t.relname, ', ' order by t.relname), '') from gtp t
-           where t.relname in ('platform_admins')
+           where t.relname in ('platform_admins', 'time_clock_pins')
              and (exists (select 1 from pg_policy p where p.polrelid = t.oid)
                   or has_any_column_privilege('authenticated', t.oid, 'select,insert,update,references')
                   or has_table_privilege('authenticated', t.oid, 'delete,truncate,trigger'))),
-  '', 'policy-less tables (platform_admins) have no policies and no privileges for authenticated');
+  '', 'policy-less tables (platform_admins, time_clock_pins) have no policies and no privileges for authenticated');
 
-select is((select coalesce(string_agg(x, ', '), '') from unnest(array['platform_admins']) x
+select is((select coalesce(string_agg(x, ', '), '') from unnest(array['platform_admins', 'time_clock_pins']) x
            where x not in (select relname from gtp)),
   '', 'the policy-less allowlist has no stale entries');
 
@@ -142,11 +144,16 @@ select is((select coalesce(string_agg(t.relname, ', ' order by t.relname), '') f
                  and 'organization_id' = any (regexp_split_to_array(encode(g.tgargs, 'escape'), '\\000')))),
   '', 'every tenant table has an immutable-organization_id trigger (before update), except audit_log and role_default_permissions (derived from role_id)');
 
+-- time_clock_pins (20261221000300) is not audited on purpose: a PIN hash and failure counters copied into audit_log would
+-- still be a hash. Its functions write a 'pin_set' / 'pin_cleared' / 'pin_turned_off' row by hand, and it keeps the TRUNCATE guard.
 select is((select coalesce(string_agg(t.relname, ', ' order by t.relname), '') from gtp t
-           where t.relname <> 'audit_log'
+           where t.relname not in ('audit_log', 'time_clock_pins')
              and not exists (select 1 from pg_trigger g where g.tgrelid = t.oid and g.tgname = 'zz_audit'
                              and g.tgfoid = 'private.tg_audit_row'::regproc and not g.tgisinternal)),
-  '', 'every table in public except audit_log has the zz_audit trigger (private.enable_audit)');
+  '', 'every table in public except audit_log and time_clock_pins has the zz_audit trigger (private.enable_audit)');
+select is((select string_agg(g.tgname, ', ' order by g.tgname) from pg_trigger g
+           where g.tgrelid = 'public.time_clock_pins'::regclass and not g.tgisinternal and g.tgname like 'zz_audit%'),
+  'zz_audit_no_truncate', 'time_clock_pins has no audit trigger, only the TRUNCATE guard');
 
 -- ---------------------------------------------------------------------------
 -- Composite foreign keys
@@ -250,19 +257,31 @@ select is((select coalesce(string_agg(n.nspname || '.' || c.relname, ', ' order 
              and case when c.relkind = 'S' then has_sequence_privilege('anon', c.oid, 'usage,select,update') end),
   '', 'anon has no sequence privilege in public or private');
 
+-- The one exception (20261221000300): the four kiosk functions, anon ONLY. The kiosk has no signed-in user; each looks up
+-- the sha256 of its device token first and refuses a JWT with a sub (610 proves both).
 select is((select coalesce(string_agg(g.sig || ' [owner ' || p.proowner::regrole::text || ', acl ' || coalesce(p.proacl::text, 'default') || ']', ', ' order by g.sig), '')
            from gf g join pg_proc p on p.oid = g.oid where has_function_privilege('anon', g.oid, 'execute')
-             -- Phase 8 (20261225000100): the one function anon may call. It takes a link token, compares only its
+             and not (g.nspname = 'public' and g.proname in ('kiosk_roster', 'kiosk_check', 'kiosk_clock_in', 'kiosk_clock_out')
+                      and p.prosecdef)
+             -- Phase 8 (20261225000100): the one other function anon may call. It takes a link token, compares only its
              -- SHA-256, returns only public columns and is rate-limited per token (901). Add nothing here lightly.
              and g.sig <> 'public_facility_schedule(text,text,uuid)'),
-  '', 'anon (and PUBLIC through it) cannot execute any function in public or private, except public_facility_schedule');
+  '', 'anon (and PUBLIC through it) cannot execute any function in public or private, except the kiosk functions and public_facility_schedule');
+select is((select string_agg(g.sig, ', ' order by g.sig) from gf g
+           where g.nspname = 'public' and g.proname in ('kiosk_roster', 'kiosk_check', 'kiosk_clock_in', 'kiosk_clock_out')
+             and g.prosecdef and has_function_privilege('anon', g.oid, 'execute')
+             and not has_function_privilege('authenticated', g.oid, 'execute')
+             and not has_function_privilege('service_role', g.oid, 'execute')),
+  'kiosk_check(text,uuid,text), kiosk_clock_in(text,uuid,text,uuid), kiosk_clock_out(text,uuid,text,uuid,integer,uuid), kiosk_roster(text)',
+  'the kiosk functions are SECURITY DEFINER and executable by anon only (not authenticated, not service_role)');
 select is((select coalesce(string_agg(p.oid::regprocedure::text || ' secdef=' || p.prosecdef || ' path=' || coalesce(array_to_string(p.proconfig, ','), ''), ', '), '')
            from pg_proc p join pg_namespace n on n.oid = p.pronamespace
            where n.nspname in ('public', 'private') and has_function_privilege('anon', p.oid, 'execute')
+             and not (n.nspname = 'public' and p.proname in ('kiosk_roster', 'kiosk_check', 'kiosk_clock_in', 'kiosk_clock_out'))
              and not (p.oid = 'public.public_facility_schedule(text, text, uuid)'::regprocedure
                       and p.prosecdef and p.proconfig = array['search_path=""']
                       and not has_function_privilege('public', p.oid, 'execute'))),
-  '', 'the anon exception is exactly public_facility_schedule: SECURITY DEFINER, search_path empty, not through PUBLIC');
+  '', 'the Phase 8 anon exception is exactly public_facility_schedule: SECURITY DEFINER, search_path empty, not through PUBLIC');
 
 select is((select coalesce(string_agg(g.nspname || '.' || g.relname, ', ' order by g.relname), '') from gt g
            join pg_class c on c.oid = g.oid, aclexplode(coalesce(c.relacl, acldefault('r', c.relowner))) a
@@ -381,6 +400,53 @@ select is((select coalesce(string_agg(sig, ', ' order by sig), '') from gf
                                  'begin_incident_photo', 'finish_incident_photo', 'open_incident_photo', 'remove_incident_photo',
                                  'record_incident_export', 'begin_work_order_photo', 'finish_work_order_photo',
                                  'open_work_order_photo', 'remove_work_order_photo',
+                                 -- Slice 7a (retention and legal hold, 20261222000100): each checks sign-in and audit_log
+                                 -- admin (organization scope; holds: or at the location) in its body; downloads also check
+                                 -- the record type's module (accidents: accidents admin) and write an audit view row
+                                 'set_retention_setting', 'retention_overview', 'list_retention_archives', 'download_retention_archive',
+                                 'approve_audit_destruction', 'cancel_audit_destruction', 'place_legal_hold', 'release_legal_hold',
+                                 -- Slice 7b (certification expiry, 20261222000200): reads only; expiring_qualifications
+                                 -- checks certifications admin in its body and returns ids and dates only; my_expiring_qualifications
+                                 -- returns the caller's own rows only
+                                 'expiring_qualifications', 'my_expiring_qualifications',
+                                 -- Slice 7c (documents, 20261222000300): each checks sign-in and the documents level in its
+                                 -- body; finish_document_version only for the uploader; open_document_version: the current
+                                 -- version for its readers, older ones for documents admins only
+                                 'create_document', 'update_document', 'archive_document', 'begin_document_version',
+                                 'finish_document_version', 'open_document_version',
+                                 -- Slice 7d (reports and exports, 20261222000400): each checks sign-in, reports >= view and
+                                 -- the source module in its body; counts only; report_export audits every call
+                                 'report_checklists', 'report_incidents', 'report_accidents', 'report_daily_log',
+                                 'report_headcounts', 'report_tasks', 'report_bookings', 'report_work_orders',
+                                 'report_time_clock', 'report_export',
+                                 -- Slice 7e (report emails, 20261222000500): reports admin at the location
+                                 'period_report_people', 'set_period_report_recipient',
+                                 -- Billing (20261223000100): each checks sign-in and the billing level in its body (settings:
+                                 -- billing admin at organization scope; customers: billing edit anywhere in the organization);
+                                 -- money columns are written only inside them; invoice_detail, billing_aging,
+                                 -- uninvoiced_bookings and quote_booking read only
+                                 'save_billing_settings', 'save_customer', 'archive_customer', 'save_rate_card', 'archive_rate_card',
+                                 'quote_booking', 'set_booking_customer', 'set_series_customer', 'set_booking_price',
+                                 'create_invoice_from_bookings', 'create_manual_invoice', 'add_invoice_line', 'update_invoice_line',
+                                 'remove_invoice_line', 'update_invoice_notes', 'issue_invoice', 'void_invoice', 'delete_draft_invoice',
+                                 'record_payment', 'reverse_payment', 'save_season_contract', 'activate_season_contract',
+                                 'cancel_season_contract', 'attach_contract_bookings', 'generate_contract_invoice_now',
+                                 'invoice_detail', 'billing_aging', 'uninvoiced_bookings',
+                                 -- Slice 5e (timesheets, kiosk, location check, 20261221000300): each checks sign-in and the
+                                 -- time_clock level in its body; my_* and set_my_* act on the caller's own person only; approve /
+                                 -- reopen / clear refuse the caller's own person and apply the tier rule
+                                 'time_clock_settings_get', 'set_time_clock_settings', 'time_clock_location_settings_get',
+                                 'set_time_clock_location_settings', 'pay_period_for', 'pay_periods_near', 'timesheet_summary',
+                                 'timesheet_status', 'timesheet_detail', 'my_timesheets', 'confirm_timesheet', 'approve_timesheet',
+                                 'approve_timesheets', 'reopen_timesheet', 'payroll_report', 'set_my_time_clock_pin',
+                                 'my_time_clock_pin', 'clear_time_clock_pin', 'time_clock_pin_people', 'create_time_clock_kiosk',
+                                 'time_clock_kiosks_list', 'revoke_time_clock_kiosk', 'unlock_time_clock_kiosk',
+                                 -- Lane 10 (schedule imports, 20261224000100): each checks sign-in and facility_schedule
+                                 -- admin (import_schedule_status: view) at the source's location in its body; no secret
+                                 -- is ever returned; start_import_run refuses 'cron' from a signed-in caller
+                                 'save_import_source', 'set_import_source_secret', 'set_import_source_status', 'save_import_place_rule',
+                                 'delete_import_place_rule', 'save_import_kind_rule', 'delete_import_kind_rule',
+                                 'confirm_import_removal', 'start_import_run', 'import_schedule_status',
                                  -- Phase 8 (public schedule and feeds, 20261225000100): move_booking runs update_booking
                                  -- (facility_schedule edit); the public titles: facility_schedule edit; the link RPCs:
                                  -- facility_schedule admin
@@ -451,6 +517,39 @@ select is((select coalesce(string_agg(x, ', '), '') from unnest(array[
              'begin_incident_photo', 'finish_incident_photo', 'open_incident_photo', 'remove_incident_photo',
              'record_incident_export', 'begin_work_order_photo', 'finish_work_order_photo',
              'open_work_order_photo', 'remove_work_order_photo',
+             -- Slice 7a (20261222000100)
+             'set_retention_setting', 'retention_overview', 'list_retention_archives', 'download_retention_archive',
+             'approve_audit_destruction', 'cancel_audit_destruction', 'place_legal_hold', 'release_legal_hold',
+             -- Slice 7b (20261222000200)
+             'expiring_qualifications', 'my_expiring_qualifications',
+             -- Slice 7c (20261222000300)
+             'create_document', 'update_document', 'archive_document', 'begin_document_version',
+             'finish_document_version', 'open_document_version',
+             -- Slice 7d (20261222000400)
+             'report_checklists', 'report_incidents', 'report_accidents', 'report_daily_log',
+             'report_headcounts', 'report_tasks', 'report_bookings', 'report_work_orders',
+             'report_time_clock', 'report_export',
+             -- Slice 7e (20261222000500)
+             'period_report_people', 'set_period_report_recipient',
+             -- Billing (20261223000100)
+             'save_billing_settings', 'save_customer', 'archive_customer', 'save_rate_card', 'archive_rate_card',
+             'quote_booking', 'set_booking_customer', 'set_series_customer', 'set_booking_price',
+             'create_invoice_from_bookings', 'create_manual_invoice', 'add_invoice_line', 'update_invoice_line',
+             'remove_invoice_line', 'update_invoice_notes', 'issue_invoice', 'void_invoice', 'delete_draft_invoice',
+             'record_payment', 'reverse_payment', 'save_season_contract', 'activate_season_contract',
+             'cancel_season_contract', 'attach_contract_bookings', 'generate_contract_invoice_now',
+             'invoice_detail', 'billing_aging', 'uninvoiced_bookings',
+             -- Slice 5e (20261221000300)
+             'time_clock_settings_get', 'set_time_clock_settings', 'time_clock_location_settings_get',
+             'set_time_clock_location_settings', 'pay_period_for', 'pay_periods_near', 'timesheet_summary',
+             'timesheet_status', 'timesheet_detail', 'my_timesheets', 'confirm_timesheet', 'approve_timesheet',
+             'approve_timesheets', 'reopen_timesheet', 'payroll_report', 'set_my_time_clock_pin',
+             'my_time_clock_pin', 'clear_time_clock_pin', 'time_clock_pin_people', 'create_time_clock_kiosk',
+             'time_clock_kiosks_list', 'revoke_time_clock_kiosk', 'unlock_time_clock_kiosk',
+             -- Lane 10 (20261224000100)
+             'save_import_source', 'set_import_source_secret', 'set_import_source_status', 'save_import_place_rule',
+             'delete_import_place_rule', 'save_import_kind_rule', 'delete_import_kind_rule',
+             'confirm_import_removal', 'start_import_run', 'import_schedule_status',
              -- Phase 8 requests (20261225000200)
              'request_booking', 'approve_booking_request', 'decline_booking_request', 'withdraw_booking_request',
              'booking_request_contact', 'join_booking_waitlist', 'leave_booking_waitlist']) x
@@ -514,6 +613,28 @@ insert into svc_only values
   ('public', 'flag_time_clock_exceptions'), ('public', 'worker_time_clock_for_event'), ('public', 'worker_time_clock_recipients'),
   -- Service-role lockdown (20261221000100): mock logins for scripts/seed-users.mjs (@example.com people only)
   ('public', 'worker_seed_login_candidates'),
+  -- Slice 7a (20261222000100): the retention job (archive, purge, propose audit log destructions)
+  ('public', 'worker_run_retention'),
+  -- Slice 7b (20261222000200): the qualification reminder sweep and its notification lookups (ids, dates, the qualification's name)
+  ('public', 'emit_qualification_expiry_reminders'), ('public', 'worker_qualification_for_event'),
+  ('public', 'worker_qualification_expiry_recipients'),
+  -- Slice 7c (20261222000300): the document reminder sweep and its notification lookups (ids, dates, title, category, place)
+  ('public', 'emit_document_expiry_reminders'), ('public', 'worker_document_for_event'),
+  ('public', 'worker_document_expiry_recipients'),
+  -- Slice 7e (20261222000500): the period report sweep and its worker reads and send (ids, place, dates and counts only)
+  ('public', 'emit_period_report_events'), ('public', 'worker_period_report_for_event'),
+  ('public', 'worker_period_report_recipients'), ('public', 'worker_period_report_summary'),
+  ('public', 'worker_send_period_report'),
+  -- Records review fixes (20261222000700): who to tell that an audit log deletion has its first approval (person ids only)
+  ('public', 'worker_audit_destruction_recipients'),
+  -- Lane 10 (20261224000100): the sync (the feed link or key only while a run holds the lock) and the
+  -- failure notification lookups (ids and names only)
+  ('public', 'import_run_secret'), ('public', 'apply_import_run'), ('public', 'fail_import_run'),
+  ('public', 'import_sources_due'), ('public', 'worker_import_alert_for_event'), ('public', 'worker_import_alert_recipients'),
+  -- Billing (20261223000100): the contract-invoice job (drafts only; ids and amounts in its events)
+  ('public', 'make_contract_invoices'),
+  -- Billing review fixes (20261223000100, L5): the locations the job visits, one call per location
+  ('public', 'billing_job_locations'),
   -- Phase 8 requests (20261225000200): booking request and waitlist notification lookups (ids, place and times only)
   ('public', 'worker_booking_request_for_event'), ('public', 'worker_booking_request_recipients'),
   ('public', 'worker_waitlist_recipients'),

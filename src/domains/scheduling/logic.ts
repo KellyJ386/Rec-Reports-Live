@@ -164,9 +164,17 @@ export type BookingInfo = {
   setup_minutes: number;
   cleanup_minutes: number;
   status: string;
+  /** 'imported' for a booking read from an outside schedule (read only). */
+  source?: string;
+  /** An imported booking that overlaps another: kept, flagged, holding no space. */
+  import_clash?: boolean;
 };
 
 export type DayBlock = {
+  /** From an outside schedule. */
+  imported: boolean;
+  /** Imported and overlapping another booking. */
+  clash: boolean;
   bookingId: string;
   title: string;
   kind: string;
@@ -253,6 +261,8 @@ export function layoutDay(
       bookingId: b.id,
       title: b.title,
       kind: b.kind,
+      imported: b.source === 'imported',
+      clash: b.import_clash === true,
       held,
       startAt: b.start_at,
       endAt: b.end_at,

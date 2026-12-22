@@ -31,8 +31,7 @@
 --     constant-time, and need not be: the caller chooses the input and only learns about the hash of
 --     a 256-bit random value, which gives nothing toward a token (the same model as API keys stored
 --     hashed). The raw token is never stored or logged;
---   * an imported booking (the imports lane's bookings.source = 'imported') always shows "Booked",
---     read through to_jsonb so this migration does not need that column to exist yet;
+--   * an imported booking (the imports lane's bookings.source = 'imported') always shows "Booked";
 --   * without a space filter (schedule and board links), a space held by its booked parent
 --     (ADR-0006, booking_space_holds) gets a row of its own with held_by = the parent's space name,
 --     so the board never shows it as free. The whole-location feed lists each booking once (its
@@ -506,11 +505,11 @@ begin
       and (p_space_id is null or s.id = p_space_id)
   ),
   bk as (
-    -- TODO(imports 20261224000100): once bookings.source exists, this can read b.source directly.
+    -- An imported booking (bookings.source, 20261224000100) shows as "Booked", never with a public name.
     -- u_key: the booking id, or for a held space the booking id and the held space id (the uid is its hash).
     select u.* from (
       select b.id::text as u_key, b.id, b.start_at, b.end_at,
-             case when (to_jsonb(b) ->> 'source') is distinct from 'imported' then b.public_title end as public_title,
+             case when b.source is distinct from 'imported' then b.public_title end as public_title,
              s.name as space_name, sp.k, null::text as held_by
       from public.bookings b
       join public.spaces s on s.id = b.space_id and s.organization_id = b.organization_id and s.location_id = b.location_id
@@ -525,7 +524,7 @@ begin
       -- booked parent gets its own row, so it never shows as free. Not in the feed (one event per
       -- booking there; a per-space feed already lists the parent's booking above).
       select b.id::text || ':' || hs.id::text, b.id, b.start_at, b.end_at,
-             case when (to_jsonb(b) ->> 'source') is distinct from 'imported' then b.public_title end,
+             case when b.source is distinct from 'imported' then b.public_title end,
              hs.name, sp.k, s.name
       from public.booking_space_holds h
       join public.bookings b on b.id = h.booking_id and b.organization_id = h.organization_id and b.location_id = h.location_id

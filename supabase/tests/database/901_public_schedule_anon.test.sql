@@ -6,7 +6,7 @@
 begin;
 -- Needed by `supabase test db` (a no-op if pgTAP is already there, as in scripts/db/test-local.sh).
 create extension if not exists pgtap with schema extensions;
-select plan(92);
+select plan(93);
 
 
 -- Independent of supabase/seed.sql: clear the mock Phase 2 business rows a seeded database may hold, so counts below see only this file's rows.
@@ -609,24 +609,36 @@ select results_eq($$select p.prosecdef, p.provolatile::text, has_function_privil
   $$values (true, 'v', true, false, false, false, true)$$,
   'public_facility_schedule: SECURITY DEFINER, VOLATILE (it counts the rate limit), search_path empty, anon only');
 select is((select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-           where n.nspname in ('public', 'private') and has_function_privilege('anon', p.oid, 'execute')), 1::bigint,
-  'it is the only function anon can execute');
+           where n.nspname in ('public', 'private') and has_function_privilege('anon', p.oid, 'execute')
+             and p.proname !~ '^kiosk_'), 1::bigint,
+  'it is the only function anon can execute besides the kiosk functions (slice 5e)');
 
 -- ===========================================================================
--- An imported booking never shows its title (imports lane, bookings.source = 'imported'; simulated here)
+-- An imported booking never shows its title (bookings.source = 'imported', 20261224000100)
 -- ===========================================================================
-alter table public.bookings add column source text;
-update public.bookings set source = 'imported' where id = pg_temp.bid('Private Alpha');
+insert into public.schedule_import_sources (id, organization_id, location_id, name, provider)
+values (md5('rec-reports-test-fixture:import_src_a1')::uuid, pg_temp.id('org_a'), pg_temp.id('loc_a1'), 'Town calendar', 'file');
+select set_config('rec.import_apply', 'on', true);
+insert into public.bookings (id, organization_id, location_id, space_id, title, kind, start_at, end_at, source,
+                             import_source_id, import_uid, import_occurrence_start, public_title)
+values (md5('rec-reports-test-fixture:imported_a1')::uuid, pg_temp.id('org_a'), pg_temp.id('loc_a1'), pg_temp.id('court_a'),
+        'Hawks v Owls', 'game', pg_temp.t(40), pg_temp.t(41), 'imported',
+        md5('rec-reports-test-fixture:import_src_a1')::uuid, 'ext-1', pg_temp.t(40), 'Should not show');
+select set_config('rec.import_apply', '', true);
 select pg_temp.act_as('anon');
-select is((select string_agg(e ->> 'title', ', ' order by e ->> 'start_at') from jsonb_array_elements(pg_temp.pubj(pg_temp.tok('feed_a1'), 'feed') -> 'bookings') e),
-  'Booked, Booked', 'an imported booking shows Booked even with a public name');
+select is((select string_agg(e ->> 'title', ', ') from jsonb_array_elements(pg_temp.pubj(pg_temp.tok('feed_a1'), 'feed') -> 'bookings') e
+           where e ->> 'uid' = encode(sha256(convert_to('rec-reports-booking:' || md5('rec-reports-test-fixture:imported_a1')::uuid::text, 'UTF8')), 'hex')),
+  'Booked', 'an imported booking shows Booked even with a public name');
+select is((select count(*) from jsonb_array_elements(pg_temp.pubj(pg_temp.tok('feed_a1'), 'feed') -> 'bookings') e
+           where e ->> 'title' in ('Hawks v Owls', 'Should not show')), 0::bigint, 'neither its title nor its public name is shown');
+select is((select string_agg(e ->> 'title', ', ') from jsonb_array_elements(pg_temp.pubj(pg_temp.tok('feed_a1'), 'feed') -> 'bookings') e
+           where e ->> 'uid' = encode(sha256(convert_to('rec-reports-booking:' || pg_temp.bid('Private Alpha')::text, 'UTF8')), 'hex')),
+  'Open gym', 'twin: a native booking shows its public name');
 select pg_temp.act_as('postgres');
-update public.bookings set source = 'native' where id = pg_temp.bid('Private Alpha');
-select pg_temp.act_as('anon');
-select is((select string_agg(e ->> 'title', ', ' order by e ->> 'start_at') from jsonb_array_elements(pg_temp.pubj(pg_temp.tok('feed_a1'), 'feed') -> 'bookings') e),
-  'Open gym, Booked', 'twin: a native booking shows its public name');
-select pg_temp.act_as('postgres');
-alter table public.bookings drop column source;
+select set_config('rec.import_apply', 'on', true);
+delete from public.bookings where id = md5('rec-reports-test-fixture:imported_a1')::uuid;
+select set_config('rec.import_apply', '', true);
+delete from public.schedule_import_sources where id = md5('rec-reports-test-fixture:import_src_a1')::uuid;
 
 -- ===========================================================================
 -- Rate limit per token: 1,200 answers a minute (a backstop behind the app's cache), then PT429

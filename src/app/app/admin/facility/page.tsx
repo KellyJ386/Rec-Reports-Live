@@ -113,6 +113,12 @@ export default async function AdminFacilityPage({
         </Link>
       </p>
 
+      <p>
+        <Link href={buildHref('/app/admin/facility/imports', { location: location.id })}>
+          Schedule imports (read another system&apos;s schedule)
+        </Link>
+      </p>
+
       <section id="requests">
         <h2>Space requests</h2>
         <p>

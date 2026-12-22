@@ -11,6 +11,17 @@ import {
   requireChanged,
 } from './db-errors';
 
+describe('mapDbError: schedule import removal waiver', () => {
+  it('shows both waiver refusals as written', () => {
+    const msg = 'The last sync would have removed 12 bookings. Confirm 12 or fewer.';
+    expect(mapDbError({ code: '22023', details: 'removal_waiver_too_big', message: msg })).toBe(
+      msg,
+    );
+    const none = 'The last sync was not held back for removals, so there is nothing to confirm.';
+    expect(mapDbError({ code: '55000', details: 'no_refused_removal', message: none })).toBe(none);
+  });
+});
+
 describe('mapDbError', () => {
   it('maps 42501 and RLS messages to a permission message', () => {
     expect(mapDbError({ code: '42501', message: 'x' })).toBe(DENIED_ERROR);
@@ -899,6 +910,314 @@ describe('mapDbError: equipment and maintenance (Phase 5b)', () => {
   });
 });
 
+describe('retention and legal hold refusals (20261222000100)', () => {
+  it('names the kind and the floor of a keep period that is too short', () => {
+    expect(mapDbError({ code: '23514', message: 'keep work orders for at least 30 days' })).toBe(
+      'Keep work orders for at least 30 days.',
+    );
+    expect(mapDbError({ code: '23514', message: 'keep incidents for at least 2555 days' })).toBe(
+      'Keep incidents for at least 2,555 days.',
+    );
+  });
+
+  it('maps every refusal text of the retention functions', () => {
+    const cases: [string, string, RegExp][] = [
+      ['23514', 'this record type has a fixed keep period', /fixed keep period/],
+      ['23514', 'this record type is set for the whole organization', /whole organization/],
+      ['22023', 'unknown record type', /kind of record/],
+      ['22023', 'unknown location', /location/],
+      ['P0002', 'record not found', /No record with that id/],
+      ['22023', 'a reason of 3 to 1000 characters is required', /3 to 1000/],
+      ['22023', 'choose a first and a last day', /first and a last day/],
+      ['22023', 'a record hold needs a record type and a record, and no dates', /paste its id/],
+      ['22023', 'an organization can have at most 500 active legal holds', /500 active/],
+      ['22023', 'this hold was released already', /released already/],
+      ['22023', 'this destruction is no longer pending', /no longer waiting/],
+      ['22023', 'a second admin must approve', /second admin/],
+      ['22023', 'the second approval opens 24 hours after the first', /opens 24 hours/],
+      [
+        '42501',
+        'only an admin who had audit log admin before this deletion was proposed can give the second approval',
+        /already had this access/,
+      ],
+      ['55006', 'this record is under a legal hold', /legal hold/],
+      ['55006', 'this report is under a legal hold', /photos cannot be removed/],
+      ['55006', 'this work order is under a legal hold', /photos cannot be removed/],
+    ];
+    for (const [code, message, expected] of cases) {
+      expect(mapDbError({ code, message })).toMatch(expected);
+    }
+    expect(mapDbError({ code: 'PT429', message: 'slow down' })).toBe(TOO_FAST_ERROR);
+    expect(mapDbError({ code: '42501', message: 'not allowed' })).toBe(DENIED_ERROR);
+  });
+});
+
+describe('mapDbError: certification expiry and documents (slices 7b, 7c)', () => {
+  it('maps the document and file refusals to plain words', () => {
+    const cases: [string, string, string][] = [
+      ['22023', 'invalid days', 'Choose 0 to 366 days.'],
+      ['22023', 'invalid day', 'Pick a day of the week.'],
+      ['22023', 'enter a title (1 to 200 characters)', 'Enter a title (1 to 200 characters).'],
+      ['22023', 'choose who can see it', 'Choose who can see it.'],
+      ['22023', 'this document is archived', 'This document is archived. Restore it first.'],
+      ['22023', 'a file is at most 4 MB', 'A file is at most 4 MB.'],
+      [
+        '22023',
+        'this document has 200 versions already',
+        'This document has 200 versions already.',
+      ],
+      ['22023', 'the file did not arrive', 'The file did not arrive. Try again.'],
+      [
+        '22023',
+        'this upload took too long; add the file again',
+        'That took too long. Add the file again.',
+      ],
+      [
+        '22023',
+        'this file has changed since it was added',
+        'This file has changed since it was added.',
+      ],
+      [
+        '22023',
+        'that submission id was already used',
+        'That was already sent. Reload the page to see the result.',
+      ],
+      ['42501', 'not allowed', 'You are not allowed to do that.'],
+    ];
+    for (const [code, message, text] of cases) {
+      expect(mapDbError({ code, message })).toBe(text);
+    }
+  });
+});
+
+describe('Slices 7d and 7e messages (reports, exports, report emails)', () => {
+  const cases: [string, string][] = [
+    ['a report covers at most 400 days', 'A report covers at most 400 days. Pick a shorter range.'],
+    [
+      'an export covers at most 366 days',
+      'An export covers at most 366 days. Pick a shorter range.',
+    ],
+    ['the end date is before the start date', 'The end date is before the start date.'],
+    ['pick a start and an end date', 'Pick a start and an end date.'],
+    ['unknown report', 'That report is not available.'],
+    ['unknown file type', 'Pick CSV, Excel or PDF.'],
+    ['pick week, month, quarter or year', 'Pick week, month, quarter or year.'],
+    [
+      'this person cannot see reports at this location',
+      'This person cannot see reports at this location.',
+    ],
+  ];
+  it.each(cases)('maps "%s"', (message, text) => {
+    expect(mapDbError({ code: '22023', message })).toBe(text);
+  });
+
+  it('keeps a write limit as the slow-down text', () => {
+    expect(mapDbError({ code: 'PT429', message: 'slow down' })).toBe(TOO_FAST_ERROR);
+  });
+});
+
+describe('mapDbError: outside schedule imports', () => {
+  it('shows a write on an imported booking as the database wrote it, whatever the code text', () => {
+    expect(
+      mapDbError({
+        code: '42501',
+        message: 'This booking comes from an outside schedule. Change it there.',
+        details: 'imported_booking',
+      }),
+    ).toBe('This booking comes from an outside schedule. Change it there.');
+    expect(mapDbError({ code: '42501', message: 'x', details: 'imported_booking' })).toBe(
+      'This booking comes from an outside schedule. Change it there.',
+    );
+  });
+
+  it('shows a native booking on an imported space with the space and the source named', () => {
+    expect(
+      mapDbError({
+        code: '42501',
+        message: 'Main Rink gets its schedule from Town calendar. Book it there.',
+        details: 'imported_space',
+      }),
+    ).toBe('Main Rink gets its schedule from Town calendar. Book it there.');
+    // A blank or very long message never becomes the answer.
+    expect(mapDbError({ code: '42501', message: '', details: 'imported_space' })).toBe(
+      'This booking comes from an outside schedule. Change it there.',
+    );
+    expect(mapDbError({ code: '42501', message: 'x'.repeat(301), details: 'imported_space' })).toBe(
+      'This booking comes from an outside schedule. Change it there.',
+    );
+  });
+
+  it('an ordinary 42501 is still a plain refusal', () => {
+    expect(mapDbError({ code: '42501', message: 'not allowed' })).toBe(DENIED_ERROR);
+    expect(mapDbError({ code: '42501', message: 'x', details: 'something_else' })).toBe(
+      DENIED_ERROR,
+    );
+  });
+
+  it('shows the native-bookings-on-space refusal as written and the limits as sentences', () => {
+    expect(
+      mapDbError({
+        code: '23514',
+        message: 'Main Rink has 3 bookings made here. Cancel or move them first.',
+        details: 'native_bookings_on_space',
+      }),
+    ).toBe('Main Rink has 3 bookings made here. Cancel or move them first.');
+    expect(mapDbError({ code: '23514', message: 'x', details: 'too_many_import_sources' })).toBe(
+      'This location already has 10 schedule sources. Archive one first.',
+    );
+    expect(mapDbError({ code: '23514', message: 'x', details: 'too_many_import_rules' })).toMatch(
+      /200 rules/,
+    );
+  });
+
+  it('answers the per-person write limit with the too-fast sentence', () => {
+    expect(mapDbError({ code: 'PT429', message: 'too many' })).toBe(TOO_FAST_ERROR);
+  });
+
+  it('turns every plain 22023 text of the import functions into a sentence', () => {
+    const texts: [string, RegExp][] = [
+      ['ACTIVE Net is not available yet', /ACTIVE Net is not available/],
+      ['choose where the schedule comes from', /feed link, a file or DaySmart/],
+      ['look back 0 to 31 days', /0 to 31/],
+      ['look ahead 1 to 400 days', /1 to 400/],
+      ['a DaySmart company is only for DaySmart sources', /only for DaySmart/],
+      ['a DaySmart company has at most 100 characters', /100 characters/],
+      ['this source is archived', /archived/],
+      ['the kind of source cannot change', /cannot change/],
+      ['a source with that name already exists here', /already exists/],
+      ['a file source has no link or key', /file source/],
+      ['a calendar feed takes a link only', /link only/],
+      ['DaySmart takes a key and a secret, not a link', /key and a secret/],
+      ['enter the DaySmart key and secret', /DaySmart key and secret/],
+      ['add the calendar link', /feed link/],
+      ['the link is at most 2,000 characters', /too long/],
+      ['the link cannot contain spaces', /spaces/],
+      ['the link must start with https://', /https:\/\//],
+      ['the link has no address', /no address/],
+      ['the link cannot hold a user name or password', /user name/],
+      ['choose is, starts with or contains', /starts with/],
+      ['a pattern needs 1 to 200 characters', /1 to 200/],
+      ['the priority is 0 to 1000', /0 to 1000/],
+      ['choose how many bookings may be removed (1 to 5,000)', /5,000/],
+      ['this source reads a link, not a file', /link, not a file/],
+      ['upload a file for this source', /Upload a file/],
+      ['choose active, paused or archived', /paused/],
+      ['unknown space at this location', /not at this location/],
+      ['a rule like that already exists', /already exists/],
+    ];
+    for (const [message, expected] of texts) {
+      const mapped = mapDbError({ code: '22023', message });
+      expect(mapped, message).toMatch(expected);
+      expect(mapped, message).not.toBe('A value is not in the right format.');
+    }
+  });
+
+  it('never repeats a link a person typed', () => {
+    const link = 'https://calendar.example.com/private/abcdef/basic.ics';
+    expect(mapDbError({ code: '22023', message: `bad ${link}` })).not.toContain('example.com');
+  });
+});
+
+describe('mapDbError: billing refusals (20261223000100)', () => {
+  const refuse = (message: string, details?: string, code = '22023') =>
+    mapDbError({ code, message, details: details ?? null });
+  it('shows the plain sentences as written', () => {
+    expect(refuse('that is more than the balance of $50.00', 'overpayment')).toBe(
+      'That is more than the balance of $50.00.',
+    );
+    expect(refuse('this booking is on invoice INV-2027-0004', 'on_invoice')).toBe(
+      'This booking is on invoice INV-2027-0004.',
+    );
+    expect(refuse('a reversal needs a reason of 1 to 500 characters')).toBe(
+      'A reversal needs a reason of 1 to 500 characters.',
+    );
+    expect(
+      refuse(
+        'another active rate card already covers that space and kind on those dates',
+        'rate_card_tie',
+      ),
+    ).toMatch(/^Another active rate card/);
+  });
+  it('keeps the limits and the retry cap plain', () => {
+    expect(refuse('at most 500 lines on an invoice', 'too_many_lines', '23514')).toBe(
+      'That is over the limit. Remove something and try again.',
+    );
+    expect(refuse('too fast', undefined, 'PT429')).toMatch(/too fast/);
+  });
+  it('does not show a raw constraint message', () => {
+    expect(refuse('violates check constraint "x"')).toBe('A value is not in the right format.');
+  });
+});
+
+describe('billing review fixes (20261223000100)', () => {
+  it('L6: a billing write without a staff profile says so', () => {
+    expect(
+      mapDbError({
+        code: '42501',
+        message: 'Billing changes need a staff profile in this organization',
+        details: 'no_person',
+      }),
+    ).toBe('Billing changes need a staff profile in this organization.');
+    expect(mapDbError({ code: '42501', message: 'not allowed' })).toBe(DENIED_ERROR);
+  });
+});
+
+describe('slice 5e: timesheets, kiosk and the location check', () => {
+  it('maps the approve and reopen refusals, and the 42501 ones beat the plain "not allowed"', () => {
+    expect(mapDbError({ code: '42501', message: 'you cannot approve your own hours' })).toMatch(
+      /own hours/,
+    );
+    expect(
+      mapDbError({ code: '42501', message: 'you can only approve the hours of people below you' }),
+    ).toMatch(/below your level/);
+    expect(
+      mapDbError({ code: '22023', message: 'this timesheet is approved; reopen it first' }),
+    ).toMatch(/Reopen it first/);
+    expect(mapDbError({ code: '22023', message: 'this pay period has not ended' })).toMatch(
+      /not ended/,
+    );
+    expect(mapDbError({ code: '22023', message: 'clock out the open punch first' })).toMatch(
+      /still clocked in/,
+    );
+    expect(mapDbError({ code: '22023', message: 'that is not the start of a pay period' })).toMatch(
+      /start of a pay period/,
+    );
+  });
+
+  it('maps the location check and the kiosk-only refusals', () => {
+    expect(mapDbError({ code: '22023', message: 'clock in at the kiosk here' })).toMatch(/kiosk/);
+    expect(mapDbError({ code: '22023', message: 'turn on location to clock in here' })).toMatch(
+      /Turn on location/,
+    );
+    expect(mapDbError({ code: '22023', message: 'you need to be at Main Rink to clock in' })).toBe(
+      'You need to be at Main Rink to clock in.',
+    );
+    expect(
+      mapDbError({ code: '22023', message: 'you are clocked in at North Arena; clock out there' }),
+    ).toBe('You are clocked in at North Arena. Clock out there.');
+    expect(mapDbError({ code: '42501', message: 'this kiosk is not set up' })).toMatch(
+      /not set up/,
+    );
+  });
+
+  it('maps the settings and PIN refusals to plain words', () => {
+    for (const message of [
+      'choose a pay period',
+      'choose the first day of a pay period',
+      'choose a week start',
+      'overtime is 1 to 168 hours a week, or none',
+      "set the location's map point first",
+      'the circle is 25 to 5000 metres',
+      'a PIN is 4 to 8 digits',
+      'choose a harder PIN',
+    ]) {
+      const text = mapDbError({ code: '22023', message });
+      expect(text).not.toBe('A value is not in the right format.');
+      expect(text).not.toBe(GENERIC_ERROR);
+    }
+  });
+});
+
 describe('mapDbError: booking requests and the waitlist (20261225000200)', () => {
   it('maps every refusal to plain words', () => {
     expect(mapDbError({ code: '22023', message: 'this request is no longer waiting' })).toBe(
@@ -934,10 +1253,14 @@ describe('mapDbError: booking requests and the waitlist (20261225000200)', () =>
     );
   });
 
-  it('explains an imported space or booking, and keeps every other 42501 plain "not allowed"', () => {
-    expect(mapDbError({ code: '42501', message: 'anything', details: 'imported_space' })).toMatch(
-      /outside schedule/,
-    );
+  it('shows an imported space or booking as the database wrote it, and keeps every other 42501 plain "not allowed"', () => {
+    expect(
+      mapDbError({
+        code: '42501',
+        message: 'This space gets its schedule from another system. Ask the office.',
+        details: 'imported_space',
+      }),
+    ).toBe('This space gets its schedule from another system. Ask the office.');
     expect(mapDbError({ code: '42501', message: 'anything', details: 'imported_booking' })).toMatch(
       /outside schedule/,
     );

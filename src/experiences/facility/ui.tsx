@@ -339,7 +339,7 @@ export function DayGrid({
                   />
                 ))}
                 {c.blocks.map((b) => {
-                  const movable = !b.held && dragIds.has(b.bookingId);
+                  const movable = !b.held && !b.imported && dragIds.has(b.bookingId);
                   return (
                     <Link
                       key={`${b.bookingId}:${c.spaceId}`}
@@ -364,6 +364,11 @@ export function DayGrid({
                         {formatTimeSpan(b.startAt, b.endAt, timeZone)}
                       </span>
                       {b.held ? <em className="block truncate text-muted">Whole space</em> : null}
+                      {b.imported ? (
+                        <em className="block truncate text-muted">
+                          {b.clash ? 'Imported. Clash' : 'Imported'}
+                        </em>
+                      ) : null}
                       {movable ? (
                         <span
                           data-drag-handle=""

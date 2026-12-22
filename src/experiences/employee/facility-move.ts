@@ -30,9 +30,12 @@ export function parseMove(
 
 /** Why a booking cannot be dragged, or null when it can. */
 export function moveRefusal(
-  booking: Pick<BookingDetail, 'status' | 'end_at'>,
+  booking: Pick<BookingDetail, 'status' | 'end_at' | 'source'>,
   nowMs: number,
 ): string | null {
+  // An imported booking is read only here (the database refuses it too: DETAIL imported_booking).
+  if (booking.source === 'imported')
+    return 'This booking comes from an outside schedule. Change it there.';
   if (booking.status !== 'confirmed') return 'This booking is cancelled, so it cannot be changed.';
   if (Date.parse(booking.end_at) <= nowMs) return 'A booking that has ended cannot be changed.';
   return null;

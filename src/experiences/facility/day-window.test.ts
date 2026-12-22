@@ -8,6 +8,8 @@ const block = (from: number, to: number) => ({
   title: 't',
   kind: 'practice',
   held: false,
+  imported: false,
+  clash: false,
   startAt: '',
   endAt: '',
   topPct: pct(from),

@@ -41,6 +41,11 @@ const SPECS: readonly Spec[] = [
     path: '/app/admin/facility',
   },
   {
+    key: 'import_sources_failing',
+    label: 'Schedule imports that need attention',
+    path: '/app/admin/facility/imports',
+  },
+  {
     key: 'open_urgent_requests',
     label: 'Urgent problem reports waiting',
     path: '/app/admin/maintenance',
@@ -68,6 +73,29 @@ const SPECS: readonly Spec[] = [
     label: 'People clocked in for over 16 hours',
     path: '/app/admin/time',
     params: { view: 'open' },
+  },
+  {
+    key: 'qualifications_expiring_30d',
+    label: 'Qualifications running out in 30 days',
+    path: '/app/admin/qualifications',
+    params: { view: 'expiring' },
+  },
+  {
+    key: 'documents_expiring_30d',
+    label: 'Documents running out in 30 days',
+    path: '/app/admin/documents',
+    params: { view: 'expiring' },
+  },
+  {
+    key: 'audit_destruction_pending',
+    label: 'Audit log deletions waiting for approval',
+    path: '/app/admin/retention',
+  },
+  { key: 'overdue_invoices', label: 'Invoices past due', path: '/app/admin/billing/aging' },
+  {
+    key: 'unpriced_bookings',
+    label: 'Bookings with no price yet',
+    path: '/app/admin/billing',
   },
   { key: 'overdue_tasks', label: 'Overdue tasks', path: '/app/admin/tasks' },
   {

@@ -45,11 +45,11 @@
 --
 -- Imported spaces (imports lane, 20261224000100, not on main yet): request_booking and join_booking_waitlist refuse a
 -- space an outside schedule import locks (42501, DETAIL imported_space) through private.booking_space_imported, which
--- calls private.import_source_for_space by name only when it exists; an approval onto such a space is refused by that
--- lane's bookings_00_import_lock trigger inside create_booking. No imports column is read here.
+-- calls private.import_source_for_space (20261224000100); an approval onto such a space is refused by that lane's
+-- bookings_00_import_lock trigger inside create_booking. No imports column is read here.
 --
--- Write limits: the four Phase 8 rows are one clearly marked block at the end of private.write_limits() below. The
--- security lane's rows from 20261221000200 (profile_edit, person_create) are carried above this block.
+-- Write limits: the four Phase 8 rows are one clearly marked block at the end of private.write_limits() below, after
+-- the 62 rows of 20261224900100 (the records re-wire: base, security, 5e, records, billing, imports).
 --
 -- Not changed here: admin_attention and private.install_job_schedule.
 
@@ -57,7 +57,7 @@
 -- Limits and constants
 -- ===========================================================================
 
--- Same signature as 20261221000200, every earlier row kept (the security rows included), Phase 8 request rows added.
+-- Same signature as 20261224900100 (the records re-wire), all 62 of its rows kept, the four Phase 8 request rows added.
 create or replace function private.write_limits()
 returns table (action text, max_hits integer, window_seconds integer)
 language sql
@@ -119,7 +119,7 @@ as $$
     ('work_order_update', 60, 600),   -- add_work_order_update: 60 per 10 minutes
     ('maintenance_config', 120, 600), -- save / archive maintenance plans: 120 per 10 minutes
     -- Phase 5c (20261213000100)
-    ('time_clock_punch', 20,  3600),  -- clock_in, clock_out (a replay is free): 20 per hour
+    ('time_clock_punch', 20,  3600),  -- clock_in, clock_out, kiosk_clock_in, kiosk_clock_out (a replay is free): 20 per hour
     ('time_clock_fix',  120,  600),   -- admin_fix_punch, admin_add_punch: 120 per 10 minutes
     -- Slice 4d (20261214000100)
     ('photo_add',       30,   600),   -- begin_incident_photo, begin_work_order_photo (a replay is free): 30 per 10 minutes
@@ -128,6 +128,21 @@ as $$
     -- Function review fixes (20261221000200)
     ('profile_edit',    30,   600),   -- update_own_profile: 30 per 10 minutes
     ('person_create',   60,   600),   -- create_person_with_assignment: 60 per 10 minutes
+    -- Slice 5e (20261221000300)
+    ('time_clock_settings', 30, 600), -- set_time_clock_settings, set_time_clock_location_settings: 30 per 10 minutes
+    ('timesheet_review', 600, 600),   -- confirm, approve, approve_timesheets (once a call), reopen: 600 per 10 minutes
+    ('time_clock_pin',  10,   3600),  -- set_my_time_clock_pin: 10 per hour
+    ('time_clock_kiosk_admin', 30, 3600), -- create / revoke / unlock a kiosk, clear_time_clock_pin: 30 per hour
+    -- Slice 7c (20261222000300)
+    ('document_edit',   60,   600),   -- create_document (a replay is free), update_document, archive_document: 60 per 10 minutes
+    ('document_upload', 30,   600),   -- begin_document_version (a replay is free): 30 per 10 minutes
+    -- Billing (20261223000100)
+    ('billing_config',  120,  600),   -- settings, customers, rate cards, booking and series customers, prices, contracts: 120 per 10 minutes
+    ('invoice_edit',    300,  600),   -- make, edit and delete draft invoices and their lines, contract invoice now (a replay is free): 300 per 10 minutes
+    ('invoice_issue',   60,   600),   -- issue_invoice, void_invoice: 60 per 10 minutes
+    ('payment_record',  60,   600),   -- record_payment, reverse_payment (a replay is free): 60 per 10 minutes
+    -- Lane 10 (20261224000100)
+    ('schedule_import_admin', 120, 600), -- every schedule import RPC of a person (sources, links, rules, waivers, start_import_run): 120 per 10 minutes
     -- Phase 8 booking requests and waitlist (20261225000200)
     ('booking_request', 20,   3600),  -- request_booking (a replay is free): 20 per hour (below the location cap of 30)
     ('booking_request_decide', 120, 600),   -- approve_booking_request, decline_booking_request: 120 per 10 minutes
@@ -447,38 +462,18 @@ as $$
 $$;
 
 -- Whether a space (itself, its parent or one of its active children) is locked by an outside
--- schedule import. Requests and waitlists are off for such spaces (an approval would be refused by
--- the imports lane's bookings_00_import_lock trigger anyway).
--- TODO(imports 20261224000100): private.import_source_for_space(p_space_id) is added by the imports
--- migration, which is not on main yet. Until it lands this returns false; once it lands it is used
--- as is (looked up by name, so this migration does not depend on it). After the merge this body
--- can call private.import_source_for_space directly.
+-- schedule import (private.import_source_for_space, 20261224000100, already looks at related
+-- spaces). Requests and waitlists are off for such spaces (an approval would be refused by the
+-- imports lane's bookings_00_import_lock trigger anyway).
 create function private.booking_space_imported(p_space_id uuid)
 returns boolean
-language plpgsql
+language sql
 stable
 security definer
 set search_path = ''
 as $$
-declare
-  v_ids uuid[];
-  v_id uuid;
-  v_hit boolean;
-begin
-  if p_space_id is null or to_regprocedure('private.import_source_for_space(uuid)') is null then
-    return false;
-  end if;
-  v_ids := private.booking_hold_spaces(p_space_id)
-           || coalesce((select array[s.parent_space_id] from public.spaces s
-                        where s.id = p_space_id and s.parent_space_id is not null), '{}'::uuid[]);
-  foreach v_id in array v_ids loop
-    execute 'select private.import_source_for_space($1) is not null' into v_hit using v_id;
-    if v_hit then
-      return true;
-    end if;
-  end loop;
-  return false;
-end;
+  select p_space_id is not null
+     and exists (select 1 from private.import_source_for_space(p_space_id))
 $$;
 
 revoke all on function
@@ -548,7 +543,7 @@ begin
     raise exception 'unknown space at this location' using errcode = 'invalid_parameter_value';
   end if;
   if private.booking_space_imported(p_space_id) then
-    raise exception 'this space comes from an outside schedule: ask the office' using errcode = 'insufficient_privilege',
+    raise exception 'This space gets its schedule from another system. Ask the office.' using errcode = 'insufficient_privilege',
       detail = 'imported_space';
   end if;
   perform private.check_booking_fields(p_title, p_kind, p_start_at, p_end_at, 0, 0, p_contact_name, p_contact_note);
@@ -779,7 +774,7 @@ begin
     raise exception 'unknown space at this location' using errcode = 'invalid_parameter_value';
   end if;
   if private.booking_space_imported(p_space_id) then
-    raise exception 'this space comes from an outside schedule: ask the office' using errcode = 'insufficient_privilege',
+    raise exception 'This space gets its schedule from another system. Ask the office.' using errcode = 'insufficient_privilege',
       detail = 'imported_space';
   end if;
   if p_window_start is null or p_window_end is null or not isfinite(p_window_start) or not isfinite(p_window_end) then

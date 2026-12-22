@@ -21,6 +21,9 @@ export const NO_STAFF_ACCESS: StaffAccess = {
   facilityEdit: false,
   maintenanceEdit: false,
   timeClock: false,
+  documents: false,
+  certifications: false,
+  reports: false,
   readings: false,
   readingsEdit: false,
 };

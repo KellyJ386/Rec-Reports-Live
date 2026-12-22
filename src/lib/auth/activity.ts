@@ -88,6 +88,8 @@ export function activityCookieOptions(
  */
 export function stampsActivity(pathname: string): boolean {
   if (pathname === '/api/offline-sync' || pathname.startsWith('/api/offline-sync/')) return false;
+  // The shared kiosk (slice 5e) is not a person's activity: nobody is signed in there.
+  if (pathname === '/kiosk' || pathname.startsWith('/kiosk/')) return false;
   // The public views (Phase 8) reload by themselves (a display board every minute, a calendar
   // app polling a feed): an admin signed in on that browser must not stay signed in through them.
   return !PUBLIC_VIEW_PREFIXES.some((p) => pathname.startsWith(p));
