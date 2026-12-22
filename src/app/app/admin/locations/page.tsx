@@ -1,3 +1,4 @@
+import { ModuleConsole } from '@/experiences/admin/module-console';
 import Link from 'next/link';
 import { requireAdminArea } from '@/experiences/admin/access';
 import { ArchivedMark, ErrorMessage, Pager } from '@/experiences/admin/ui';
@@ -15,7 +16,7 @@ export default async function LocationsPage({
 
   return (
     <main>
-      <h1>Locations</h1>
+      <ModuleConsole name="locations" />
       {access.isOrgAdmin ? (
         <p>
           <Link href="/app/admin/locations/new">Add a location</Link>

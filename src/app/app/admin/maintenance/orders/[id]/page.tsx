@@ -26,8 +26,15 @@ import {
 export const metadata = { title: 'Work order | Rec Reports' };
 export const dynamic = 'force-dynamic';
 
-export default async function AdminWorkOrderPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function AdminWorkOrderPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const id = guidParam((await params).id);
+  const made = (await searchParams).made === '1';
   const { orgId } = await requireAdminArea('canMaintenance');
   const wo = await getWorkOrder(orgId, id);
   if (!wo.ok) return <ErrorMessage message={wo.message} />;
@@ -47,6 +54,11 @@ export default async function AdminWorkOrderPage({ params }: { params: Promise<{
   return (
     <main>
       <h1>{order.title}</h1>
+      {made ? (
+        <p role="status" className="card">
+          Work order made. The problem report left the queue.
+        </p>
+      ) : null}
       <p>
         <Link href={back}>Back to work orders</Link>
         {order.asset_id ? (

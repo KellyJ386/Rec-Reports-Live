@@ -1,3 +1,4 @@
+import { ModuleConsole } from '@/experiences/admin/module-console';
 import { requireAdminArea } from '@/experiences/admin/access';
 import { ActionForm } from '@/experiences/admin/action-form';
 import {
@@ -16,7 +17,7 @@ export default async function JobTitlesPage() {
 
   return (
     <main>
-      <h1>Job titles</h1>
+      <ModuleConsole name="people" />
       <p>
         Job titles decide who gets a task or message, such as Lifeguard or Front Desk. They do not
         give anyone access.

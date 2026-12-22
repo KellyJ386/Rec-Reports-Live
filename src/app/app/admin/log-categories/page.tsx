@@ -1,3 +1,4 @@
+import { ModuleConsole } from '@/experiences/admin/module-console';
 import { requireAdminArea } from '@/experiences/admin/access';
 import { ActionForm } from '@/experiences/admin/action-form';
 import {
@@ -16,7 +17,7 @@ export default async function LogCategoriesPage() {
   if (!categories.ok) return <ErrorMessage message={categories.message} />;
   return (
     <main>
-      <h1>Log categories</h1>
+      <ModuleConsole name="log" />
       <p>
         The categories staff pick from when they add to the daily log. Old entries keep their
         category. At most 50, and at least one stays active.

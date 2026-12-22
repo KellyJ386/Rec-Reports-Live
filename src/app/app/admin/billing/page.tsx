@@ -1,3 +1,4 @@
+import { ModuleConsole } from '@/experiences/admin/module-console';
 import Link from 'next/link';
 import { requireAdminArea } from '@/experiences/admin/access';
 import { ErrorMessage } from '@/experiences/admin/ui';
@@ -56,7 +57,7 @@ export default async function BillingHomePage({
   const lastRun = runs.ok ? runs.data.find((r) => r.location_id === location.id) : undefined;
   return (
     <main>
-      <h1>Billing</h1>
+      <ModuleConsole name="billing" />
       <LocationLinks places={places} currentId={location.id} path={BILLING_PATH} />
       <BillingNav locationId={location.id} isAdmin={isAdmin} />
       {!aging.ok ? <ErrorMessage message={aging.message} /> : null}

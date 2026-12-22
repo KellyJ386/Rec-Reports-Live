@@ -1,3 +1,4 @@
+import { ModuleConsole } from '@/experiences/admin/module-console';
 import Link from 'next/link';
 import { Chip } from '@/experiences/ui/chip';
 import { ActionForm } from '@/experiences/admin/action-form';
@@ -58,7 +59,7 @@ export default async function AdminTimePage({
 
   return (
     <main>
-      <h1>Time clock</h1>
+      <ModuleConsole name="time" />
       <nav aria-label="Time clock screens">
         <ul>
           <li>

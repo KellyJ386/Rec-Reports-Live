@@ -1,3 +1,4 @@
+import { ModuleConsole } from '@/experiences/admin/module-console';
 import Link from 'next/link';
 import { requireAdminArea } from '@/experiences/admin/access';
 import { ArchivedMark, ErrorMessage, Pager } from '@/experiences/admin/ui';
@@ -23,7 +24,7 @@ export default async function TaskTemplatesPage({
 
   return (
     <main>
-      <h1>Task templates</h1>
+      <ModuleConsole name="tasks" />
       <p>
         A template is a task that workflow rules can make for you.{' '}
         <Link href="/app/admin/task-templates/new">New template</Link> |{' '}

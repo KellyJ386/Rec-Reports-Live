@@ -1,3 +1,4 @@
+import { ModuleConsole } from '@/experiences/admin/module-console';
 import Link from 'next/link';
 import { getLocationsWithPermission, requireAdminArea } from '@/experiences/admin/access';
 import { ErrorMessage, Pager } from '@/experiences/admin/ui';
@@ -31,7 +32,7 @@ export default async function TaskBoardPage({
   if (!places.ok) {
     return (
       <main>
-        <h1>Tasks</h1>
+        <ModuleConsole name="tasks" />
         <ErrorMessage message={places.message} />
       </main>
     );
@@ -41,7 +42,7 @@ export default async function TaskBoardPage({
   if (!location) {
     return (
       <main>
-        <h1>Tasks</h1>
+        <ModuleConsole name="tasks" />
         <p>You do not manage tasks at any location.</p>
       </main>
     );
@@ -93,7 +94,7 @@ export default async function TaskBoardPage({
 
   return (
     <main>
-      <h1>Tasks</h1>
+      <ModuleConsole name="tasks" />
       <p>
         <Link href={`/app/tasks/new?location=${location.id}`}>New task</Link>
       </p>

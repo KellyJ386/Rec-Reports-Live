@@ -1,3 +1,4 @@
+import { ModuleConsole } from '@/experiences/admin/module-console';
 import Link from 'next/link';
 import { z } from 'zod';
 import { getLocationsWithPermission, requireAdminArea } from '@/experiences/admin/access';
@@ -34,7 +35,7 @@ export default async function HeadcountPointsPage({
   const spaceName = new Map((spaces.ok ? spaces.data : []).map((s) => [s.id, s.name]));
   return (
     <main>
-      <h1>Counting points</h1>
+      <ModuleConsole name="headcounts" />
       <p>
         Places in a space where staff count people, like a door or a pool deck. Times are in the
         time zone of the location ({location.timezone}). Leave times blank for any time.

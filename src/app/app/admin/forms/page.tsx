@@ -1,3 +1,4 @@
+import { ModuleConsole } from '@/experiences/admin/module-console';
 import Link from 'next/link';
 import { getLocationsWithPermission, requireAdminArea } from '@/experiences/admin/access';
 import { ActionForm } from '@/experiences/admin/action-form';
@@ -37,7 +38,7 @@ export default async function FormsPage() {
 
   return (
     <main>
-      <h1>Forms</h1>
+      <ModuleConsole name="checklists" />
       <p>
         A form is a list of questions. A checklist is a form that staff fill in on a schedule. Write
         it, publish it, then put it on the schedule under{' '}

@@ -1,3 +1,4 @@
+import { ScheduleConsole } from '@/experiences/schedule/admin-console';
 import Link from 'next/link';
 import { requireAdminArea } from '@/experiences/admin/access';
 import { ActionForm } from '@/experiences/admin/action-form';
@@ -37,7 +38,7 @@ export default async function RequestsPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const { orgId } = await requireAdminArea('canScheduleRequests');
+  const { orgId, access } = await requireAdminArea('canScheduleRequests');
   const sp = await searchParams;
   const page = parsePage(sp.page);
   // ?location= (from the admin home) narrows every list to one location. Time off has no
@@ -80,7 +81,8 @@ export default async function RequestsPage({
 
   return (
     <main>
-      <h1>Schedule requests</h1>
+      <ScheduleConsole orgId={orgId} canRequests={access.canScheduleRequests} />
+      <h2>Schedule requests</h2>
       <p>
         <Link href={buildHref('/app/admin/schedule', { location: locationId })}>
           Back to the schedule

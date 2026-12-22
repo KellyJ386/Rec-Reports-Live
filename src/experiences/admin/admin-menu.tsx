@@ -7,23 +7,14 @@ import { usePathname } from 'next/navigation';
 import { useEffect, useRef } from 'react';
 import { Icon } from '@/experiences/ui/icons';
 
-export type AdminLink = { href: string; label: string };
-export type AdminGroup = { title: string; links: AdminLink[] };
+import { activeAdminHref, type AdminNavGroup } from './admin-nav';
 
-function current(pathname: string, groups: readonly AdminGroup[]): AdminLink | null {
-  let best: AdminLink | null = null;
-  for (const l of groups.flatMap((g) => g.links)) {
-    if (
-      (pathname === l.href || pathname.startsWith(`${l.href}/`)) &&
-      (!best || l.href.length > best.href.length)
-    ) {
-      best = l;
-    }
-  }
-  return best;
+function current(pathname: string, groups: readonly AdminNavGroup[]) {
+  const href = activeAdminHref(pathname, groups);
+  return groups.flatMap((g) => g.items).find((i) => i.href === href) ?? null;
 }
 
-export function AdminMenu({ orgName, groups }: { orgName: string; groups: AdminGroup[] }) {
+export function AdminMenu({ orgName, groups }: { orgName: string; groups: AdminNavGroup[] }) {
   const pathname = usePathname();
   const here = current(pathname, groups);
   const ref = useRef<HTMLDetailsElement>(null);
@@ -39,7 +30,7 @@ export function AdminMenu({ orgName, groups }: { orgName: string; groups: AdminG
         <Icon name="chevronRight" className="size-4" />
         <span className="truncate">{here ? here.label : orgName}</span>
       </div>
-      <details ref={ref} className="card group">
+      <details ref={ref} className="card group lg:hidden">
         <summary className="flex min-h-12 cursor-pointer list-none items-center gap-3 px-4 font-semibold [&::-webkit-details-marker]:hidden">
           <Icon name="more" />
           <span className="flex-1">Admin menu</span>
@@ -53,12 +44,12 @@ export function AdminMenu({ orgName, groups }: { orgName: string; groups: AdminG
           className="grid gap-x-6 gap-y-4 border-t border-line p-4 sm:grid-cols-2 lg:grid-cols-3"
         >
           {groups.map((g) => (
-            <div key={g.title}>
+            <div key={g.label}>
               <p className="mb-1 text-xs font-bold uppercase tracking-wider text-muted">
-                {g.title}
+                {g.label}
               </p>
               <ul className="space-y-0.5">
-                {g.links.map((l) => (
+                {g.items.map((l) => (
                   <li key={l.href}>
                     <Link
                       href={l.href}

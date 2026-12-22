@@ -1,3 +1,4 @@
+import { ModuleConsole } from '@/experiences/admin/module-console';
 import { requireAdminArea } from '@/experiences/admin/access';
 import { ErrorMessage, Pager } from '@/experiences/admin/ui';
 import { formatInZone } from '@/lib/time';
@@ -48,7 +49,7 @@ export default async function AuditPage({
 
   return (
     <main>
-      <h1>Audit log</h1>
+      <ModuleConsole name="system" />
       <p>
         Who changed what, newest first. Times are shown in {tz}, the organization&apos;s default
         time zone. You only see the entries your access allows.

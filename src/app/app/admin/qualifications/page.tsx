@@ -1,3 +1,4 @@
+import { ScheduleConsole } from '@/experiences/schedule/admin-console';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { requireAdminArea } from '@/experiences/admin/access';
@@ -64,7 +65,8 @@ export default async function QualificationsPage({
 
   return (
     <main>
-      <h1>Qualifications</h1>
+      <ScheduleConsole orgId={orgId} canRequests={access.canScheduleRequests} />
+      <h2>Qualifications</h2>
       <p>A qualification is something a person holds, such as a lifeguard certificate.</p>
       {access.canCertifications ? (
         <p>

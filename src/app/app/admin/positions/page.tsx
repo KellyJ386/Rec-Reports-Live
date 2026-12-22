@@ -1,3 +1,4 @@
+import { ScheduleConsole } from '@/experiences/schedule/admin-console';
 import { getLocationsWithPermission, requireAdminArea } from '@/experiences/admin/access';
 import { ActionForm } from '@/experiences/admin/action-form';
 import { archivePositionAction, savePositionAction } from '@/experiences/admin/actions/schedule';
@@ -8,7 +9,7 @@ import { listPositions, listQualifications } from '@/domains/staffing';
 export const metadata = { title: 'Positions | Rec Reports' };
 
 export default async function PositionsPage() {
-  const { orgId } = await requireAdminArea('canScheduleAdmin');
+  const { orgId, access } = await requireAdminArea('canScheduleAdmin');
   const [positions, quals, places] = await Promise.all([
     listPositions(orgId, { includeArchived: true }),
     listQualifications(orgId),
@@ -21,7 +22,8 @@ export default async function PositionsPage() {
 
   return (
     <main>
-      <h1>Positions</h1>
+      <ScheduleConsole orgId={orgId} canRequests={access.canScheduleRequests} />
+      <h2>Positions</h2>
       <p>A position is a job on a shift, such as Lifeguard. It can need qualifications.</p>
       {positions.data.length === 0 ? <p>No positions yet.</p> : null}
       <ul>

@@ -1,3 +1,5 @@
+import { Icon } from '@/experiences/ui/icons';
+import { getAdminAccess } from '@/experiences/admin/access';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ActionForm } from '@/experiences/admin/action-form';
@@ -92,6 +94,23 @@ export default async function SchedulePage({
         />
       ) : null}
       <ScheduleNav />
+      {(await getAdminAccess(orgId)).canSchedule ? (
+        <Link
+          href="/app/admin/schedule"
+          className="card mb-5 flex items-center gap-3 p-4 text-ink no-underline hover:bg-surface-2"
+        >
+          <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand">
+            <Icon name="calendar" />
+          </span>
+          <span className="flex-1">
+            <span className="block font-semibold">Build the staff schedule</span>
+            <span className="block text-sm text-muted">
+              The week board, requests and setup, in Admin.
+            </span>
+          </span>
+          <Icon name="chevronRight" className="size-5 text-muted" />
+        </Link>
+      ) : null}
 
       <h2>My next shifts</h2>
       {mine && !mine.ok ? <ErrorMessage message={mine.message} /> : null}

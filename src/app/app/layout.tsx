@@ -30,6 +30,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       isAdmin={shell.isAdmin}
       orgName={active.organizationName}
       unreadNotifications={shell.unread}
+      adminGroups={shell.adminGroups}
     >
       {children}
     </AppShell>

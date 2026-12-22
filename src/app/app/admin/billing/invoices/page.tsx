@@ -1,3 +1,4 @@
+import { ModuleConsole } from '@/experiences/admin/module-console';
 import Link from 'next/link';
 import { requireAdminArea } from '@/experiences/admin/access';
 import { ErrorMessage } from '@/experiences/admin/ui';
@@ -62,7 +63,7 @@ export default async function InvoicesPage({
   );
   return (
     <main>
-      <h1>Invoices</h1>
+      <ModuleConsole name="billing" />
       <LocationLinks
         places={places}
         currentId={location.id}

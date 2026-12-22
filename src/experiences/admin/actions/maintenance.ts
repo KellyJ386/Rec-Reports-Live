@@ -5,6 +5,7 @@
 // location) and its location is what the guard checks; the database checks again. A request
 // summary, a reason and a note are never logged or put back in a message.
 import { revalidatePath } from 'next/cache';
+import { redirect } from 'next/navigation';
 import { requireModulePermission } from '@/lib/auth';
 import {
   BAD_ID,
@@ -95,8 +96,11 @@ export async function acceptRequestAction(
   });
   if (!parsed.success) return zodProblem(formData, parsed.error);
   const result = await acceptRequest(parsed.data);
-  if (result.ok) refresh();
-  return fromResult(formData, result, 'Work order made.');
+  if (!result.ok) return fromResult(formData, result, 'Work order made.');
+  refresh();
+  // The request leaves the queue once accepted, so its form (and its message) would vanish:
+  // open the new work order instead, which says it was made.
+  redirect(`${PATH}/orders/${result.data}?made=1`);
 }
 
 export async function createWorkOrderAction(

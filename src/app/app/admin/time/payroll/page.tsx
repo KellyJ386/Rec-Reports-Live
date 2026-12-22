@@ -1,3 +1,4 @@
+import { ModuleConsole } from '@/experiences/admin/module-console';
 import Link from 'next/link';
 import { hasPermission, requireAdminArea } from '@/experiences/admin/access';
 import { ErrorMessage } from '@/experiences/admin/ui';
@@ -65,7 +66,7 @@ export default async function PayrollPage({
   return (
     <main>
       <div className="no-print">
-        <h1>Payroll report</h1>
+        <ModuleConsole name="time" />
         <p>
           <Link
             href={buildHref('/app/admin/time/timesheets', {

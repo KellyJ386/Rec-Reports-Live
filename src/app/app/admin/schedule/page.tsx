@@ -1,4 +1,10 @@
 import Link from 'next/link';
+import { Chip } from '@/experiences/ui/chip';
+import { Icon } from '@/experiences/ui/icons';
+import { LocationLinks } from '@/experiences/facility/ui';
+import { ScheduleConsole } from '@/experiences/schedule/admin-console';
+import { WeekBoardView } from '@/experiences/schedule/week-board-view';
+import { boardTotals, weekBoard } from '@/experiences/schedule/week-board';
 import { getLocationsWithPermission, requireAdminArea } from '@/experiences/admin/access';
 import { ActionForm } from '@/experiences/admin/action-form';
 import {
@@ -21,7 +27,6 @@ import { buildHref, firstParam } from '@/lib/paging';
 import {
   formatShiftRange,
   getSchedule,
-  groupShiftsByDay,
   listPositions,
   listShiftOverrides,
   listScheduleShifts,
@@ -39,7 +44,7 @@ export default async function AdminSchedulePage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const { orgId } = await requireAdminArea('canSchedule');
+  const { orgId, access } = await requireAdminArea('canSchedule');
   const sp = await searchParams;
   const [places, lookups] = await Promise.all([
     getLocationsWithPermission(orgId, 'staff_schedule', 'edit'),
@@ -50,7 +55,7 @@ export default async function AdminSchedulePage({
   if (!location) {
     return (
       <main>
-        <h1>Schedule</h1>
+        <ScheduleConsole orgId={orgId} canRequests={access.canScheduleRequests} />
         <p>You cannot build a schedule at any location.</p>
       </main>
     );
@@ -83,228 +88,328 @@ export default async function AdminSchedulePage({
   );
 
   const draft = schedule?.status === 'draft';
+  const dates = Array.from({ length: 7 }, (_, i) => addDays(week, i) ?? week);
+  const personName = new Map(people.map((p) => [p.id, displayName(p)]));
+  const rows = weekBoard(
+    shifts,
+    dates,
+    zone,
+    people.map((p) => ({ id: p.id, name: displayName(p) })),
+  );
+  const totals = boardTotals(shifts);
+  const selectedId = firstParam(sp.shift);
+  const sel = shifts.find((x) => x.id === selectedId) ?? null;
+  const addParam = firstParam(sp.add);
+  const addDay = addParam && dates.includes(addParam) ? addParam : null;
+  const here = (extra: Record<string, string | undefined> = {}) =>
+    buildHref(PATH, { location: location.id, week, ...extra });
+  const thisWeek = weekStartOf(todayIn(zone), lookups.weekStartsOn) ?? todayIn(zone);
 
   return (
-    <main>
-      <h1>Schedule</h1>
-      <form method="get">
-        <label>
-          Location{' '}
-          <select name="location" defaultValue={location.id}>
-            {places.data.map((l) => (
-              <option key={l.id} value={l.id}>
-                {l.name}
-              </option>
-            ))}
-          </select>
-        </label>{' '}
-        <label>
-          Week of <input type="date" name="week" defaultValue={week} />
-        </label>{' '}
-        <button type="submit">Show</button>
-      </form>
-      <p>
-        Week of {week}. Times are in {zone}.{' '}
-        <Link href={buildHref(PATH, { location: location.id, week: addDays(week, -7) ?? week })}>
-          Earlier week
-        </Link>
-        {' | '}
-        <Link href={buildHref(PATH, { location: location.id, week: addDays(week, 7) ?? week })}>
-          Later week
-        </Link>
-      </p>
+    <main className="max-w-none">
+      <ScheduleConsole orgId={orgId} canRequests={access.canScheduleRequests} />
+      <LocationLinks places={places.data} currentId={location.id} path={PATH} params={{ week }} />
+
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <div className="flex items-center rounded-full border border-line bg-surface">
+          <Link
+            href={buildHref(PATH, { location: location.id, week: addDays(week, -7) ?? week })}
+            className="grid size-10 place-items-center rounded-full text-ink no-underline hover:bg-surface-2"
+          >
+            <Icon name="chevronLeft" />
+            <span className="sr-only">Earlier week</span>
+          </Link>
+          <span className="px-2 text-sm font-semibold">{weekTitle(dates)}</span>
+          <Link
+            href={buildHref(PATH, { location: location.id, week: addDays(week, 7) ?? week })}
+            className="grid size-10 place-items-center rounded-full text-ink no-underline hover:bg-surface-2"
+          >
+            <Icon name="chevronRight" />
+            <span className="sr-only">Later week</span>
+          </Link>
+        </div>
+        {week !== thisWeek ? (
+          <Link
+            href={buildHref(PATH, { location: location.id })}
+            className="btn btn-secondary min-h-10 px-3 text-sm"
+          >
+            This week
+          </Link>
+        ) : null}
+        {schedule ? (
+          <Chip tone={draft ? 'warn' : 'ok'}>
+            {draft ? 'Draft: staff cannot see it' : 'Published'}
+          </Chip>
+        ) : null}
+        <span className="flex-1" />
+        {schedule ? (
+          <Link
+            href={here({ add: dates[0] }) + '#add'}
+            className="btn btn-secondary min-h-10 px-3 text-sm"
+          >
+            <Icon name="plus" className="size-4" />
+            Add shift
+          </Link>
+        ) : null}
+        {schedule && draft ? (
+          <ConfirmAction
+            action={publishScheduleAction}
+            label="Publish"
+            question="Yes, publish this week and tell the people on it"
+            fields={{ location_id: location.id, schedule_id: schedule.id }}
+          />
+        ) : null}
+      </div>
+      <p className="mb-4 text-xs text-muted">Times are in {zone}.</p>
+
       {!scheduleRes.ok ? <ErrorMessage message={scheduleRes.message} /> : null}
       {shiftsRes && !shiftsRes.ok ? <ErrorMessage message={shiftsRes.message} /> : null}
 
       {!schedule ? (
-        <section>
-          <h2>No schedule for this week</h2>
+        <section className="card p-5">
+          <h2 className="mb-1 text-lg font-bold">No schedule for this week yet</h2>
+          <p className="mb-3 text-sm text-muted">
+            It starts as a draft. Nobody sees it until you publish.
+          </p>
           <ActionForm action={createScheduleAction} submitLabel="Start this week">
             <input type="hidden" name="location_id" value={location.id} />
             <input type="hidden" name="week_start" value={week} />
-            <p>It starts as a draft. Nobody sees it until you publish.</p>
           </ActionForm>
         </section>
       ) : (
         <>
-          <p>Status: {draft ? 'Draft (not visible to staff)' : 'Published'}.</p>
-          {draft ? (
-            <ConfirmAction
-              action={publishScheduleAction}
-              label="Publish"
-              question="Yes, publish this week and tell the people on it"
-              fields={{ location_id: location.id, schedule_id: schedule.id }}
-            />
-          ) : null}
+          <ul className="mb-4 grid grid-cols-3 gap-3 sm:max-w-lg">
+            <Stat label="Shifts" value={totals.shifts} />
+            <Stat label="Open" value={totals.open} warn={totals.open > 0} />
+            <Stat label="Hours" value={totals.hours} />
+          </ul>
 
-          {groupShiftsByDay(shifts, zone, week).map((day) => (
-            <section key={day.date}>
-              <h3>{day.label}</h3>
-              {day.shifts.length === 0 ? <p>No shifts.</p> : null}
-              <ul>
-                {day.shifts.map((s) => (
-                  <li key={s.id}>
-                    <p>
-                      {formatShiftRange(s.starts_at, s.ends_at, zone)}:{' '}
-                      {lookups.positions.get(s.position_id) ?? 'Shift'}.{' '}
-                      {s.status === 'cancelled'
-                        ? 'Cancelled.'
-                        : s.assigned_person_id
-                          ? `Assigned to ${nameOf(names, s.assigned_person_id)}.`
-                          : 'Open.'}
-                      {overridden.has(s.id) ? ' Assigned with an override.' : ''}
+          <WeekBoardView
+            rows={rows}
+            dates={dates}
+            zone={zone}
+            today={todayIn(zone)}
+            positionName={(id) => lookups.positions.get(id) ?? 'Shift'}
+            selectedId={sel?.id ?? null}
+            overridden={overridden}
+            shiftHref={(id) => here({ shift: id }) + '#shift'}
+            addHref={(d) => here({ add: d }) + '#add'}
+          />
+
+          <div className="grid gap-6 lg:grid-cols-2">
+            {sel ? (
+              <section id="shift" className="card p-5">
+                <div className="mb-3 flex items-start gap-2">
+                  <div className="flex-1">
+                    <h2 className="text-lg font-bold">
+                      {lookups.positions.get(sel.position_id) ?? 'Shift'}
+                    </h2>
+                    <p className="text-sm text-muted">
+                      {formatShiftRange(sel.starts_at, sel.ends_at, zone)}
                     </p>
-                    {s.status !== 'cancelled' ? (
-                      <details>
-                        <summary>Change this shift</summary>
-                        <OverrideForm
-                          action={assignShiftAction}
-                          submitLabel="Assign"
-                          overrideLabel="Assign anyway"
-                        >
-                          <input type="hidden" name="location_id" value={location.id} />
-                          <input type="hidden" name="week" value={week} />
-                          <input type="hidden" name="shift_id" value={s.id} />
-                          <p>
-                            <label>
-                              Person{' '}
-                              <select name="person_id" defaultValue={s.assigned_person_id ?? ''}>
-                                <option value="">Nobody (open shift)</option>
-                                {people.map((p) => (
+                    <p className="text-sm">
+                      {sel.status === 'cancelled'
+                        ? 'Cancelled.'
+                        : sel.assigned_person_id
+                          ? `Assigned to ${personName.get(sel.assigned_person_id) ?? nameOf(names, sel.assigned_person_id)}.`
+                          : 'Open: nobody is on it yet.'}
+                    </p>
+                  </div>
+                  <Link href={here()} className="text-sm">
+                    Close
+                  </Link>
+                </div>
+                {sel.status !== 'cancelled' ? (
+                  <div className="space-y-4">
+                    <OverrideForm
+                      action={assignShiftAction}
+                      submitLabel="Assign"
+                      overrideLabel="Assign anyway"
+                    >
+                      <input type="hidden" name="location_id" value={location.id} />
+                      <input type="hidden" name="week" value={week} />
+                      <input type="hidden" name="shift_id" value={sel.id} />
+                      <p>
+                        <label>
+                          Person{' '}
+                          <select
+                            key={sel.assigned_person_id ?? 'open'}
+                            name="person_id"
+                            defaultValue={sel.assigned_person_id ?? ''}
+                          >
+                            <option value="">Nobody (open shift)</option>
+                            {people.map((p) => (
+                              <option key={p.id} value={p.id}>
+                                {displayName(p)}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      </p>
+                    </OverrideForm>
+                    <ActionForm action={updateShiftAction} submitLabel="Save times">
+                      <input type="hidden" name="location_id" value={location.id} />
+                      <input type="hidden" name="shift_id" value={sel.id} />
+                      <p>
+                        <label>
+                          Position{' '}
+                          <select name="position_id" defaultValue={sel.position_id}>
+                            {positions.ok
+                              ? positions.data.map((p) => (
                                   <option key={p.id} value={p.id}>
-                                    {displayName(p)}
+                                    {p.name}
                                   </option>
-                                ))}
-                              </select>
-                            </label>
-                          </p>
-                        </OverrideForm>
-                        <ActionForm action={updateShiftAction} submitLabel="Save times">
-                          <input type="hidden" name="location_id" value={location.id} />
-                          <input type="hidden" name="shift_id" value={s.id} />
-                          <p>
-                            <label>
-                              Position{' '}
-                              <select name="position_id" defaultValue={s.position_id}>
-                                {positions.ok
-                                  ? positions.data.map((p) => (
-                                      <option key={p.id} value={p.id}>
-                                        {p.name}
-                                      </option>
-                                    ))
-                                  : null}
-                              </select>
-                            </label>
-                          </p>
-                          <p>
-                            <label>
-                              Starts ({zone}){' '}
-                              <input
-                                type="datetime-local"
-                                name="starts_at"
-                                required
-                                defaultValue={utcToZonedLocal(s.starts_at, zone)}
-                              />
-                            </label>
-                          </p>
-                          <p>
-                            <label>
-                              Ends ({zone}){' '}
-                              <input
-                                type="datetime-local"
-                                name="ends_at"
-                                required
-                                defaultValue={utcToZonedLocal(s.ends_at, zone)}
-                              />
-                            </label>
-                          </p>
-                          <p>
-                            <label>
-                              Note (leave blank to keep it) <input name="notes" maxLength={1000} />
-                            </label>
-                          </p>
-                        </ActionForm>
-                        <ConfirmAction
-                          action={cancelShiftAction}
-                          label="Cancel shift"
-                          question="Yes, cancel this shift"
-                          fields={{ location_id: location.id, shift_id: s.id }}
-                        />
-                      </details>
-                    ) : null}
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ))}
+                                ))
+                              : null}
+                          </select>
+                        </label>
+                      </p>
+                      <p>
+                        <label>
+                          Starts ({zone}){' '}
+                          <input
+                            type="datetime-local"
+                            name="starts_at"
+                            required
+                            defaultValue={utcToZonedLocal(sel.starts_at, zone)}
+                          />
+                        </label>
+                      </p>
+                      <p>
+                        <label>
+                          Ends ({zone}){' '}
+                          <input
+                            type="datetime-local"
+                            name="ends_at"
+                            required
+                            defaultValue={utcToZonedLocal(sel.ends_at, zone)}
+                          />
+                        </label>
+                      </p>
+                      <p>
+                        <label>
+                          Note (leave blank to keep it) <input name="notes" maxLength={1000} />
+                        </label>
+                      </p>
+                    </ActionForm>
+                    <ConfirmAction
+                      action={cancelShiftAction}
+                      label="Cancel shift"
+                      question="Yes, cancel this shift"
+                      fields={{ location_id: location.id, shift_id: sel.id }}
+                    />
+                  </div>
+                ) : null}
+              </section>
+            ) : null}
 
-          <h2>Add a shift</h2>
-          <p>The shift starts open. Assign someone after you add it.</p>
-          <ActionForm action={addShiftAction} submitLabel="Add shift">
-            <input type="hidden" name="location_id" value={location.id} />
-            <input type="hidden" name="schedule_id" value={schedule.id} />
-            <p>
-              <label>
-                Position{' '}
-                <select name="position_id" required defaultValue="">
-                  <option value="" disabled>
-                    Choose a position
-                  </option>
-                  {positions.ok
-                    ? positions.data.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.name}
-                        </option>
-                      ))
-                    : null}
-                </select>
-              </label>
-            </p>
-            <p>
-              <label>
-                Starts ({zone}) <input type="datetime-local" name="starts_at" required />
-              </label>
-            </p>
-            <p>
-              <label>
-                Ends ({zone}) <input type="datetime-local" name="ends_at" required />
-              </label>
-            </p>
-            <p>
-              <label>
-                Note (optional) <input name="notes" maxLength={1000} />
-              </label>
-            </p>
-          </ActionForm>
-
-          <h2>Use a template</h2>
-          {templates.ok && templates.data.length > 0 ? (
-            <ActionForm action={applyTemplateAction} submitLabel="Add the template's shifts">
-              <input type="hidden" name="location_id" value={location.id} />
-              <input type="hidden" name="schedule_id" value={schedule.id} />
-              <p>
-                <label>
-                  Template{' '}
-                  <select name="template_id" required defaultValue="">
-                    <option value="" disabled>
-                      Choose a template
-                    </option>
-                    {templates.data.map((t) => (
-                      <option key={t.id} value={t.id}>
-                        {t.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+            <section id="add" className="card p-5">
+              <h2 className="mb-1 text-lg font-bold">Add a shift</h2>
+              <p className="mb-3 text-sm text-muted">
+                The shift starts open. Assign someone after you add it.
               </p>
-            </ActionForm>
-          ) : (
-            <p>
-              No templates yet. <Link href="/app/admin/shift-templates">Make one</Link>.
-            </p>
-          )}
+              <ActionForm action={addShiftAction} submitLabel="Add shift">
+                <input type="hidden" name="location_id" value={location.id} />
+                <input type="hidden" name="schedule_id" value={schedule.id} />
+                <p>
+                  <label>
+                    Position{' '}
+                    <select name="position_id" required defaultValue="">
+                      <option value="" disabled>
+                        Choose a position
+                      </option>
+                      {positions.ok
+                        ? positions.data.map((p) => (
+                            <option key={p.id} value={p.id}>
+                              {p.name}
+                            </option>
+                          ))
+                        : null}
+                    </select>
+                  </label>
+                </p>
+                <p>
+                  <label>
+                    Starts ({zone}){' '}
+                    <input
+                      type="datetime-local"
+                      name="starts_at"
+                      required
+                      defaultValue={addDay ? `${addDay}T09:00` : undefined}
+                    />
+                  </label>
+                </p>
+                <p>
+                  <label>
+                    Ends ({zone}){' '}
+                    <input
+                      type="datetime-local"
+                      name="ends_at"
+                      required
+                      defaultValue={addDay ? `${addDay}T17:00` : undefined}
+                    />
+                  </label>
+                </p>
+                <p>
+                  <label>
+                    Note (optional) <input name="notes" maxLength={1000} />
+                  </label>
+                </p>
+              </ActionForm>
+            </section>
+
+            <section className="card p-5">
+              <h2 className="mb-1 text-lg font-bold">Use a template</h2>
+              {templates.ok && templates.data.length > 0 ? (
+                <ActionForm action={applyTemplateAction} submitLabel="Add the template's shifts">
+                  <input type="hidden" name="location_id" value={location.id} />
+                  <input type="hidden" name="schedule_id" value={schedule.id} />
+                  <p>
+                    <label>
+                      Template{' '}
+                      <select name="template_id" required defaultValue="">
+                        <option value="" disabled>
+                          Choose a template
+                        </option>
+                        {templates.data.map((t) => (
+                          <option key={t.id} value={t.id}>
+                            {t.name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  </p>
+                </ActionForm>
+              ) : (
+                <p>
+                  No templates yet. <Link href="/app/admin/shift-templates">Make one</Link>.
+                </p>
+              )}
+            </section>
+          </div>
         </>
       )}
     </main>
   );
+}
+
+function Stat({ label, value, warn = false }: { label: string; value: number; warn?: boolean }) {
+  return (
+    <li className="card p-3">
+      <span className={`block text-2xl font-bold tabular-nums ${warn ? 'text-warn' : ''}`}>
+        {value}
+      </span>
+      <span className="text-xs font-semibold text-muted">{label}</span>
+    </li>
+  );
+}
+
+function weekTitle(dates: readonly string[]): string {
+  const f = (d: string) =>
+    new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }).format(
+      new Date(`${d}T12:00:00Z`),
+    );
+  const first = dates[0];
+  const last = dates[dates.length - 1];
+  return first && last ? `${f(first)} – ${f(last)}` : '';
 }

@@ -1,3 +1,4 @@
+import { ModuleConsole } from '@/experiences/admin/module-console';
 import { ActionForm } from '@/experiences/admin/action-form';
 import { requireAdminArea } from '@/experiences/admin/access';
 import { saveReportEmailsAction } from '@/experiences/admin/actions/report-emails';
@@ -27,7 +28,7 @@ export default async function ReportEmailsPage({
 
   return (
     <main>
-      <h1>Report emails</h1>
+      <ModuleConsole name="system" />
       <LocationLinks places={places} currentId={location.id} path={PATH} />
       <p>
         A summary of {location.name} is emailed after each week, month, quarter and year. Everyone

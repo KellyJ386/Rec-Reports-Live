@@ -1,3 +1,4 @@
+import { ModuleConsole } from '@/experiences/admin/module-console';
 import Link from 'next/link';
 import { ActionForm } from '@/experiences/admin/action-form';
 import { requireAdminArea } from '@/experiences/admin/access';
@@ -64,7 +65,7 @@ export default async function AdminReadingsPage({
 
   return (
     <main>
-      <h1>Readings</h1>
+      <ModuleConsole name="readings" />
       <p>
         Pool, spa and food safety readings. Times are in the time zone of the location ({zone}).
       </p>

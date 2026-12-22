@@ -1,3 +1,4 @@
+import { ModuleConsole } from '@/experiences/admin/module-console';
 import Link from 'next/link';
 import { z } from 'zod';
 import { requireAdminArea } from '@/experiences/admin/access';
@@ -52,7 +53,7 @@ export default async function AdminEquipmentPage({
   const activeCategories = categories.data.filter((c) => c.archived_at === null);
   return (
     <main>
-      <h1>Equipment</h1>
+      <ModuleConsole name="equipment" />
       <LocationLinks places={places} currentId={location.id} path={PATH} />
       <p>
         {access.canMaintenance ? (

@@ -217,6 +217,8 @@ export type BoardQuery = {
   assignee: { kind: 'any' } | { kind: 'nobody' } | { kind: 'people'; ids: string[] };
   jobTitleId: string | null;
   overdue: boolean;
+  /** Only tasks of these spaces (an area page: a space and its parts). */
+  spaceIds?: string[];
 };
 
 /** One page of the tasks at a location, for managers (RLS shows every task there to tasks = admin). */
@@ -241,6 +243,7 @@ export async function listBoardTasks(
     if (query.assignee.kind === 'nobody') q = q.is('assigned_person_id', null);
     if (query.assignee.kind === 'people') q = q.in('assigned_person_id', query.assignee.ids);
     if (query.jobTitleId) q = q.eq('assigned_job_title_id', query.jobTitleId);
+    if (query.spaceIds) q = q.in('space_id', query.spaceIds);
     if (query.overdue) q = q.in('status', ['open', 'in_progress']).lt('due_at', nowIso);
     return q
       .order('due_at', { ascending: true, nullsFirst: false })

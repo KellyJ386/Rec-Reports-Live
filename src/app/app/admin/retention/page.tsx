@@ -1,3 +1,4 @@
+import { ModuleConsole } from '@/experiences/admin/module-console';
 import Link from 'next/link';
 import { ActionForm } from '@/experiences/admin/action-form';
 import { requireAdminArea } from '@/experiences/admin/access';
@@ -54,7 +55,7 @@ export default async function RetentionPage() {
 
   return (
     <main>
-      <h1>Retention</h1>
+      <ModuleConsole name="system" />
       <p>
         How long each kind of record is kept. Each night, records past their keep period are copied
         into an archive (a CSV file you can download here) and then deleted. Nothing is deleted

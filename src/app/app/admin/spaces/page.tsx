@@ -1,3 +1,4 @@
+import { ModuleConsole } from '@/experiences/admin/module-console';
 import Link from 'next/link';
 import { getManageableSpaceLocations, requireAdminArea } from '@/experiences/admin/access';
 import { ErrorMessage } from '@/experiences/admin/ui';
@@ -8,7 +9,7 @@ export default async function SpacesIndexPage() {
 
   return (
     <main>
-      <h1>Spaces and closures</h1>
+      <ModuleConsole name="spaces" />
       <p>The locations where you can manage spaces, hours and closures.</p>
       {!result.ok ? (
         <ErrorMessage message={result.message} />

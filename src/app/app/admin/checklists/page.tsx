@@ -1,3 +1,4 @@
+import { ModuleConsole } from '@/experiences/admin/module-console';
 import Link from 'next/link';
 import { getLocationsWithPermission, requireAdminArea } from '@/experiences/admin/access';
 import { ActionForm } from '@/experiences/admin/action-form';
@@ -126,7 +127,7 @@ export default async function ChecklistSchedulePage({
   if (!location) {
     return (
       <main>
-        <h1>Checklist schedule</h1>
+        <ModuleConsole name="checklists" />
         <p>You cannot manage checklists at any location.</p>
       </main>
     );
@@ -160,7 +161,7 @@ export default async function ChecklistSchedulePage({
 
   return (
     <main>
-      <h1>Checklist schedule</h1>
+      <ModuleConsole name="checklists" />
       <p>
         Each line makes a checklist for staff on the days you pick. Write the checklist first under{' '}
         <Link href="/app/admin/forms">Forms</Link>. Times are in the time zone of the location:{' '}

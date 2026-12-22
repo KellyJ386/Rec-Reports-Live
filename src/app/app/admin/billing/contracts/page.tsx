@@ -1,3 +1,4 @@
+import { ModuleConsole } from '@/experiences/admin/module-console';
 import Link from 'next/link';
 import { ActionForm } from '@/experiences/admin/action-form';
 import { requireAdminArea } from '@/experiences/admin/access';
@@ -40,7 +41,7 @@ export default async function ContractsPage({
   const path = `${BILLING_PATH}/contracts`;
   return (
     <main>
-      <h1>Season contracts</h1>
+      <ModuleConsole name="billing" />
       <LocationLinks places={places} currentId={location.id} path={path} />
       <BillingNav locationId={location.id} isAdmin={isAdmin} />
       {res.data.length === 0 ? <p>No season contracts here yet.</p> : null}

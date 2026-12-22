@@ -1,3 +1,4 @@
+import { ModuleConsole } from '@/experiences/admin/module-console';
 import Link from 'next/link';
 import { z } from 'zod';
 import { getLocationsWithPermission, requireAdminArea } from '@/experiences/admin/access';
@@ -71,7 +72,7 @@ export default async function ImportSourcesPage({
 
   return (
     <main>
-      <h1>Schedule imports</h1>
+      <ModuleConsole name="facility" />
       <LocationLinks places={places.data} currentId={location.id} path={PATH} />
       <p>
         <Link href={buildHref('/app/admin/facility', { location: location.id })}>

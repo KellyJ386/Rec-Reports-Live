@@ -1,3 +1,4 @@
+import { ModuleConsole } from '@/experiences/admin/module-console';
 import Link from 'next/link';
 import { requireAdminArea } from '@/experiences/admin/access';
 import { ActionForm } from '@/experiences/admin/action-form';
@@ -11,7 +12,7 @@ export default async function RolesPage() {
 
   return (
     <main>
-      <h1>Roles</h1>
+      <ModuleConsole name="people" />
       <p>
         A role sets what a person can do by default. A higher rank outranks a lower one: nobody can
         change someone of equal or higher rank. Giving a role for the whole organization adds 10 to

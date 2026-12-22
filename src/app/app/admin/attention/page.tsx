@@ -1,3 +1,4 @@
+import { ModuleConsole } from '@/experiences/admin/module-console';
 import Link from 'next/link';
 import { requireAdminArea } from '@/experiences/admin/access';
 import { allClear } from '@/experiences/admin/attention';
@@ -43,7 +44,7 @@ export default async function AllLocationsAttentionPage({
   );
   return (
     <main>
-      <h1>All my locations</h1>
+      <ModuleConsole name="system" />
       <p className="text-sm text-muted">What needs attention across {orgName}</p>
       <nav aria-label="View" className="-mx-4 mb-5 overflow-x-auto px-4">
         <ul className="flex gap-2">

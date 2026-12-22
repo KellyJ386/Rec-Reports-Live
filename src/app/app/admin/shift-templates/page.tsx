@@ -1,3 +1,4 @@
+import { ScheduleConsole } from '@/experiences/schedule/admin-console';
 import Link from 'next/link';
 import { getLocationsWithPermission, requireAdminArea } from '@/experiences/admin/access';
 import { ActionForm } from '@/experiences/admin/action-form';
@@ -13,7 +14,7 @@ export default async function ShiftTemplatesPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const { orgId } = await requireAdminArea('canSchedule');
+  const { orgId, access } = await requireAdminArea('canSchedule');
   const sp = await searchParams;
   const places = await getLocationsWithPermission(orgId, 'staff_schedule', 'edit');
   if (!places.ok) return <ErrorMessage message={places.message} />;
@@ -23,7 +24,8 @@ export default async function ShiftTemplatesPage({
 
   return (
     <main>
-      <h1>Shift templates</h1>
+      <ScheduleConsole orgId={orgId} canRequests={access.canScheduleRequests} />
+      <h2>Shift templates</h2>
       <p>A template is a set of shifts you can add to a week in one step.</p>
       <form method="get">
         <label>
