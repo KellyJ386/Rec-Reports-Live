@@ -4603,6 +4603,7 @@ export type Database = {
           template_id: string
           position_id: string
           day_offset: number
+          space_id: string | null
           start_time: string
           duration_minutes: number
           assigned_person_id: string | null
@@ -4617,6 +4618,7 @@ export type Database = {
           template_id: string
           position_id: string
           day_offset: number
+          space_id?: string | null
           start_time: string
           duration_minutes: number
           assigned_person_id?: string | null
@@ -4631,6 +4633,7 @@ export type Database = {
           template_id?: string
           position_id?: string
           day_offset?: number
+          space_id?: string | null
           start_time?: string
           duration_minutes?: number
           assigned_person_id?: string | null
@@ -8988,6 +8991,10 @@ export type Database = {
       }
       set_shift_space: {
         Args: { p_shift_id: string; p_space_id: string | null }
+        Returns: undefined
+      }
+      set_shift_template_item_space: {
+        Args: { p_item_id: string; p_space_id: string | null }
         Returns: undefined
       }
       set_time_clock_settings: {

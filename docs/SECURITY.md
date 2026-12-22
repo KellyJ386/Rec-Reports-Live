@@ -1377,3 +1377,9 @@ Roadmap gate: a public feed never shows a contact or a private title; a double b
 ## Staffing areas (migration `20261226000100`)
 
 `authenticated` gains SELECT on `shifts.space_id` only (the override columns stay hidden; pgTAP 290 lists the exact column set). `set_shift_space` is SECURITY DEFINER with `search_path = ''`, checks sign-in and staff_schedule edit through `private.lock_shift_for_scheduler` (one 42501 for an unknown and a foreign shift), takes the `shift_edit` write limit, and accepts only an active space of the shift's own location (the composite foreign key enforces the location for every writer). It is in the catalog allowlist (pgTAP 000) and the aal1/aal2 matrix (pgTAP 090, row 250). Allow and deny tests: pgTAP 930.
+
+### Staffing areas on templates (migration `20261226000200`)
+
+`set_shift_template_item_space` is SECURITY DEFINER with `search_path = ''`, checks sign-in and staff_schedule edit at the template line's location (one 42501 for an unknown and a foreign line), takes the `staffing_config` write limit, accepts only an active space of the same location (22023, DETAIL `shift_space`) and emits no event. It is in the catalog allowlist (pgTAP 000) and the aal matrix (090 row 251); pgTAP 931 holds its allow and deny tests and the apply copy. `apply_shift_template` is restated with one change, the space on the insert, and only an active space of the schedule's own location is copied.
+
+Pick lists of people at a location (`listLocationPeople`) also list organization-wide members (a role with no location). The database still decides who can work a shift (`private.assignee_not_member`: an active member with staff_schedule view at that location), so this only stops the app from hiding organization admins.

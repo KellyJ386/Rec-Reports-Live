@@ -461,7 +461,9 @@ select is((select coalesce(string_agg(sig, ', ' order by sig), '') from gf
                                  -- END PHASE 8 REQUESTS
                                  -- Staffing areas (20261226000100): staff_schedule edit at the shift's location, through
                                  -- lock_shift_for_scheduler
-                                 'set_shift_space'
+                                 'set_shift_space',
+                                 -- Staffing areas on templates (20261226000200): staff_schedule edit at the template's location
+                                 'set_shift_template_item_space'
                                  )),
   '', 'only the reviewed SECURITY DEFINER functions in public are callable by authenticated through /rpc (add new ones here on purpose)');
 
