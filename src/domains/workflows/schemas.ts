@@ -26,8 +26,8 @@ const nonEmpty = <T extends z.ZodTypeAny>(s: T) =>
 export const TASK_PRIORITIES = ['low', 'normal', 'high', 'urgent'] as const;
 export const prioritySchema = z.enum(TASK_PRIORITIES);
 
-// Who a template assigns to. on_shift is a Phase 3 placeholder: unassigned until the
-// staff schedule exists.
+// Who a template assigns to. on_shift: one person who is on shift at the location, with the job
+// title when one is named (20261227000700); with nobody on shift the task waits for the next one.
 export const ASSIGN_TO_VALUES = ['none', 'job_title', 'person', 'on_shift'] as const;
 export const assignToSchema = z.enum(ASSIGN_TO_VALUES);
 
@@ -73,14 +73,15 @@ export const workflowConditionSchema = z
   );
 
 // Task templates: the assignment fields must agree with assign_to, as the table CHECKs say:
-// (assign_to = 'job_title') = (assign_job_title_id is not null), and the same for person.
+// a job title exactly with 'job_title', optionally with 'on_shift'; a person exactly with 'person'.
 function assignmentAgrees(v: {
   assign_to: (typeof ASSIGN_TO_VALUES)[number];
   assign_job_title_id?: string | null;
   assign_person_id?: string | null;
 }): boolean {
   return (
-    (v.assign_to === 'job_title') === (v.assign_job_title_id != null) &&
+    (v.assign_to === 'on_shift' ||
+      (v.assign_to === 'job_title') === (v.assign_job_title_id != null)) &&
     (v.assign_to === 'person') === (v.assign_person_id != null)
   );
 }

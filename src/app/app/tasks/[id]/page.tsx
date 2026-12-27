@@ -98,6 +98,7 @@ export default async function TaskPage({
             personName(task.assigned_person_id),
             titleName(task.assigned_job_title_id),
             task.status,
+            task.on_shift_state === 'waiting',
           )}
         </dd>
         <dt>Made by</dt>
@@ -223,7 +224,7 @@ export default async function TaskPage({
               {formatInZone(e.created_at, timezone)}: {taskEventLabel(e.kind)} by{' '}
               {e.actor_person_id ? (personName(e.actor_person_id) ?? 'Someone') : 'the system'}
               {e.kind === 'assigned' || e.kind === 'created'
-                ? `. For: ${describeAssignee(personName(e.assigned_person_id), titleName(e.assigned_job_title_id), 'open')}`
+                ? `. For: ${describeAssignee(personName(e.assigned_person_id), titleName(e.assigned_job_title_id), 'open', task.on_shift_state === 'waiting')}`
                 : ''}
               {e.from_status && e.to_status && e.from_status !== e.to_status
                 ? `. ${statusLabel(e.from_status)} to ${statusLabel(e.to_status)}`

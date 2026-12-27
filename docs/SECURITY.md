@@ -1450,3 +1450,12 @@ Two modules, `lost_found` and `checkout`. Seeded levels: staff `edit`, manager a
 - `apply_quick_setup` is for an organization admin (aal2). It calls the existing functions for positions, counting points, starters and module switches, so their checks and limits hold; for spaces it also asks for `locations_spaces` >= `edit`, so a lowered level counts. One transaction: a refused part leaves nothing behind. What is there already is never changed.
 - Starter checklists and readings arrive as drafts. Nobody sees them until an admin has read and published them.
 - Tests: pgTAP 980; vitest `quick-setup.test.ts`.
+
+## Tasks for whoever is on shift (migration `20261227000700`)
+
+- `give_on_shift_tasks` (service_role only) runs in the existing `/api/cron/task-overdue` job, so no new job is scheduled. It is fair between organizations, skips a task somebody is changing at that moment, and writes one history row and one `task.assigned` event per task given, with no actor.
+- **Who can be given a task is worked out at that moment** from membership, location, level (`tasks` >= `edit`), module switch, published shift and job title. It never crosses a location or an organization.
+- No API role writes `on_shift_for` or `on_shift_state`. `assign_task` and trigger `tasks_on_shift` clear both when a person assigns, unassigns, starts or closes the task, so the sweep never overrules anyone.
+- A waiting task notifies nobody, not even the holders of its job title. The person is told when the task becomes theirs.
+- Nobody new can read a task because of this: the assigned person already needed `tasks` >= `edit` there.
+- Tests: pgTAP 990, rows in 000, 100 and 160; vitest `reminders-job.test.ts`, `schemas.test.ts`, `logic.test.ts`.

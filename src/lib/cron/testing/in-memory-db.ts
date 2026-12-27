@@ -317,6 +317,10 @@ export class InMemoryDb
     return 0;
   }
 
+  async giveOnShiftTasks(): Promise<number> {
+    return 0;
+  }
+
   async escalateOverdue(eventId: string): Promise<string[]> {
     this.calls.escalateOverdue += 1;
     const event = this.events.get(eventId);

@@ -5,7 +5,7 @@
 begin;
 -- Needed by `supabase test db` (a no-op if pgTAP is already there, as in scripts/db/test-local.sh).
 create extension if not exists pgtap with schema extensions;
-select plan(608);
+select plan(613);
 
 -- Independent of supabase/seed.sql: clear the mock Phase 2 business rows a seeded database may hold, so counts below see only this file's rows.
 -- Triggers are skipped (replica role) so neither the audit log nor the append-only guards see the cleanup; children go first.
@@ -1081,7 +1081,9 @@ insert into svc_calls values
   -- 20261227000500 (reminders): the sweep and the worker reads (ev_rem: the reminder rem_a was due)
   (82, 'emit_due_reminders',            $$public.emit_due_reminders(1)$$, false),
   (83, 'worker_reminder_for_event',     $$(select count(*) from public.worker_reminder_for_event(pg_temp.id('ev_rem')))$$, true),
-  (84, 'worker_reminder_recipients',    $$(select count(*) from public.worker_reminder_recipients(pg_temp.id('ev_rem')))$$, true);
+  (84, 'worker_reminder_recipients',    $$(select count(*) from public.worker_reminder_recipients(pg_temp.id('ev_rem')))$$, true),
+  -- 20261227000700: waiting tasks go to whoever is on shift
+  (85, 'give_on_shift_tasks',           $$public.give_on_shift_tasks(1)$$, false);
 -- every one of them is in the call list (the catalog list minus the two grant-only ones)
 select is((select coalesce(string_agg(p.proname, ', ' order by p.proname), '') from pg_proc p
            where p.pronamespace = 'public'::regnamespace and has_function_privilege('service_role', p.oid, 'execute')

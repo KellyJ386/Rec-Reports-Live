@@ -5719,6 +5719,8 @@ export type Database = {
           created_at: string
           updated_at: string
           escalated_for: string | null
+          on_shift_for: string | null
+          on_shift_state: string | null
         }
         Insert: {
           id?: string
@@ -5743,6 +5745,8 @@ export type Database = {
           created_at?: string
           updated_at?: string
           escalated_for?: string | null
+          on_shift_for?: string | null
+          on_shift_state?: string | null
         }
         Update: {
           id?: string
@@ -5767,6 +5771,8 @@ export type Database = {
           created_at?: string
           updated_at?: string
           escalated_for?: string | null
+          on_shift_for?: string | null
+          on_shift_state?: string | null
         }
         Relationships: [
           {
@@ -8654,6 +8660,10 @@ export type Database = {
       effective_permission: {
         Args: { p_organization_id: string; p_location_id: string | null; p_module_key: string }
         Returns: Database["public"]["Enums"]["permission_level"]
+      }
+      give_on_shift_tasks: {
+        Args: { p_limit?: number }
+        Returns: number
       }
       has_permission: {
         Args: { p_organization_id: string; p_location_id: string | null; p_module_key: string; p_min_level: Database["public"]["Enums"]["permission_level"] }

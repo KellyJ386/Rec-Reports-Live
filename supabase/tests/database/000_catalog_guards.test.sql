@@ -671,7 +671,9 @@ insert into svc_only values
   -- Phase 11 (20261225000300): the missed-log watch and the notification lookups (ids, place and times only)
   ('public', 'flag_missed_readings'), ('public', 'worker_reading_for_event'), ('public', 'worker_reading_recipients'),
   -- Phase 15 (20261227000500): the reminder sweep and its worker reads
-  ('public', 'emit_due_reminders'), ('public', 'worker_reminder_for_event'), ('public', 'worker_reminder_recipients');
+  ('public', 'emit_due_reminders'), ('public', 'worker_reminder_for_event'), ('public', 'worker_reminder_recipients'),
+  -- 20261227000700: gives waiting tasks to whoever is on shift
+  ('public', 'give_on_shift_tasks');
 
 select is((select coalesce(string_agg(g.sig, ', ' order by g.sig), '') from gf g
            join svc_only s on s.schema_name = g.nspname and s.proname = g.proname

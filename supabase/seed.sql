@@ -304,7 +304,7 @@ on conflict do nothing;
 -- ===========================================================================
 
 -- ---------------------------------------------------------------------------
--- Task templates. Lakeside: 3 organization-wide or per location, 1 on_shift placeholder.
+-- Task templates. Lakeside: 3 organization-wide or per location, 1 for whoever is on shift.
 -- Summit Valley: 1 template at the Fieldhouse.
 -- ---------------------------------------------------------------------------
 insert into public.task_templates (id, organization_id, location_id, title, instructions, default_priority,

@@ -113,6 +113,11 @@ export function createWorkflowPort(client: Client): WorkflowPort {
       if (error) throw new PortError('emit_overdue_task_events', error.code);
       return data ?? 0;
     },
+    async giveOnShiftTasks(limit) {
+      const { data, error } = await client.rpc('give_on_shift_tasks', { p_limit: limit });
+      if (error) throw new PortError('give_on_shift_tasks', error.code);
+      return data ?? 0;
+    },
     async escalateOverdue(eventId) {
       const { data, error } = await client.rpc('escalate_overdue_task', { p_event_id: eventId });
       if (error) throw new PortError('escalate_overdue_task', error.code);
