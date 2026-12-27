@@ -7,6 +7,7 @@ import {
   attentionCards,
   attentionViewSchema,
   compareCsv,
+  compareSheet,
   compareTable,
   mapLimited,
   type LocationAttention,
@@ -100,6 +101,29 @@ describe('compareCsv', () => {
     const csv = compareCsv(compareTable(list));
     expect(csv).not.toContain(A);
     expect(csv).not.toContain('Not allowed.');
+  });
+});
+
+describe('compareSheet', () => {
+  it('has the CSV columns with number cells, and null (never 0) for a hidden count', () => {
+    const sheet = compareSheet(compareTable(list));
+    expect(sheet.columns.map((c) => c.label)).toEqual([
+      'Location',
+      'Accident reports waiting for review',
+      'No-shows today',
+      'Overdue tasks',
+      'Note',
+    ]);
+    expect(sheet.columns.map((c) => c.type)).toEqual([
+      'text',
+      'number',
+      'number',
+      'number',
+      'text',
+    ]);
+    const values = sheet.rows.map((r) => sheet.columns.map((c) => r[c.key]));
+    expect(values[0]).toEqual(['Arena', null, 0, 3, null]);
+    expect(values[2]).toEqual(['Gym', null, null, null, COULD_NOT_LOAD]);
   });
 });
 

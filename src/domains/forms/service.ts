@@ -10,6 +10,8 @@ import {
   formFieldsSchema,
   type FormDraftSave,
   type FormField,
+  type FormPush,
+  type FormPushRow,
   type FormTemplateSave,
   type StarterApply,
 } from './schemas';
@@ -209,4 +211,26 @@ export async function applyStarterChecklists(input: StarterApply): Promise<Resul
     p_keys: input.keys,
   });
   return done(error, (data ?? []) as string[]);
+}
+
+// ---- push to other locations (20261227000300) ----
+
+/**
+ * The preview (`versionId` null) or the push of a form to other locations. The push names the
+ * version the preview showed; the database refuses any other.
+ */
+export async function pushForm(
+  input: FormPush,
+  versionId: string | null,
+): Promise<Result<FormPushRow[]>> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc('push_form', {
+    p_template_id: input.template_id,
+    p_location_ids: input.location_ids,
+    p_apply: versionId !== null,
+    p_version_id: versionId,
+    p_publish: input.publish,
+    p_schedule: input.schedule,
+  });
+  return done(error, (data ?? []) as FormPushRow[]);
 }

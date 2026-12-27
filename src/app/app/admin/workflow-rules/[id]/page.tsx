@@ -93,6 +93,15 @@ export default async function WorkflowRulePage({ params }: { params: Promise<{ i
         />
       </ActionForm>
 
+      {rule.location_id && !rule.archived_at ? (
+        <>
+          <h2>Other locations</h2>
+          <p>
+            <Link href={`/app/admin/workflow-rules/${rule.id}/push`}>Push to other locations</Link>
+          </p>
+        </>
+      ) : null}
+
       <h2>{rule.archived_at ? 'Restore' : 'Archive'}</h2>
       {rule.archived_at ? (
         <ActionForm action={restoreWorkflowRuleAction} submitLabel="Restore">

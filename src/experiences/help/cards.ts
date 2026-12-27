@@ -616,6 +616,23 @@ export const HELP_CARDS: readonly HelpCard[] = [
     note: 'You cannot fix or add your own punches. Ask another manager.',
   },
   {
+    slug: 'push-to-locations',
+    title: 'Copy a form or checklist to other locations',
+    summary: 'Push what works at one location to the others, after a preview.',
+    audience: 'manager',
+    modules: ['forms', 'checklists'],
+    needs: [admin('canForms')],
+    routes: ['/app/admin/forms/[templateId]', '/app/admin/forms/[templateId]/push'],
+    steps: [
+      'Open "Admin", then "Forms", and open the form. Tap "Push to other locations".',
+      'Under "Push it to", tick the locations.',
+      'Tick "Publish it there too" to use it right away.',
+      'Tap "Show the preview" and read what changes at each location.',
+      'Tap "Push now".',
+    ],
+    note: 'A location with a draft nobody has published yet is left alone. Workflow rules can be pushed the same way, from the rule.',
+  },
+  {
     slug: 'payroll-file',
     title: 'Get hours ready for payroll',
     summary: 'Print the hours of a pay period, or download a file for your payroll company.',

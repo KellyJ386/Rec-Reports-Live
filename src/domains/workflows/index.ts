@@ -24,6 +24,7 @@ export {
   listTaskTemplates,
   listTemplateChoices,
   listWorkflowRules,
+  pushWorkflowRule,
   reopenTask,
   retryFailedJob,
   setTaskTemplateArchived,

@@ -45,6 +45,40 @@ const TRIGGER_MESSAGES: ReadonlyArray<readonly [string, string]> = [
   ['invalid days', 'Choose 0 to 366 days.'],
   ['enter a title (1 to 200 characters)', 'Enter a title (1 to 200 characters).'],
   ['the description is at most 2000 characters', 'The description is at most 2000 characters.'],
+  // Push to other locations (20261227000300)
+  ['choose at least one location', 'Choose at least one location.'],
+  ['choose at most 30 locations at a time', 'Choose at most 30 locations at a time.'],
+  ['choose other locations', 'Choose locations other than its own.'],
+  [
+    'this changed since the preview',
+    'This was changed after you opened the preview. Check the preview again.',
+  ],
+  [
+    'publish the form here first',
+    'Publish the form here first. Only a published version is pushed.',
+  ],
+  [
+    'publish it there to copy its days and times',
+    'Tick "Publish it there too" to copy its days and times.',
+  ],
+  ['only a checklist has days and times', 'Only a checklist has days and times.'],
+  [
+    'a form for every location is already at each of them',
+    'This form is for all locations, so every location has it already.',
+  ],
+  [
+    'a rule for every location already applies to each of them',
+    'This rule is for all locations, so it applies everywhere already.',
+  ],
+  ['this rule is archived', 'This rule is archived. Restore it first.'],
+  [
+    'this rule gives its task to one person',
+    'This rule gives its task to one person, who may not work there. Change the task template to a job title or whoever is on shift first.',
+  ],
+  [
+    'this rule is about one record of its own location',
+    'This rule is about one item of its own location, so it cannot work anywhere else.',
+  ],
   ['unknown payroll file', 'Choose what each line of the file is.'],
   ['choose who can see it', 'Choose who can see it.'],
   [

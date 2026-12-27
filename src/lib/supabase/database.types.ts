@@ -8834,6 +8834,44 @@ export type Database = {
         }
         Returns: Json
       }
+      push_form: {
+        Args: {
+          p_template_id: string
+          p_location_ids: string[]
+          p_apply: boolean
+          p_version_id?: string | null
+          p_publish?: boolean
+          p_schedule?: boolean
+        }
+        Returns: {
+          location_id: string
+          location_name: string
+          outcome: string
+          template_id: string | null
+          fields_before: number
+          fields_after: number
+          assets_dropped: number
+          schedule_added: number
+          schedule_no_space: string[]
+        }[]
+      }
+      push_workflow_rule: {
+        Args: {
+          p_rule_id: string
+          p_location_ids: string[]
+          p_apply: boolean
+          p_stamp?: string | null
+        }
+        Returns: {
+          location_id: string
+          location_name: string
+          outcome: string
+          rule_id: string | null
+          rule_enabled: boolean
+          new_task_template: boolean
+          stamp: string
+        }[]
+      }
       issue_my_shift_feed: {
         Args: { p_organization_id: string }
         Returns: string

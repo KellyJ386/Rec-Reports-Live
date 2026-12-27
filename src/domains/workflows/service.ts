@@ -17,6 +17,8 @@ import {
 import { fetchAllRows, fetchClampedPage, type Paged } from '@/lib/paging';
 import { errorClass, myWorkFilter, type TitleScope } from './logic';
 import type {
+  RulePush,
+  RulePushRow,
   TaskAssign,
   TaskComment,
   TaskComplete,
@@ -540,4 +542,24 @@ export async function retryFailedJob(id: string): Promise<Result<null>> {
   const supabase = await createClient();
   const { error } = await supabase.rpc('retry_dead_outbox_event', { p_id: id });
   return error ? failure(error) : ok(null);
+}
+
+// ---- push to other locations (20261227000300) ----
+
+/**
+ * The preview (`stamp` null) or the push of a rule to other locations. The push sends back the
+ * preview's stamp; the database refuses it when the rule or its task template changed since.
+ */
+export async function pushWorkflowRule(
+  input: RulePush,
+  stamp: string | null,
+): Promise<Result<RulePushRow[]>> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc('push_workflow_rule', {
+    p_rule_id: input.rule_id,
+    p_location_ids: input.location_ids,
+    p_apply: stamp !== null,
+    p_stamp: stamp,
+  });
+  return error ? failure(error) : ok((data ?? []) as RulePushRow[]);
 }

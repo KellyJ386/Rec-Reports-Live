@@ -48,6 +48,8 @@ Phase 10 status (Dec 22, 2026): the import engine, the calendar-feed reader, fil
 
 Phase 8 status (Dec 27, 2026): the last piece, staff calendar sync (each person's own shifts as a private calendar feed), is built (migration `20261227000100`), so every Phase 8 item is built.
 
+Phase 13 status (Dec 27, 2026): built. All my locations, compare locations (Excel and CSV) and push a form, checklist or workflow rule to other locations with a preview (migration `20261227000300`). Its gate (isolation across three organizations) is covered for two organizations in the database tests.
+
 Still deferred (ADR-0004, unchanged): program registration, memberships and check-in, card payments and POS, the customer portal and households, fitness, aquatics, sports and camp programs.
 
 ## Open, for Kelly
