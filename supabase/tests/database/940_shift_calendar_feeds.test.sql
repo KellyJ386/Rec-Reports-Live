@@ -4,7 +4,7 @@
 begin;
 -- Needed by `supabase test db` (a no-op if pgTAP is already there, as in scripts/db/test-local.sh).
 create extension if not exists pgtap with schema extensions;
-select plan(55);
+select plan(59);
 
 -- Independent of supabase/seed.sql: clear the mock Phase 2 business rows a seeded database may hold, so counts below see only this file's rows.
 -- Triggers are skipped (replica role) so neither the audit log nor the append-only guards see the cleanup; children go first.
@@ -329,10 +329,26 @@ select is(pg_temp.err($$set local role authenticated; select public.staff_shift_
   'a signed-in person cannot call it');
 select pg_temp.act_as('postgres');
 
+-- A login that is disabled, removed or replaced ends the address for good.
+create function pg_temp.sam_again(p_k text) returns void language plpgsql as $$
+begin
+  perform pg_temp.act_as('u_staff_a1');
+  insert into tok values (p_k, public.issue_my_shift_feed(pg_temp.id('org_a'))) on conflict (k) do update set t = excluded.t;
+  perform pg_temp.act_as('postgres');
+end $$;
 update public.accounts set disabled_at = now() where id = pg_temp.id('acct_staff_a1');
 select is(pg_temp.read_feed('sam'), null, 'a disabled account: null');
 update public.accounts set disabled_at = null where id = pg_temp.id('acct_staff_a1');
-select isnt(pg_temp.read_feed('sam'), null, 'twin: enabled again, it answers');
+select is(pg_temp.read_feed('sam'), null, 'enabled again: the old address stays dead');
+select pg_temp.sam_again('sam');
+select isnt(pg_temp.read_feed('sam'), null, 'twin: a new address made after that works');
+delete from public.accounts where id = pg_temp.id('acct_staff_a1');
+select is(pg_temp.read_feed('sam'), null, 'a removed login: null');
+insert into public.accounts (id, organization_id, person_id, user_id)
+values (pg_temp.id('acct_staff_a1'), pg_temp.id('org_a'), pg_temp.id('p_staff_a1'), pg_temp.id('u_staff_a1'));
+select is(pg_temp.read_feed('sam'), null, 'a new login for the same person does not bring the old address back');
+select pg_temp.sam_again('sam');
+select isnt(pg_temp.read_feed('sam'), null, 'the person makes a new one');
 update public.people set archived_at = now() where id = pg_temp.id('p_staff_a1');
 select is(pg_temp.read_feed('sam'), null, 'an archived person: null');
 update public.people set archived_at = null where id = pg_temp.id('p_staff_a1');
@@ -392,8 +408,8 @@ select is((select count(pg_temp.feed('sam3')) from generate_series(1, (select 60
 select is(pg_temp.err($$select pg_temp.feed('sam3')$$), 'PT429 slow down', 'the next one is told to slow down');
 select is(pg_temp.err($$select pg_temp.feed('wrong') from generate_series(1, 100)$$), 'ok', 'a wrong token is never counted');
 select pg_temp.act_as('postgres');
-select is((select count(distinct c.key_hash) from private.rate_limit_counters c where c.bucket = 'shift_feed'), 3::bigint,
-  'and wrote no counter: only Sam''s three working addresses have one');
+select is((select count(distinct c.key_hash) from private.rate_limit_counters c where c.bucket = 'shift_feed'), 5::bigint,
+  'and wrote no counter: only Sam''s five working addresses have one');
 select pg_temp.act_as('u_staff_a2');
 select is((select string_agg(r, ',' order by r collate "C") from (select distinct pg_temp.err($$select public.turn_off_my_shift_feed(pg_temp.id('org_a'))$$) as r from generate_series(1, 31)) x),
   'PT429 slow down,ok', 'turning a feed on and off has the profile_edit write limit');

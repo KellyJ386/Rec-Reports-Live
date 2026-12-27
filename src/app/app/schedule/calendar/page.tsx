@@ -14,9 +14,11 @@ export const metadata = { title: 'My calendar | Rec Reports' };
 
 export default async function ShiftCalendarPage() {
   const { orgId, personId, access } = await requireStaffArea();
-  if (!access.schedule || !personId) notFound();
+  if (!personId) notFound();
   const feed = await getMyShiftFeed(orgId, personId);
   const on = feed.ok && feed.data?.turned_on === true;
+  // Without schedule access the page stays only to turn off an address that still works.
+  if (!access.schedule && !on) notFound();
 
   return (
     <main>
@@ -29,7 +31,7 @@ export default async function ShiftCalendarPage() {
       {feed.ok ? (
         <>
           <p>{on ? <strong>On.</strong> : <strong>Off.</strong>}</p>
-          <ShiftFeedPanel action={issueShiftFeedAction} turnedOn={on} />
+          {access.schedule ? <ShiftFeedPanel action={issueShiftFeedAction} turnedOn={on} /> : null}
           {on ? (
             <ConfirmAction
               action={turnOffShiftFeedAction}

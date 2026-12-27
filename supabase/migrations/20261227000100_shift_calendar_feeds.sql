@@ -13,7 +13,8 @@
 --     draft week, a cancelled shift, the person's name or any id;
 --   * a wrong, replaced or turned-off token, an archived person, a disabled account and a person
 --     with no role left all answer the same null, checked on every read, so a person who leaves
---     loses the feed at once with nothing to clean up;
+--     loses the feed at once. A login that is disabled, removed or replaced also turns the feed off
+--     for good (a trigger on accounts), so an old address never comes back to life;
 --   * a shift at an archived location, or at one where staff_schedule is switched off, is left out;
 --   * the window is fixed here (14 days back, 120 days ahead) and at most 500 shifts come back;
 --   * at most private.shift_feed_rate() answers (60 a minute) per token, then PT429. A calendar app
@@ -94,6 +95,30 @@ revoke all on table public.shift_calendar_feeds from public, anon, authenticated
 -- Every column except token_hash. Every write is an RPC.
 grant select (id, organization_id, person_id, turned_on, issued_at, turned_off_at, created_at, updated_at)
   on table public.shift_calendar_feeds to authenticated;
+
+-- An address belongs to the login that made it. When that login is disabled, removed or replaced, the
+-- feed is turned off, so an old address can never come back to life for a person whose login changed
+-- (for example a first invite sent to the wrong email). The person turns it on again themselves.
+create function private.tg_accounts_end_shift_feed()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  update public.shift_calendar_feeds f
+  set turned_on = false, token_hash = null, turned_off_at = now()
+  where f.person_id = old.person_id and f.organization_id = old.organization_id and f.turned_on;
+  return null;
+end;
+$$;
+revoke all on function private.tg_accounts_end_shift_feed() from public, anon, authenticated;
+create trigger accounts_end_shift_feed_delete after delete on public.accounts
+  for each row execute function private.tg_accounts_end_shift_feed();
+create trigger accounts_end_shift_feed_update after update on public.accounts
+  for each row when ((new.disabled_at is not null and old.disabled_at is null)
+                     or new.user_id is distinct from old.user_id or new.person_id is distinct from old.person_id)
+  execute function private.tg_accounts_end_shift_feed();
 
 -- ===========================================================================
 -- Turn on / replace, turn off: the caller's own feed

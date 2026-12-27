@@ -13,7 +13,9 @@ type Props = {
 export function ShiftFeedPanel({ action, turnedOn }: Props) {
   const [state, formAction, pending] = useActionState<ShiftFeedState, FormData>(action, {});
   const [copiedUrl, setCopiedUrl] = useState<string | null>(null);
-  const url = state.ok && state.url ? state.url : null;
+  // After "Turn off" the last answer is out of date: show neither its message nor its address.
+  const current = state.ok === true && !turnedOn ? {} : state;
+  const url = current.ok && current.url ? current.url : null;
 
   async function copy() {
     if (!url) return;
@@ -39,7 +41,7 @@ export function ShiftFeedPanel({ action, turnedOn }: Props) {
             </p>
           </>
         ) : null}
-        {state.message ? <p role={state.ok ? 'status' : 'alert'}>{state.message}</p> : null}
+        {current.message ? <p role={current.ok ? 'status' : 'alert'}>{current.message}</p> : null}
         <button type="submit" className="btn btn-primary" disabled={pending}>
           {turnedOn ? 'Make a new address' : 'Turn on'}
         </button>
