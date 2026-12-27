@@ -133,6 +133,7 @@ async function ReadingsBody({
             orgId={orgId}
             kind="reading"
             freshAfterQueue
+            readingTimeZone={zone}
             readingRanges={Object.fromEntries(
               types.data.map((t) => [
                 t.id,

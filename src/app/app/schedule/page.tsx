@@ -1,4 +1,5 @@
 import { getSessionContext } from '@/lib/auth';
+import { currentTimeMs } from '@/experiences/employee/clock';
 import { OfflineSetup } from '@/experiences/offline/offline-setup';
 import { Icon } from '@/experiences/ui/icons';
 import { getAdminAccess } from '@/experiences/admin/access';
@@ -88,7 +89,11 @@ export default async function SchedulePage({
 
   return (
     <main>
-      <OfflineSetup owner={userId} schedule={personId !== null} />
+      <OfflineSetup
+        owner={userId}
+        scheduleOrg={personId ? orgId : undefined}
+        scheduleShownAt={currentTimeMs()}
+      />
       <h1>Schedule</h1>
       {access.timeClock ? (
         <ClockCard

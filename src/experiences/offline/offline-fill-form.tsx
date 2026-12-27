@@ -69,6 +69,8 @@ type Props = {
    * under "What was done" is caught now and not when it is sent.
    */
   readingRanges?: Record<string, ReadingRange>;
+  /** For a reading: the location's time zone, to check a typed time. */
+  readingTimeZone?: string;
   children?: React.ReactNode;
 };
 
@@ -79,7 +81,7 @@ const QUEUED: Record<QueueKind, string> = {
   headcount: "Saved on this phone. The count will send when you're back online.",
   problem_report: "Saved on this phone. The report will send when you're back online.",
   reading:
-    "Saved on this phone. It will send when you're back online, if that is within 4 hours. Note it on paper too.",
+    "Saved on this phone. It will send when you're back online, if that is within 4 hours of the reading. Note it on paper too.",
   lost_item: "Saved on this phone. The item will be logged when you're back online.",
 };
 
@@ -125,6 +127,7 @@ export function OfflineFillForm({
   draftLocationId,
   freshAfterQueue = false,
   readingRanges,
+  readingTimeZone = 'UTC',
   children,
 }: Props) {
   // Without JavaScript the form still posts to the Server Action (progressive enhancement).
@@ -189,7 +192,7 @@ export function OfflineFillForm({
     if (restore.key > 0 && formRef.current) fillForm(formRef.current, restore.entries);
   }, [restore]);
 
-  async function queue(data: FormData): Promise<AdminFormState> {
+  async function queue(data: FormData, pressedAt: number): Promise<AdminFormState> {
     if (!storage) return { ok: false, message: NOT_KEPT };
     // The page may be a copy the worker kept for someone else's eyes: keep the form only for the
     // phone's current owner, verified online in the last 12 hours.
@@ -200,7 +203,10 @@ export function OfflineFillForm({
         const v = data.get(name);
         return typeof v === 'string' ? v : '';
       };
-      const problem = readingProblem(value, readingRanges ?? {});
+      const problem = readingProblem(value, readingRanges ?? {}, {
+        nowMs: pressedAt,
+        timeZone: readingTimeZone,
+      });
       if (problem) return { ok: false, message: problem };
     }
     const typed = data.get('client_submission_id');
@@ -215,7 +221,7 @@ export function OfflineFillForm({
         runId: run?.id ?? null,
         label: labelFor(kind, run?.name, answers),
         answers,
-        savedAt: Date.now(),
+        savedAt: pressedAt,
         status: 'waiting',
         message: null,
       });
@@ -238,7 +244,9 @@ export function OfflineFillForm({
   }
 
   async function send(data: FormData): Promise<AdminFormState> {
-    if (!navigator.onLine) return queue(data);
+    // A send can take a minute to fail: the form was filled in now, not then.
+    const pressedAt = Date.now();
+    if (!navigator.onLine) return queue(data, pressedAt);
     try {
       const result = await action({}, data);
       return result;
@@ -250,7 +258,7 @@ export function OfflineFillForm({
         throw error;
       }
       // No network after all (a fetch failure): keep it on the phone instead.
-      if (!navigator.onLine || error instanceof TypeError) return queue(data);
+      if (!navigator.onLine || error instanceof TypeError) return queue(data, pressedAt);
       throw error;
     }
   }

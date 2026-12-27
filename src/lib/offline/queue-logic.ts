@@ -166,9 +166,12 @@ export function syncItem(i: QueueItem) {
   }
 }
 
-/** The request body for one batch. */
-export function syncBody(owner: string, items: readonly QueueItem[]) {
-  return { owner, items: items.map(syncItem) };
+/**
+ * The request body for one batch. `sentAt` is the phone's clock at the moment of sending: the
+ * server compares it with its own, so a phone whose clock is wrong still gets true times.
+ */
+export function syncBody(owner: string, items: readonly QueueItem[], sentAt: number) {
+  return { owner, sent_at: new Date(sentAt).toISOString(), items: items.map(syncItem) };
 }
 
 export type QueueChange = { remove: string[]; update: QueueItem[] };

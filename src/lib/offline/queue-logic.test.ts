@@ -110,14 +110,21 @@ describe('batchesToSend', () => {
   });
 });
 
+const SENT = Date.parse('2026-12-20T11:00:00Z');
+
 describe('syncBody', () => {
   it('builds the request items by kind', () => {
-    const body = syncBody(ME, [
-      item('c'),
-      item('i', { kind: 'incident', runId: null, answers: [['summary', 'Wet floor']] }),
-    ]);
+    const body = syncBody(
+      ME,
+      [
+        item('c'),
+        item('i', { kind: 'incident', runId: null, answers: [['summary', 'Wet floor']] }),
+      ],
+      SENT,
+    );
     expect(body).toEqual({
       owner: ME,
+      sent_at: '2026-12-20T11:00:00.000Z',
       items: [
         {
           kind: 'checklist',
@@ -141,11 +148,15 @@ describe('Phase 14 kinds', () => {
   const at = Date.parse('2026-12-20T10:15:00.000Z');
 
   it('builds log entry, headcount and problem report items; a headcount carries its time', () => {
-    const body = syncBody(ME, [
-      item('l', { kind: 'log_entry', runId: null, answers: [['body', 'Door sticks']] }),
-      item('h', { kind: 'headcount', runId: null, savedAt: at, answers: [['count', '4']] }),
-      item('p', { kind: 'problem_report', runId: null, answers: [['summary', 'Light out']] }),
-    ]);
+    const body = syncBody(
+      ME,
+      [
+        item('l', { kind: 'log_entry', runId: null, answers: [['body', 'Door sticks']] }),
+        item('h', { kind: 'headcount', runId: null, savedAt: at, answers: [['count', '4']] }),
+        item('p', { kind: 'problem_report', runId: null, answers: [['summary', 'Light out']] }),
+      ],
+      SENT,
+    );
     expect(body.items).toEqual([
       {
         kind: 'log_entry',
@@ -170,10 +181,14 @@ describe('Phase 14 kinds', () => {
   });
 
   it('sends a reading and a found item with the time they were saved', () => {
-    const body = syncBody(ME, [
-      item('r', { kind: 'reading', runId: null, savedAt: at, answers: [['value', '7.4']] }),
-      item('f', { kind: 'lost_item', runId: null, savedAt: at, answers: [['category', 'keys']] }),
-    ]);
+    const body = syncBody(
+      ME,
+      [
+        item('r', { kind: 'reading', runId: null, savedAt: at, answers: [['value', '7.4']] }),
+        item('f', { kind: 'lost_item', runId: null, savedAt: at, answers: [['category', 'keys']] }),
+      ],
+      SENT,
+    );
     expect(body.items.map((i) => [i.kind, 'saved_at' in i && i.saved_at])).toEqual([
       ['reading', '2026-12-20T10:15:00.000Z'],
       ['lost_item', '2026-12-20T10:15:00.000Z'],

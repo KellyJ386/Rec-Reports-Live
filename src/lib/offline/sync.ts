@@ -28,7 +28,7 @@ async function sendAll(owner: string): Promise<SyncOutcome> {
       res = await fetch(SYNC_PATH, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(syncBody(owner, batch)),
+        body: JSON.stringify(syncBody(owner, batch, Date.now())),
         credentials: 'same-origin',
         redirect: 'manual',
         cache: 'no-store',
@@ -104,7 +104,9 @@ export async function verifySession(): Promise<SessionAnswer> {
 }
 
 type WorkerMessage =
-  { type: 'set-owner'; owner: string } | { type: 'signed-out' } | { type: 'keep-schedule' };
+  | { type: 'set-owner'; owner: string }
+  | { type: 'signed-out' }
+  | { type: 'keep-schedule'; org: string; force: boolean };
 
 /**
  * Tells the worker who the server says is signed in, or that nobody is, or asks it to keep the

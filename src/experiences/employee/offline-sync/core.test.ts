@@ -9,6 +9,7 @@ import {
   NO_READING_ACCESS,
   NO_LOST_ITEM_ACCESS,
   savedNoLaterThanNow,
+  phoneClockOffsetMs,
   countedAtNoLaterThanNow,
   NOT_YOURS,
   NO_CHECKLIST_ACCESS,
@@ -197,9 +198,32 @@ describe('readings and found items', () => {
     ).toBe(false);
   });
 
+  it('cancels a wrong phone clock: what counts is how long ago it was saved', async () => {
+    const now = Date.now();
+    const iso = (ms: number) => new Date(ms).toISOString();
+    const MIN = 60_000;
+    // Saved 90 minutes ago on phones whose clocks are right, 2 hours ahead and 3 hours behind.
+    for (const error of [0, 120 * MIN, -180 * MIN]) {
+      const d = deps();
+      const saved = iso(now - 90 * MIN + error);
+      await runOfflineSync(
+        {
+          owner: USER,
+          sent_at: iso(now + error),
+          items: [reading(SUB6, saved), headcount(SUB3, saved)],
+        },
+        d,
+      );
+      const times = d.calls.map((c) => Date.parse(c.split(' ').at(-1) ?? ''));
+      expect(times).toHaveLength(2);
+      for (const t of times) expect(Math.abs(t - (now - 90 * MIN))).toBeLessThan(5000);
+    }
+    expect(phoneClockOffsetMs(undefined)).toBe(0);
+  });
+
   it('never gives a time later than now, and never makes an old one newer', () => {
     const now = Date.parse('2026-12-20T12:00:00Z');
-    expect(savedNoLaterThanNow('2026-12-20T12:05:00Z', now)).toBe('2026-12-20T12:00:00.000Z');
+    expect(savedNoLaterThanNow('2026-12-20T12:05:00Z', now)).toBe('2026-12-20T11:59:55.000Z');
     expect(savedNoLaterThanNow('2026-12-18T12:00:00Z', now)).toBe('2026-12-18T12:00:00.000Z');
   });
 });

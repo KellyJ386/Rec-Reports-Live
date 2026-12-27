@@ -55,7 +55,8 @@ export async function proxy(request: NextRequest) {
       }
     }
     // The offline sync is not the person's activity (it runs by itself): never re-stamp for it.
-    if (stampsActivity(pathname)) stamp = signActivity(session.userId, now, secret);
+    if (stampsActivity(pathname, request.headers.get('x-offline-keep')))
+      stamp = signActivity(session.userId, now, secret);
   }
 
   const target = proxyRedirect(pathname, search, session.signedIn);

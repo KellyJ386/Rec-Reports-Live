@@ -13,7 +13,11 @@ import { CHOOSE_WHERE, headcountFromForm } from './headcount-input';
 import { problemFromForm } from './problem-input';
 import { NOTE_NEEDED, readingInputFromForm } from './reading-input';
 import { BAD_FOUND_AT, lostItemFromForm } from './lost-item-input';
-import { READING_CORRECTION_ONLINE, readingProblem } from '@/lib/offline/reading-check';
+import {
+  READING_CORRECTION_ONLINE,
+  READING_TOO_OLD,
+  readingProblem,
+} from '@/lib/offline/reading-check';
 import { noteRequired, parseNumber, type ReadingTypeRow } from '@/domains/readings';
 
 const LOC = '11111111-1111-4111-8111-111111111111';
@@ -275,6 +279,7 @@ describe('readingInputFromForm', () => {
   });
 
   it('the phone asks for a note exactly when the server would', () => {
+    const clock = { nowMs: NOW, timeZone: 'America/New_York' };
     const ranges = {
       a: { min: 7, max: 7.8, decimals: 1 },
       b: { min: null, max: 0.4, decimals: 2 },
@@ -285,21 +290,34 @@ describe('readingInputFromForm', () => {
     for (const [id, range] of Object.entries(ranges)) {
       for (const value of typed) {
         const f = { reading_type_id: id, value } as Record<string, string>;
-        const phone = readingProblem((n) => f[n] ?? '', ranges) !== null;
+        const phone = readingProblem((n) => f[n] ?? '', ranges, clock) !== null;
         expect(phone, `${id} ${value}`).toBe(noteRequired(parseNumber(value) as number, range));
         f.action_note = 'Added chlorine';
-        expect(readingProblem((n) => f[n] ?? '', ranges)).toBeNull();
+        expect(readingProblem((n) => f[n] ?? '', ranges, clock)).toBeNull();
       }
     }
     for (const bad of [{ value: '7' }, { reading_type_id: 'a', value: 'x' }] as Record<
       string,
       string
     >[]) {
-      expect(readingProblem((n) => bad[n] ?? '', ranges)).not.toBeNull();
+      expect(readingProblem((n) => bad[n] ?? '', ranges, clock)).not.toBeNull();
     }
-    expect(readingProblem((n) => (n === 'reading_type_id' ? 'toString' : '7'), ranges)).toBe(
+    expect(readingProblem((n) => (n === 'reading_type_id' ? 'toString' : '7'), ranges, clock)).toBe(
       READING_CORRECTION_ONLINE,
     );
+  });
+
+  it('the phone refuses a typed time the server would refuse, on the location clock', () => {
+    const ranges = { a: { min: null, max: null, decimals: 0 } };
+    // Noon in New York; ten past midnight there for the second one.
+    const at = (taken_time: string, nowMs = NOW) => {
+      const f: Record<string, string> = { reading_type_id: 'a', value: '7', taken_time };
+      return readingProblem((n) => f[n] ?? '', ranges, { nowMs, timeZone: 'America/New_York' });
+    };
+    const midnight = Date.parse('2026-12-20T05:10:00Z');
+    expect(['', '12:00', '08:00'].map((t) => at(t))).toEqual([null, null, null]);
+    expect(['07:59', '12:01'].map((t) => at(t))).toEqual([READING_TOO_OLD, READING_TOO_OLD]);
+    expect([at('23:50', midnight), at('19:00', midnight)]).toEqual([null, READING_TOO_OLD]);
   });
 });
 

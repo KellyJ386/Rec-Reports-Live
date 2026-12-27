@@ -19,7 +19,7 @@ export const dynamic = 'force-dynamic';
 export default async function MyShiftsPage() {
   const { orgId, personId, access } = await requireStaffArea();
   if (!access.schedule || !personId) notFound();
-  const [{ userId }, lookups, mine] = await Promise.all([
+  const [{ userId, memberships }, lookups, mine] = await Promise.all([
     getSessionContext(),
     loadScheduleLookups(orgId),
     listMyUpcomingShifts(orgId, personId, 1),
@@ -29,19 +29,31 @@ export default async function MyShiftsPage() {
     ? zoneOf(lookups, rows[0].location_id)
     : ([...lookups.locations.values()][0]?.timezone ?? 'UTC');
 
+  // A shift with no known location would show the wrong hours: say so, and do not keep the page.
+  const complete =
+    mine.ok &&
+    lookups.locations.size > 0 &&
+    rows.every((s) => lookups.locations.has(s.location_id));
+  const organization = memberships.find((m) => m.organizationId === orgId)?.organizationName;
+  const now = currentTimeMs();
+
   return (
     <main>
-      <OfflineSetup owner={userId} keep={mine.ok} />
+      <OfflineSetup owner={userId} keep={complete} scheduleOrg={orgId} scheduleShownAt={now} />
       <h1>My shifts</h1>
+      {organization ? <p>Your shifts at {organization}.</p> : null}
       <p>
-        <strong>As of {formatInZone(new Date(currentTimeMs()).toISOString(), zone)}.</strong>{' '}
-        Without a connection you see the last copy this phone kept. Check{' '}
+        <strong>As of {formatInZone(new Date(now).toISOString(), zone)}.</strong> Without a
+        connection you see the last copy this phone kept. Check{' '}
         <Link href="/app/schedule">the schedule</Link> when you are back online.
       </p>
       {!mine.ok ? <ErrorMessage message={mine.message} /> : null}
-      {mine.ok && rows.length === 0 ? <p>You have no upcoming shifts.</p> : null}
+      {mine.ok && !complete ? (
+        <ErrorMessage message="Some shift details could not be loaded. Reload the page." />
+      ) : null}
+      {complete && rows.length === 0 ? <p>You have no upcoming shifts.</p> : null}
       <ul>
-        {rows.map((s) => (
+        {(complete ? rows : []).map((s) => (
           <li key={s.id} className="flex items-center gap-3">
             <DayBadge iso={s.starts_at} timeZone={zoneOf(lookups, s.location_id)} />
             <p className="m-0 min-w-0">

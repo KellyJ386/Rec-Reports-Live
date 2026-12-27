@@ -84,6 +84,8 @@ const lostItem = z.strictObject({
 /** The request body. Accidents are not a kind: they are never queued. */
 export const syncRequestSchema = z.strictObject({
   owner: z.uuid(),
+  /** The phone's clock when it sent this (absent from an older page or worker). */
+  sent_at: z.iso.datetime({ offset: true }).optional(),
   items: z
     .array(
       z.discriminatedUnion('kind', [
@@ -297,23 +299,40 @@ export function countedAtNoLaterThanNow(countedAt: string, now = Date.now()): st
 }
 
 /**
+ * How far the server's clock is ahead of the phone's (negative: the phone is ahead), from the
+ * phone's own time of sending. Added to a time the phone saved, it cancels a wrong phone clock.
+ */
+export function phoneClockOffsetMs(sentAt: string | undefined, now = Date.now()): number {
+  return sentAt === undefined ? 0 : now - Date.parse(sentAt);
+}
+
+function shifted(at: string, offsetMs: number): string {
+  const ms = Date.parse(at) + offsetMs;
+  // Beyond what a date can hold: leave it as it is, and the checks refuse it.
+  return Number.isNaN(new Date(ms).getTime()) ? at : new Date(ms).toISOString();
+}
+
+/** The database's clock may be a moment behind this server's: "just now" stays in its past. */
+const CLOCK_SLACK_MS = 5000;
+
+/**
  * The phone's time for a reading or a found item, never later than the server's clock. An old time
  * stays old: the database refuses a reading more than 4 hours old and an item more than 30 days
  * old, which is better than a safety record with a time that is not true.
  */
 export function savedNoLaterThanNow(at: string, now = Date.now()): string {
-  return new Date(Math.min(Date.parse(at), now)).toISOString();
+  return new Date(Math.min(Date.parse(at), now - CLOCK_SLACK_MS)).toISOString();
 }
 
 /** The time that goes with an item, for the kinds that have one. */
-function timeOf(item: PlaceItem): string | null {
-  if (item.kind === 'headcount') return countedAtNoLaterThanNow(item.counted_at);
+function timeOf(item: PlaceItem, offsetMs: number): string | null {
+  if (item.kind === 'headcount') return countedAtNoLaterThanNow(shifted(item.counted_at, offsetMs));
   if (item.kind === 'reading' || item.kind === 'lost_item')
-    return savedNoLaterThanNow(item.saved_at);
+    return savedNoLaterThanNow(shifted(item.saved_at, offsetMs));
   return null;
 }
 
-async function syncPlace(item: PlaceItem, personId: string, deps: SyncDeps) {
+async function syncPlace(item: PlaceItem, personId: string, deps: SyncDeps, offsetMs: number) {
   const csid = item.client_submission_id;
   const prior = await deps.findPlaceSubmission(item.kind, item.org_id, personId, csid);
   if (!prior.ok) return resultFromFailure(csid, prior.message);
@@ -326,19 +345,30 @@ async function syncPlace(item: PlaceItem, personId: string, deps: SyncDeps) {
   const allowed = await deps.checkPermission(item.org_id, location.data, rules.module, 'edit');
   if (allowed === 'error') return retry(csid);
   if (allowed === 'no') return refused(csid, rules.noAccess);
-  const sent = await deps.submitPlace(item.kind, item.org_id, location.data, form, timeOf(item));
+  const sent = await deps.submitPlace(
+    item.kind,
+    item.org_id,
+    location.data,
+    form,
+    timeOf(item, offsetMs),
+  );
   if (!sent.ok) return resultFromFailure(csid, sent.message);
   return { client_submission_id: csid, status: 'ok', id: sent.data } as const;
 }
 
-function syncOne(item: SyncRequest['items'][number], personId: string, deps: SyncDeps) {
+function syncOne(
+  item: SyncRequest['items'][number],
+  personId: string,
+  deps: SyncDeps,
+  offsetMs: number,
+) {
   switch (item.kind) {
     case 'checklist':
       return syncChecklist(item, personId, deps);
     case 'incident':
       return syncIncident(item, personId, deps);
     default:
-      return syncPlace(item, personId, deps);
+      return syncPlace(item, personId, deps, offsetMs);
   }
 }
 
@@ -349,6 +379,7 @@ function syncOne(item: SyncRequest['items'][number], personId: string, deps: Syn
 export async function runOfflineSync(request: SyncRequest, deps: SyncDeps): Promise<SyncResult[]> {
   const results: SyncResult[] = [];
   const seen = new Set<string>();
+  const offsetMs = phoneClockOffsetMs(request.sent_at);
   for (const item of request.items) {
     const csid = item.client_submission_id;
     if (seen.has(csid)) continue;
@@ -363,7 +394,7 @@ export async function runOfflineSync(request: SyncRequest, deps: SyncDeps): Prom
       continue;
     }
     try {
-      results.push(await syncOne(item, membership.personId, deps));
+      results.push(await syncOne(item, membership.personId, deps, offsetMs));
     } catch {
       results.push({ client_submission_id: csid, status: 'retry', message: GENERIC_ERROR });
     }
