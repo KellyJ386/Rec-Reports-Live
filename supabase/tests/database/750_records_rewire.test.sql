@@ -187,8 +187,8 @@ grant execute on function pg_temp.n(text) to public;
 -- ===========================================================================
 -- 1. Write limits: every lane's rows
 -- ===========================================================================
-select is((select count(*)::int from private.write_limits()), 68, 'write_limits has the 62 rows of every lane, and the six of Phase 8 and 11 (20261225000200, 20261225000300)');
-select is((select count(distinct action)::int from private.write_limits()), 68, 'no action is listed twice');
+select is((select count(*)::int from private.write_limits()), 74, 'write_limits has the 62 rows of every lane, the six of Phase 8 and 11 and the six of Phase 15 (20261227000400)');
+select is((select count(distinct action)::int from private.write_limits()), 74, 'no action is listed twice');
 select is((select array_agg(action || ' ' || max_hits || '/' || window_seconds order by action collate "C") from private.write_limits()
            where action in ('time_clock_settings', 'timesheet_review', 'time_clock_pin', 'time_clock_kiosk_admin',
                             'document_edit', 'document_upload', 'billing_config', 'invoice_edit', 'invoice_issue',
@@ -216,7 +216,7 @@ select is((select array_agg(n order by o) from pg_proc p,
         'coverage_gaps_48h', 'open_urgent_requests', 'overdue_work_orders', 'no_shows_today', 'open_punches_over_16h',
         'audit_destruction_pending', 'qualifications_expiring_30d', 'documents_expiring_30d',
         'overdue_invoices', 'unpriced_bookings', 'import_sources_failing',
-        'out_of_range_readings_today', 'missed_readings_today']::text[],
+        'out_of_range_readings_today', 'missed_readings_today', 'lost_items_past_hold', 'checkouts_overdue']::text[],
   'admin_attention returns 23 counts: the 15 earlier ones, then records, billing and lane 10, then readings (20261225000300)');
 select is((select prosecdef from pg_proc where oid = 'public.admin_attention(uuid)'::regprocedure), true,
   'admin_attention is still SECURITY DEFINER');

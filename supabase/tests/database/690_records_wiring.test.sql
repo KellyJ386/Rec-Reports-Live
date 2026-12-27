@@ -240,7 +240,7 @@ select is((select array_agg(n order by o) from pg_proc p,
         'accidents_waiting', 'pending_time_off', 'pending_swaps_and_claims', 'handoffs_unread_by_me', 'over_capacity_today',
         'coverage_gaps_48h', 'open_urgent_requests', 'overdue_work_orders', 'no_shows_today', 'open_punches_over_16h',
         'audit_destruction_pending', 'qualifications_expiring_30d', 'documents_expiring_30d', 'overdue_invoices',
-        'unpriced_bookings', 'import_sources_failing', 'out_of_range_readings_today', 'missed_readings_today']::text[],
+        'unpriced_bookings', 'import_sources_failing', 'out_of_range_readings_today', 'missed_readings_today', 'lost_items_past_hold', 'checkouts_overdue']::text[],
   'admin_attention returns the fifteen earlier counts in order, then the three records counts, the two billing counts, the schedule imports count and the two readings counts (20261225000300)');
 select is((select prosecdef from pg_proc where oid = 'public.admin_attention(uuid)'::regprocedure), true,
   'admin_attention is still SECURITY DEFINER');
