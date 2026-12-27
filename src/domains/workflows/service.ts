@@ -547,19 +547,19 @@ export async function retryFailedJob(id: string): Promise<Result<null>> {
 // ---- push to other locations (20261227000300) ----
 
 /**
- * The preview (`stamp` null) or the push of a rule to other locations. The push sends back the
- * preview's stamp; the database refuses it when the rule or its task template changed since.
+ * The preview (`expect` null) or the push. The push sends back the stamp of each location's preview
+ * line; the database refuses it when the source or that location changed since.
  */
 export async function pushWorkflowRule(
   input: RulePush,
-  stamp: string | null,
+  expect: Record<string, string> | null,
 ): Promise<Result<RulePushRow[]>> {
   const supabase = await createClient();
   const { data, error } = await supabase.rpc('push_workflow_rule', {
     p_rule_id: input.rule_id,
     p_location_ids: input.location_ids,
-    p_apply: stamp !== null,
-    p_stamp: stamp,
+    p_apply: expect !== null,
+    p_expect: expect,
   });
   return error ? failure(error) : ok((data ?? []) as RulePushRow[]);
 }

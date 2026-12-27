@@ -5,40 +5,42 @@
 -- is what is done. Nothing links the copies afterwards: each location owns its copy and may change
 -- it; pushing again updates it.
 --
---   push_form(p_template_id, p_location_ids, p_apply, p_version_id, p_publish, p_schedule)
+--   push_form(p_template_id, p_location_ids, p_apply, p_expect, p_publish, p_schedule)
 --       Copies the form's newest PUBLISHED version. At each location the form with the same kind
 --       and name (not archived) is the copy; none = a new form.
 --       outcome: 'new', 'change', 'same' (nothing to do) or 'has_draft' (someone there has an
 --       unpublished draft that differs: that location is left alone, its schedule too).
 --       An equipment link (asset_id) belongs to one location, so it is dropped; when the copy
---       already has a link on the same field, theirs is kept.
+--       already links equipment that is still in use there on the same field, theirs is kept.
 --       p_publish: publish there too (else it arrives as a draft). p_schedule (a checklist, with
 --       p_publish): also copy the days and times this checklist runs at the source, skipping what
 --       is already there; an entry for a space goes to the space of the same name, and is left out
 --       (and named) when there is none.
---       p_version_id: the version the preview showed; a push of any other is refused.
---   push_workflow_rule(p_rule_id, p_location_ids, p_apply, p_stamp)
+--   push_workflow_rule(p_rule_id, p_location_ids, p_apply, p_expect)
 --       Copies the rule and, when its task template belongs to the source location, the template
 --       (an equal one there is reused; one there is never changed, other rules may use it). At each
 --       location the rule with the same name is the copy. outcome: 'new' (arrives switched OFF, as
 --       every new rule), 'change' (stays on or off as it is), 'same', or 'several' (two rules there
 --       have that name: left alone). Refused: a rule that names one person's task or one record
 --       (an id in its condition), because neither exists at another location.
---       p_stamp: the preview's stamp; a push after the rule or its template changed is refused.
+--   p_expect (both): {"<location id>": "<stamp>"}, the stamps the preview returned. A stamp covers
+--       the source and what is at that location, so a push after either changed is refused.
 --
 -- Permission: admin of the module at the source AND at every target (forms; checklists too for
 -- p_schedule; tasks for a rule), so a location admin can only push to locations they run. One
--- 42501 for a location that is unknown, foreign or not theirs. 1 to 30 targets. Every write goes
--- through the module's own function (save_form_template, save_form_draft, publish_form_draft,
--- save_checklist_assignment) or trigger (workflow_rules_validate), so every rule and write limit of
--- those applies; push_workflow_rule takes one task_create write per target. One transaction: a
--- refusal at one location changes none. No new table, event or job; the audit triggers record it.
+-- 42501 for a location that is unknown, foreign or not theirs. 1 to 20 targets (below the hourly
+-- limit of form_publish). Every form write goes through save_form_template, save_form_draft and
+-- publish_form_draft, and every rule write under the workflow_rules_validate trigger, so their
+-- rules and write limits apply; the days and times are copied from entries those rules already
+-- accepted, one checklist_config write per target; push_workflow_rule takes one task_create write
+-- per target. One transaction: a refusal at one location changes none. No new table, event or job;
+-- the audit triggers record it.
 
 create function private.max_push_targets()
-returns integer language sql immutable set search_path = '' as $$ select 30 $$;
+returns integer language sql immutable set search_path = '' as $$ select 20 $$;
 revoke all on function private.max_push_targets() from public, anon, authenticated;
 
--- The chosen locations, checked: 1 to 30 different active locations of this organization, not the
+-- The chosen locations, checked: 1 to 20 different active locations of this organization, not the
 -- source, each with admin on every module named. In a fixed order, so two pushes lock alike.
 create function private.push_targets(p_organization_id uuid, p_source_location_id uuid, p_location_ids uuid[],
                                      p_modules text[])
@@ -56,7 +58,7 @@ begin
     raise exception 'choose at least one location' using errcode = 'invalid_parameter_value';
   end if;
   if cardinality(v_ids) > private.max_push_targets() then
-    raise exception 'choose at most 30 locations at a time' using errcode = 'invalid_parameter_value';
+    raise exception 'choose at most 20 locations at a time' using errcode = 'invalid_parameter_value';
   end if;
   if exists (
        select 1 from unnest(v_ids) x
@@ -75,11 +77,12 @@ $$;
 revoke all on function private.push_targets(uuid, uuid, uuid[], text[]) from public, anon, authenticated;
 
 -- The fields without their equipment links; with p_theirs, a field that has the same key there and
--- still opens a work order keeps the link it has there.
-create function private.push_fields(p_fields jsonb, p_theirs jsonb default null)
+-- still opens a work order keeps its link when that equipment is still in use at p_location_id.
+create function private.push_fields(p_fields jsonb, p_theirs jsonb default null, p_location_id uuid default null)
 returns jsonb
 language sql
-immutable
+stable
+security definer
 set search_path = ''
 as $$
   select coalesce(jsonb_agg(
@@ -89,20 +92,23 @@ as $$
            order by f.ordinality), '[]'::jsonb)
   from jsonb_array_elements(p_fields) with ordinality f
   left join lateral (
-    select x.value ->> 'asset_id' as asset
+    select a.id::text as asset
     from jsonb_array_elements(case when jsonb_typeof(p_theirs) = 'array' then p_theirs else '[]'::jsonb end) x
+    join public.assets a on a.id::text = x.value ->> 'asset_id' and a.location_id = p_location_id
+                        and a.archived_at is null and a.status <> 'retired'
     where x.value ->> 'key' = f.value ->> 'key' and x.value -> 'fail_creates_work_order' = 'true'::jsonb
     limit 1) t on true
 $$;
-revoke all on function private.push_fields(jsonb, jsonb) from public, anon, authenticated;
+revoke all on function private.push_fields(jsonb, jsonb, uuid) from public, anon, authenticated;
 
 -- ===========================================================================
 -- push_form
 -- ===========================================================================
-create function public.push_form(p_template_id uuid, p_location_ids uuid[], p_apply boolean, p_version_id uuid default null,
+create function public.push_form(p_template_id uuid, p_location_ids uuid[], p_apply boolean, p_expect jsonb default null,
                                  p_publish boolean default false, p_schedule boolean default false)
 returns table (location_id uuid, location_name text, outcome text, template_id uuid, fields_before integer,
-               fields_after integer, assets_dropped integer, schedule_added integer, schedule_no_space text[])
+               fields_after integer, assets_dropped integer, schedule_added integer, schedule_no_space text[],
+               schedule_old_titles integer, stamp text)
 language plpgsql
 volatile
 security definer
@@ -116,6 +122,9 @@ declare
   v_t public.form_templates%rowtype;
   v_draft jsonb;
   v_pub jsonb;
+  v_pub_id uuid;
+  v_key text;
+  v_keys text[];     -- entries already counted for this location
   v_theirs jsonb;
   v_new jsonb;
   v_plain jsonb;
@@ -154,9 +163,6 @@ begin
   if not found then
     raise exception 'publish the form here first' using errcode = 'invalid_parameter_value';
   end if;
-  if v_apply and p_version_id is distinct from v_ver.id then
-    raise exception 'this changed since the preview' using errcode = 'invalid_parameter_value';
-  end if;
   v_plain := private.push_fields(v_ver.fields);
 
   for v_l in select * from private.push_targets(v_src.organization_id, v_src.location_id, p_location_ids,
@@ -165,8 +171,11 @@ begin
     location_name := v_l.name;
     schedule_added := 0;
     schedule_no_space := '{}';
+    schedule_old_titles := 0;
+    v_keys := '{}';
     v_draft := null;
     v_pub := null;
+    v_pub_id := null;
     select * into v_t from public.form_templates t
     where t.organization_id = v_src.organization_id and t.location_id = v_l.id and t.kind = v_src.kind
       and lower(t.name) = lower(v_src.name) and t.archived_at is null;
@@ -176,11 +185,15 @@ begin
       end if;
       select v.fields into v_draft from public.form_template_versions v
       where v.template_id = v_t.id and v.status = 'draft' and v.fields <> '[]'::jsonb;
-      select v.fields into v_pub from public.form_template_versions v
+      select v.fields, v.id into v_pub, v_pub_id from public.form_template_versions v
       where v.template_id = v_t.id and v.status = 'published' order by v.version desc limit 1;
     end if;
+    stamp := md5(row(v_ver.id, v_src.name, v_t.id, v_draft, v_pub_id)::text);
+    if v_apply and (p_expect ->> v_l.id::text) is distinct from stamp then
+      raise exception 'this changed since the preview' using errcode = 'invalid_parameter_value';
+    end if;
     v_theirs := coalesce(v_draft, v_pub);
-    v_new := private.push_fields(v_ver.fields, v_theirs);
+    v_new := private.push_fields(v_ver.fields, v_theirs, v_l.id);
     v_copy := v_t.id;
     template_id := v_copy;
     fields_before := coalesce(jsonb_array_length(v_theirs), 0);
@@ -217,15 +230,20 @@ begin
 
     if v_schedule then
       for v_a in
-        select a.days_of_week, a.due_time, a.window_minutes, a.job_title_id, a.space_id, s.name as space_name
+        select a.days_of_week, a.due_time, a.window_minutes, a.job_title_id, a.space_id, s.name as space_name,
+               j.archived_at is not null as old_title
         from public.checklist_assignments a
         left join public.spaces s on s.id = a.space_id and s.organization_id = a.organization_id
+        left join public.job_titles j on j.id = a.job_title_id and j.organization_id = a.organization_id
         where a.template_id = v_src.id and a.organization_id = v_src.organization_id and a.location_id = v_src.location_id
           and a.archived_at is null
-          and not exists (select 1 from public.job_titles j where j.id = a.job_title_id and j.archived_at is not null)
         order by a.due_time, a.id
       loop
         v_space := null;
+        if v_a.old_title then
+          schedule_old_titles := schedule_old_titles + 1;
+          continue;
+        end if;
         if v_a.space_id is not null then
           -- exactly one active space of that name there (parts of different spaces may share a name)
           select case when count(*) = 1 then min(s.id::text)::uuid end into v_space from public.spaces s
@@ -244,10 +262,20 @@ begin
             and x.archived_at is null and x.days_of_week = v_a.days_of_week and x.due_time = v_a.due_time
             and x.window_minutes = v_a.window_minutes and x.space_id is not distinct from v_space
             and x.job_title_id is not distinct from v_a.job_title_id);
+        -- two entries of the source can become one entry there
+        v_key := row(v_a.days_of_week, v_a.due_time, v_a.window_minutes, v_space, v_a.job_title_id)::text;
+        continue when v_key = any (v_keys);
+        v_keys := v_keys || v_key;
         schedule_added := schedule_added + 1;
         if v_apply then
-          perform public.save_checklist_assignment(v_src.organization_id, v_l.id, v_copy, v_a.days_of_week::integer[],
-                                                   v_a.due_time, v_a.window_minutes, v_space, v_a.job_title_id);
+          if schedule_added = 1 then
+            perform private.enforce_write_limit('checklist_config');
+          end if;
+          perform private.lock_location_checklist_assignments(v_l.id, 1);   -- at most 300 at a location
+          insert into public.checklist_assignments (organization_id, location_id, template_id, space_id, days_of_week,
+                                                    due_time, window_minutes, job_title_id, created_by_person_id)
+          values (v_src.organization_id, v_l.id, v_copy, v_space, v_a.days_of_week, v_a.due_time, v_a.window_minutes,
+                  v_a.job_title_id, public.current_person_id(v_src.organization_id));
         end if;
       end loop;
     end if;
@@ -259,7 +287,7 @@ $$;
 -- ===========================================================================
 -- push_workflow_rule
 -- ===========================================================================
-create function public.push_workflow_rule(p_rule_id uuid, p_location_ids uuid[], p_apply boolean, p_stamp text default null)
+create function public.push_workflow_rule(p_rule_id uuid, p_location_ids uuid[], p_apply boolean, p_expect jsonb default null)
 returns table (location_id uuid, location_name text, outcome text, rule_id uuid, rule_enabled boolean, new_task_template boolean,
                stamp text)
 language plpgsql
@@ -304,14 +332,10 @@ begin
   end if;
   v_stamp := md5(row(v_r.name, v_r.event_type, v_r.condition, v_r.task_template_id, v_t.title, v_t.instructions,
                      v_t.default_priority, v_t.due_offset_minutes, v_t.assign_to, v_t.assign_job_title_id)::text);
-  if v_apply and p_stamp is distinct from v_stamp then
-    raise exception 'this changed since the preview' using errcode = 'invalid_parameter_value';
-  end if;
 
   for v_l in select * from private.push_targets(v_r.organization_id, v_r.location_id, p_location_ids, array['tasks']) loop
     location_id := v_l.id;
     location_name := v_l.name;
-    stamp := v_stamp;
     if v_apply then
       perform private.enforce_write_limit('task_create');
       -- two pushes to one location run one after the other, so neither makes a second copy
@@ -337,7 +361,13 @@ begin
     if v_n = 1 then
       select * into v_there from public.workflow_rules r
       where r.organization_id = v_r.organization_id and r.location_id = v_l.id and r.archived_at is null
-        and lower(btrim(r.name)) = lower(btrim(v_r.name));
+        and lower(btrim(r.name)) = lower(btrim(v_r.name))
+      for update;
+    end if;
+    stamp := md5(row(v_stamp, v_n, v_there.id, v_there.event_type, v_there.condition, v_there.task_template_id,
+                     v_there.enabled, v_template)::text);
+    if v_apply and (p_expect ->> v_l.id::text) is distinct from stamp then
+      raise exception 'this changed since the preview' using errcode = 'invalid_parameter_value';
     end if;
     rule_id := v_there.id;
     rule_enabled := coalesce(v_there.enabled, false);
@@ -373,10 +403,10 @@ end;
 $$;
 
 revoke all on function
-  public.push_form(uuid, uuid[], boolean, uuid, boolean, boolean),
-  public.push_workflow_rule(uuid, uuid[], boolean, text)
+  public.push_form(uuid, uuid[], boolean, jsonb, boolean, boolean),
+  public.push_workflow_rule(uuid, uuid[], boolean, jsonb)
 from public, anon, authenticated, service_role;
 grant execute on function
-  public.push_form(uuid, uuid[], boolean, uuid, boolean, boolean),
-  public.push_workflow_rule(uuid, uuid[], boolean, text)
+  public.push_form(uuid, uuid[], boolean, jsonb, boolean, boolean),
+  public.push_workflow_rule(uuid, uuid[], boolean, jsonb)
 to authenticated, service_role;

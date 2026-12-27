@@ -726,5 +726,5 @@ No table. `payroll_export(p_organization_id, p_location_id, p_period_start, p_la
 
 No table and no link between the copies: a copy is found again by kind and name (forms) or by name (rules).
 
-- `push_form(p_template_id, p_location_ids, p_apply, p_version_id, p_publish, p_schedule)`: one row per location with `outcome` (`new`, `change`, `same`, `has_draft`), `template_id`, `fields_before`, `fields_after`, `assets_dropped`, `schedule_added`, `schedule_no_space`.
-- `push_workflow_rule(p_rule_id, p_location_ids, p_apply, p_stamp)`: one row per location with `outcome` (`new`, `change`, `same`, `several`), `rule_id`, `rule_enabled`, `new_task_template`, `stamp`.
+- `push_form(p_template_id, p_location_ids, p_apply, p_expect, p_publish, p_schedule)`: one row per location with `outcome` (`new`, `change`, `same`, `has_draft`), `template_id`, `fields_before`, `fields_after`, `assets_dropped`, `schedule_added`, `schedule_no_space`, `schedule_old_titles`, `stamp`.
+- `push_workflow_rule(p_rule_id, p_location_ids, p_apply, p_expect)`: one row per location with `outcome` (`new`, `change`, `same`, `several`), `rule_id`, `rule_enabled`, `new_task_template`, `stamp`.

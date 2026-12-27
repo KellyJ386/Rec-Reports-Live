@@ -316,11 +316,11 @@ export type StarterApply = z.infer<typeof starterApplySchema>;
 // ---- push to other locations (20261227000300) ----
 
 /** At most this many locations in one push (private.max_push_targets). */
-export const MAX_PUSH_LOCATIONS = 30;
+export const MAX_PUSH_LOCATIONS = 20;
 export const pushLocationIdsSchema = z
   .array(z.guid('Reload the page and try again'))
   .min(1, 'Choose at least one location')
-  .max(MAX_PUSH_LOCATIONS, 'Choose at most 30 locations at a time');
+  .max(MAX_PUSH_LOCATIONS, 'Choose at most 20 locations at a time');
 
 export const formPushSchema = z
   .strictObject({
@@ -345,4 +345,8 @@ export type FormPushRow = {
   assets_dropped: number;
   schedule_added: number;
   schedule_no_space: string[];
+  /** Entries for a job title that is archived: not copied. */
+  schedule_old_titles: number;
+  /** What the push sends back, so a change after the preview is noticed. */
+  stamp: string;
 };

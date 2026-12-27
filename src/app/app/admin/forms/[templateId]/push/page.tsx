@@ -8,7 +8,12 @@ import {
 import { ActionForm } from '@/experiences/admin/action-form';
 import { pushFormAction } from '@/experiences/admin/actions/push';
 import { guidParam } from '@/experiences/admin/page-params';
-import { ChooseLocations, chosenPlaces, pushedText } from '@/experiences/admin/push-form';
+import {
+  ChooseLocations,
+  chosenPlaces,
+  expectText,
+  pushedText,
+} from '@/experiences/admin/push-form';
 import { ErrorMessage } from '@/experiences/admin/ui';
 import {
   formPushDoesSomething,
@@ -109,7 +114,7 @@ export default async function PushFormPage({
           {formPushDoesSomething(preview.data) ? (
             <ActionForm action={pushFormAction} submitLabel="Push now">
               <input type="hidden" name="template_id" value={templateId} />
-              <input type="hidden" name="version_id" value={latest.id} />
+              <input type="hidden" name="expect" value={expectText(preview.data)} />
               {chosen.map((id) => (
                 <input key={id} type="hidden" name="to" value={id} />
               ))}

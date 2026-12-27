@@ -8839,7 +8839,7 @@ export type Database = {
           p_template_id: string
           p_location_ids: string[]
           p_apply: boolean
-          p_version_id?: string | null
+          p_expect?: Json | null
           p_publish?: boolean
           p_schedule?: boolean
         }
@@ -8853,6 +8853,8 @@ export type Database = {
           assets_dropped: number
           schedule_added: number
           schedule_no_space: string[]
+          schedule_old_titles: number
+          stamp: string
         }[]
       }
       push_workflow_rule: {
@@ -8860,7 +8862,7 @@ export type Database = {
           p_rule_id: string
           p_location_ids: string[]
           p_apply: boolean
-          p_stamp?: string | null
+          p_expect?: Json | null
         }
         Returns: {
           location_id: string

@@ -1,6 +1,7 @@
 // Shared pieces of the "push to other locations" screens. Step 1 is a plain GET form (choose the
 // locations), step 2 shows the preview and a button. Works without JavaScript.
 import type { ReactNode } from 'react';
+import { z } from 'zod';
 
 export type PushPlace = { id: string; name: string };
 
@@ -20,6 +21,23 @@ export function pushedText(pushed: string | undefined, left: string | undefined)
   if (n === null) return null;
   const alone = count(left) ?? 0;
   return `Pushed to ${n} ${n === 1 ? 'location' : 'locations'}.${alone > 0 ? ` ${alone} left alone.` : ''}`;
+}
+
+/** The preview's stamps for the hidden "expect" field: {"<location id>": "<stamp>"}. */
+export function expectText(rows: readonly { location_id: string; stamp: string }[]): string {
+  return JSON.stringify(Object.fromEntries(rows.map((r) => [r.location_id, r.stamp])));
+}
+
+/** Reads it back; null for anything else. */
+export function readExpect(text: string): Record<string, string> | null {
+  try {
+    const parsed = z
+      .record(z.guid(), z.string().regex(/^[0-9a-f]{32}$/))
+      .safeParse(JSON.parse(text));
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
 }
 
 export function ChooseLocations({

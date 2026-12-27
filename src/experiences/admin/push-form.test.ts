@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chosenPlaces, pushedText } from './push-form';
+import { chosenPlaces, expectText, pushedText, readExpect } from './push-form';
 
 const places = [
   { id: 'a', name: 'A' },
@@ -20,5 +20,16 @@ describe('pushedText', () => {
     expect(pushedText('2', '1')).toBe('Pushed to 2 locations. 1 left alone.');
     expect(pushedText(undefined, '1')).toBeNull();
     expect(pushedText('<b>', undefined)).toBeNull();
+  });
+});
+
+describe('expectText and readExpect', () => {
+  it('round trips the stamps and refuses anything else', () => {
+    const id = '11111111-1111-4111-8111-111111111111';
+    const stamp = 'a'.repeat(32);
+    expect(readExpect(expectText([{ location_id: id, stamp }]))).toEqual({ [id]: stamp });
+    for (const bad of ['', 'x', '[]x', `{"${id}":"short"}`, `{"nope":"${stamp}"}`]) {
+      expect(readExpect(bad)).toBeNull();
+    }
   });
 });

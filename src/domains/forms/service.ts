@@ -216,19 +216,19 @@ export async function applyStarterChecklists(input: StarterApply): Promise<Resul
 // ---- push to other locations (20261227000300) ----
 
 /**
- * The preview (`versionId` null) or the push of a form to other locations. The push names the
- * version the preview showed; the database refuses any other.
+ * The preview (`expect` null) or the push. The push sends back the stamp of each location's preview
+ * line; the database refuses it when the source or that location changed since.
  */
 export async function pushForm(
   input: FormPush,
-  versionId: string | null,
+  expect: Record<string, string> | null,
 ): Promise<Result<FormPushRow[]>> {
   const supabase = await createClient();
   const { data, error } = await supabase.rpc('push_form', {
     p_template_id: input.template_id,
     p_location_ids: input.location_ids,
-    p_apply: versionId !== null,
-    p_version_id: versionId,
+    p_apply: expect !== null,
+    p_expect: expect,
     p_publish: input.publish,
     p_schedule: input.schedule,
   });

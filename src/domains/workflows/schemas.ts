@@ -245,13 +245,13 @@ export type TaskComment = z.infer<typeof taskCommentSchema>;
 
 // ---- push to other locations (20261227000300) ----
 
-export const MAX_RULE_PUSH_LOCATIONS = 30;
+export const MAX_RULE_PUSH_LOCATIONS = 20;
 export const rulePushSchema = z.strictObject({
   rule_id: z.guid('Reload the page and try again'),
   location_ids: z
     .array(z.guid('Reload the page and try again'))
     .min(1, 'Choose at least one location')
-    .max(MAX_RULE_PUSH_LOCATIONS, 'Choose at most 30 locations at a time'),
+    .max(MAX_RULE_PUSH_LOCATIONS, 'Choose at most 20 locations at a time'),
 });
 export type RulePush = z.infer<typeof rulePushSchema>;
 

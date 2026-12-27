@@ -4,7 +4,12 @@ import { getLocationsWithPermission, requireAdminArea } from '@/experiences/admi
 import { ActionForm } from '@/experiences/admin/action-form';
 import { pushWorkflowRuleAction } from '@/experiences/admin/actions/push';
 import { guidParam } from '@/experiences/admin/page-params';
-import { ChooseLocations, chosenPlaces, pushedText } from '@/experiences/admin/push-form';
+import {
+  ChooseLocations,
+  chosenPlaces,
+  expectText,
+  pushedText,
+} from '@/experiences/admin/push-form';
 import { ErrorMessage } from '@/experiences/admin/ui';
 import { getWorkflowRule, pushWorkflowRule, rulePushText } from '@/domains/workflows';
 import { firstParam } from '@/lib/paging';
@@ -33,7 +38,6 @@ export default async function PushRulePage({
   const chosen = chosenPlaces(sp.to, places);
   const preview =
     chosen.length > 0 ? await pushWorkflowRule({ rule_id: id, location_ids: chosen }, null) : null;
-  const stamp = preview && preview.ok ? (preview.data[0]?.stamp ?? null) : null;
   const does =
     preview !== null &&
     preview.ok &&
@@ -66,10 +70,10 @@ export default async function PushRulePage({
               </li>
             ))}
           </ul>
-          {does && stamp ? (
+          {does ? (
             <ActionForm action={pushWorkflowRuleAction} submitLabel="Push now">
               <input type="hidden" name="rule_id" value={id} />
-              <input type="hidden" name="stamp" value={stamp} />
+              <input type="hidden" name="expect" value={expectText(preview.data)} />
               {chosen.map((c) => (
                 <input key={c} type="hidden" name="to" value={c} />
               ))}

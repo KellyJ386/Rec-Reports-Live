@@ -47,7 +47,7 @@ const TRIGGER_MESSAGES: ReadonlyArray<readonly [string, string]> = [
   ['the description is at most 2000 characters', 'The description is at most 2000 characters.'],
   // Push to other locations (20261227000300)
   ['choose at least one location', 'Choose at least one location.'],
-  ['choose at most 30 locations at a time', 'Choose at most 30 locations at a time.'],
+  ['choose at most 20 locations at a time', 'Choose at most 20 locations at a time.'],
   ['choose other locations', 'Choose locations other than its own.'],
   [
     'this changed since the preview',

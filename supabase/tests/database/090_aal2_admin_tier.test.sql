@@ -1269,7 +1269,7 @@ insert into cases values
   -- Payroll file (20261227000200)
   (254, 'payroll_export',               $$public.payroll_export(pg_temp.id('org_a'), null, date '2026-10-25', 'people', 'csv')$$, '^ERR 42501$', '"left_out"'),
   -- Push to other locations (20261227000300), as previews
-  (255, 'push_form',                    $$(select string_agg(x.outcome, ',') from public.push_form(pg_temp.id('ft_a'), array[pg_temp.id('loc_a2')], false) x)$$, '^ERR 42501$', '^new$'),
+  (255, 'push_form',                    $$(select string_agg(x.outcome, ',') from public.push_form(pg_temp.id('ft_a'), array[pg_temp.id('loc_a2')], false) x)$$, '^ERR 42501$', '^(new|ERR 22023)$'),   -- 22023: a row above archived the form
   (256, 'push_workflow_rule',           $$(select string_agg(x.outcome, ',') from public.push_workflow_rule(pg_temp.id('rule_a'), array[pg_temp.id('loc_a2')], false) x)$$, '^ERR 42501$', 'new');
 -- bk_mx: a booking of the lane at A1 (far future) with a charge for cust_a and a price by hand, on no invoice (owner rights).
 insert into public.bookings (id, organization_id, location_id, space_id, title, kind, start_at, end_at, created_by_person_id,
