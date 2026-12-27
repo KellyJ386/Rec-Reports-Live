@@ -367,8 +367,17 @@ select is(pg_temp.titles(pg_temp.read_feed('sam')), 'Past,Soon', 'twin: switched
 -- ---------------------------------------------------------------------------
 -- Only the person controls it
 -- ---------------------------------------------------------------------------
-select pg_temp.act_as(u) , is(pg_temp.cnt('shift_calendar_feeds'), 0::bigint, u || ' does not see Sam''s feed')
-from unnest(array['u_orgadmin_a', 'u_manager_a1', 'u_staff_a2', 'u_orgadmin_b', 'u_platform']) u;
+create function pg_temp.hidden_from(u text) returns text language plpgsql as $$
+begin
+  perform pg_temp.act_as(u);
+  return is(pg_temp.cnt('shift_calendar_feeds'), 0::bigint, u || ' does not see Sam''s feed');
+end $$;
+grant execute on function pg_temp.hidden_from(text) to public;
+select pg_temp.hidden_from('u_orgadmin_a');
+select pg_temp.hidden_from('u_manager_a1');
+select pg_temp.hidden_from('u_staff_a2');
+select pg_temp.hidden_from('u_orgadmin_b');
+select pg_temp.hidden_from('u_platform');
 select pg_temp.act_as('u_orgadmin_a');
 select is(pg_temp.err($$select public.turn_off_my_shift_feed(pg_temp.id('org_a'))$$), 'ok', 'an admin''s own turn off changes nothing of Sam''s');
 select is(pg_temp.err($$select public.issue_my_shift_feed(pg_temp.id('org_b'))$$), '42501 not allowed', 'nobody makes a feed in another organization');
