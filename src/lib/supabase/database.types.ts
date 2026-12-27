@@ -443,6 +443,57 @@ export type Database = {
           },
         ]
       }
+      shift_calendar_feeds: {
+        Row: {
+          id: string
+          organization_id: string
+          person_id: string
+          turned_on: boolean
+          token_hash: string | null
+          issued_at: string | null
+          turned_off_at: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          person_id: string
+          turned_on?: boolean
+          token_hash?: string | null
+          issued_at?: string | null
+          turned_off_at?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          person_id?: string
+          turned_on?: boolean
+          token_hash?: string | null
+          issued_at?: string | null
+          turned_off_at?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "shift_calendar_feeds_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "shift_calendar_feeds_person_id_organization_id_fkey"
+            columns: ["person_id", "organization_id"]
+            isOneToOne: true
+            referencedRelation: "people"
+            referencedColumns: ["id", "organization_id"]
+          },
+        ]
+      }
       facility_public_links: {
         Row: {
           id: string
@@ -8771,6 +8822,18 @@ export type Database = {
       set_booking_series_public_title: {
         Args: { p_series_id: string; p_public_title: string | null }
         Returns: number
+      }
+      issue_my_shift_feed: {
+        Args: { p_organization_id: string }
+        Returns: string
+      }
+      turn_off_my_shift_feed: {
+        Args: { p_organization_id: string }
+        Returns: undefined
+      }
+      staff_shift_feed: {
+        Args: { p_token: string }
+        Returns: Json
       }
       issue_public_link: {
         Args: { p_location_id: string; p_kind: string }

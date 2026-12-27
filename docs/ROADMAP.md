@@ -44,6 +44,8 @@ Phase 7 status (Dec 22, 2026): retention with archive before purge, legal hold, 
 
 Phase 10 status (Dec 22, 2026): the import engine, the calendar-feed reader, file upload and the DaySmart reader are built and on the hosted project (`docs/plans/schedule-imports.md`). Two of the three gate checks pass in the database tests: a second sync changes nothing, and an incomplete read removes nothing. The third, one real DaySmart account, waits on an account from Kelly. ACTIVE Net is not built: it needs the customer's paid API license.
 
+Phase 8 status (Dec 27, 2026): the last piece, staff calendar sync (each person's own shifts as a private calendar feed), is built (migration `20261227000100`), so every Phase 8 item is built.
+
 Still deferred (ADR-0004, unchanged): program registration, memberships and check-in, card payments and POS, the customer portal and households, fitness, aquatics, sports and camp programs.
 
 ## Open, for Kelly

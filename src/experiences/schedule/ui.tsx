@@ -12,6 +12,7 @@ export function ScheduleNav() {
         { href: '/app/schedule/swaps', label: 'Swaps and drops' },
         { href: '/app/schedule/time-off', label: 'Time off' },
         { href: '/app/schedule/availability', label: 'Availability' },
+        { href: '/app/schedule/calendar', label: 'My calendar' },
       ]}
     />
   );
