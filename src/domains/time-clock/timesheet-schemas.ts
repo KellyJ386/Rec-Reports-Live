@@ -91,6 +91,7 @@ export const payrollFileSchema = z.object({
       overtime_minutes: z.number().int(),
       worked_minutes: z.number().int(),
       status: z.enum(['open', 'confirmed', 'approved']),
+      open_punches: z.number().int(),
     }),
   ),
 });

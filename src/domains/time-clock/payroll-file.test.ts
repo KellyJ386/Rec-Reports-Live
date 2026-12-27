@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PAYROLL_COLUMNS, payrollFilename, payrollLines } from './payroll-file';
+import { payrollHours } from './timesheet-logic';
 import { payrollFileQuerySchema, payrollFileSchema } from './timesheet-schemas';
 
 const file = payrollFileSchema.parse({
@@ -18,6 +19,7 @@ const file = payrollFileSchema.parse({
       overtime_minutes: 450,
       worked_minutes: 960,
       status: 'approved',
+      open_punches: 0,
     },
     {
       location_name: 'A2 Centre',
@@ -28,6 +30,7 @@ const file = payrollFileSchema.parse({
       overtime_minutes: 0,
       worked_minutes: 245,
       status: 'open',
+      open_punches: 1,
     },
   ],
 });
@@ -48,7 +51,11 @@ describe('payrollLines', () => {
       period_end: '2026-11-21',
       approved: 'Yes',
     });
-    expect(lines[1]).toMatchObject({ regular_hours: 4.08, employee_number: null, approved: 'No' });
+    expect(lines[1]).toMatchObject({
+      regular_hours: 4.08,
+      employee_number: null,
+      approved: 'No (still clocked in)',
+    });
   });
   it('one line per pay code, none for zero hours', () => {
     expect(payrollLines(file, 'pay_codes').map((l) => [l.first_name, l.pay_code, l.hours])).toEqual(
@@ -70,6 +77,20 @@ describe('payrollLines', () => {
     expect(payrollFilename(file, 'all-locations', 'csv')).toBe(
       'payroll-all-locations-2026-11-08-to-2026-11-21.csv',
     );
+  });
+});
+
+describe('payrollHours', () => {
+  it('always adds up after rounding', () => {
+    expect(payrollHours({ worked_minutes: 20, overtime_minutes: 10 })).toEqual({
+      regular: '0.16',
+      overtime: '0.17',
+      total: '0.33',
+    });
+    for (let m = 0; m < 200; m += 7) {
+      const h = payrollHours({ worked_minutes: 2400 + m, overtime_minutes: m });
+      expect((Number(h.regular) + Number(h.overtime)).toFixed(2)).toBe(h.total);
+    }
   });
 });
 

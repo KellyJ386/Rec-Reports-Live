@@ -720,4 +720,4 @@ Handlers (`src/domains/readings/worker`): each sends one notification per recipi
 
 ## Payroll file (migration `20261227000200_payroll_export`)
 
-No table. `payroll_export(p_organization_id, p_location_id, p_period_start, p_layout, p_format, p_include_unapproved)` returns `{period_start, period_end, location_name, left_out, rows}`; a row is one person at one location (names, `employee_number`, regular, overtime and worked minutes, status). Pay codes (`REG`, `OT`) and decimal hours are the app's formatting.
+No table. `payroll_export(p_organization_id, p_location_id, p_period_start, p_layout, p_format, p_include_unapproved)` returns `{period_start, period_end, location_name, left_out, rows}`; a row is one person at one location (names, `employee_number`, regular, overtime and worked minutes, status, open punches). Pay codes (`REG`, `OT`) and decimal hours are the app's formatting (regular = total less overtime after rounding, so a line always adds up).

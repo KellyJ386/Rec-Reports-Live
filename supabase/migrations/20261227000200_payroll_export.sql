@@ -9,7 +9,8 @@
 --       location, time_clock admin at organization scope), checked inside it.
 --       {"period_start": date, "period_end": date, "location_name": text or null, "rows": [...],
 --        "left_out": n}. A row is one person at one location: names, employee_number, minutes and
---       the timesheet status. left_out counts the rows held back because they are not approved.
+--       the timesheet status and open punches (someone still clocked in: their hours are short).
+--       left_out counts the rows held back because they are not approved.
 --
 -- Write limit: the existing report_export (30 per 10 minutes). No table, event or job. The audit
 -- row says who took which period and how many rows, never a name or an hour.
@@ -41,7 +42,8 @@ begin
   select coalesce(jsonb_agg(jsonb_build_object(
            'location_name', r.location_name, 'first_name', r.first_name, 'last_name', r.last_name,
            'employee_number', r.employee_number, 'regular_minutes', r.regular_minutes,
-           'overtime_minutes', r.overtime_minutes, 'worked_minutes', r.worked_minutes, 'status', r.status)
+           'overtime_minutes', r.overtime_minutes, 'worked_minutes', r.worked_minutes, 'status', r.status,
+           'open_punches', r.open_punches)
            order by r.location_name, r.location_id, r.last_name, r.first_name, r.person_id)
            filter (where r.status = 'approved' or p_include_unapproved is true), '[]'::jsonb),
          count(*) filter (where r.status = 'approved' or p_include_unapproved is true),

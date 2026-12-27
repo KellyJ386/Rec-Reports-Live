@@ -533,7 +533,7 @@ select is((select string_agg(x ->> 'first_name' || '/' || (x ->> 'location_name'
 select is((select j ->> 'left_out' || ' ' || (j ->> 'period_start') || ' ' || (j ->> 'period_end') from pe_got), '2 2026-11-08 2026-11-21',
   'it says how many lines were left out, and the period');
 select is((select string_agg(k, ',' order by k collate "C") from pe_got, jsonb_object_keys(j -> 'rows' -> 0) k),
-  'employee_number,first_name,last_name,location_name,overtime_minutes,regular_minutes,status,worked_minutes', 'no id and no approver in a row');
+  'employee_number,first_name,last_name,location_name,open_punches,overtime_minutes,regular_minutes,status,worked_minutes', 'no id and no approver in a row');
 select is(jsonb_array_length(pg_temp.pe(null, true)::jsonb -> 'rows'), 3, 'asked for, the lines that are not approved are in it');
 select is(pg_temp.pe('loc_a2')::jsonb ->> 'location_name', 'A2 Centre', 'one location: its name');
 select is(pg_temp.exports(), 3::bigint, 'each file wrote one audit row');

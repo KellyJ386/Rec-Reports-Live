@@ -1,7 +1,7 @@
 // The payroll file (Phase 7, migration 20261227000200): the rows of payroll_export as lines for a
 // payroll company. Pure: unit tested. Hours are decimal with two places, as on the printout, so
 // the file and the printed report always agree.
-import { decimalHours } from './timesheet-logic';
+import { payrollHours } from './timesheet-logic';
 import type { PayrollFile, PayrollFormat, PayrollLayout } from './timesheet-schemas';
 
 export type PayrollColumn = { key: string; label: string; type: 'text' | 'number' | 'date' };
@@ -43,8 +43,6 @@ export const PAYROLL_COLUMNS: Record<PayrollLayout, PayrollColumn[]> = {
   ],
 };
 
-const hours = (minutes: number) => Number(decimalHours(minutes));
-
 export function payrollLines(file: PayrollFile, layout: PayrollLayout): PayrollLine[] {
   return file.rows.flatMap((r): PayrollLine[] => {
     const person = {
@@ -52,30 +50,32 @@ export function payrollLines(file: PayrollFile, layout: PayrollLayout): PayrollL
       last_name: r.last_name,
       first_name: r.first_name,
     };
+    const hours = payrollHours(r);
     const rest = {
       location: r.location_name,
       period_start: file.period_start,
       period_end: file.period_end,
-      approved: r.status === 'approved' ? 'Yes' : 'No',
+      approved:
+        r.status === 'approved' ? 'Yes' : r.open_punches > 0 ? 'No (still clocked in)' : 'No',
     };
     if (layout === 'people') {
       return [
         {
           ...person,
-          regular_hours: hours(r.regular_minutes),
-          overtime_hours: hours(r.overtime_minutes),
-          total_hours: hours(r.worked_minutes),
+          regular_hours: Number(hours.regular),
+          overtime_hours: Number(hours.overtime),
+          total_hours: Number(hours.total),
           ...rest,
         },
       ];
     }
     // A pay code with no hours has no line: a payroll import reads each line as hours to pay.
     return [
-      { pay_code: REGULAR_CODE, minutes: r.regular_minutes },
-      { pay_code: OVERTIME_CODE, minutes: r.overtime_minutes },
+      { pay_code: REGULAR_CODE, hours: Number(hours.regular) },
+      { pay_code: OVERTIME_CODE, hours: Number(hours.overtime) },
     ]
-      .filter((p) => p.minutes > 0)
-      .map((p) => ({ ...person, pay_code: p.pay_code, hours: hours(p.minutes), ...rest }));
+      .filter((p) => p.hours > 0)
+      .map((p) => ({ ...person, ...p, ...rest }));
   });
 }
 

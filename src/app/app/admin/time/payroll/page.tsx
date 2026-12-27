@@ -12,6 +12,7 @@ import {
   getPayrollReport,
   idSchema,
   localDateOf,
+  payrollHours,
   periodLabel,
   personLabel,
   shortDate,
@@ -209,7 +210,7 @@ export default async function PayrollPage({
                     {wantsAll ? <td>{r.location_name}</td> : null}
                     <td>{personLabel(r)}</td>
                     <td>{r.employee_number ?? ''}</td>
-                    <td className="num">{decimalHours(r.regular_minutes)}</td>
+                    <td className="num">{payrollHours(r).regular}</td>
                     <td className="num">{decimalHours(r.overtime_minutes)}</td>
                     <td className="num">{decimalHours(r.break_minutes)}</td>
                     <td className="num">{decimalHours(r.worked_minutes)}</td>
