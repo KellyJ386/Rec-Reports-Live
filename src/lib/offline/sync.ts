@@ -107,11 +107,12 @@ type WorkerMessage =
   | { type: 'set-owner'; owner: string }
   | { type: 'signed-out' }
   | { type: 'keep-schedule'; org: string; force: boolean }
-  | { type: 'drop-schedule' };
+  | { type: 'drop-schedule' }
+  | { type: 'keep-page'; path: string };
 
 /**
  * Tells the worker who the server says is signed in, or that nobody is, or asks it to keep the
- * person's own shifts for offline use. Best effort.
+ * person's own shifts or the checklist page being shown for offline use. Best effort.
  */
 export async function tellWorker(message: WorkerMessage): Promise<void> {
   try {

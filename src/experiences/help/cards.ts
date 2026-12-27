@@ -850,6 +850,7 @@ export const HELP_CARDS: readonly HelpCard[] = [
       'For a pass or fail question, tick "Make a task when this fails" or "Open a work order if failed".',
       'Tap "Save draft". When it is right, tap "Publish draft". Staff use the published version.',
     ],
+    note: 'A failed item makes a task only while a workflow rule for "A checklist item fails" is switched on.',
   },
   {
     slug: 'checklist-schedule',
