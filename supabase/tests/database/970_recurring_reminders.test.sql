@@ -317,7 +317,7 @@ select is(pg_temp.who('ev'), '', 'nobody is on shift');
 select pg_temp.act_as('postgres');
 insert into public.positions (id, organization_id, location_id, name) values (pg_temp.id('pos'), pg_temp.id('org_a'), pg_temp.id('loc_a1'), 'Guard');
 insert into public.schedules (id, organization_id, location_id, week_start, status, published_at)
-select pg_temp.id('sched'), pg_temp.id('org_a'), pg_temp.id('loc_a1'), d - extract(dow from d)::int, 'published', now() from (select (now() at time zone 'America/New_York')::date d) x;
+select pg_temp.id('sched'), pg_temp.id('org_a'), pg_temp.id('loc_a1'), d - extract(dow from d)::int, 'published', now() from (select ((now() - interval '1 hour') at time zone 'America/New_York')::date d) x;  -- the week the shift below starts in
 insert into public.shifts (organization_id, location_id, schedule_id, position_id, starts_at, ends_at, assigned_person_id)
 values (pg_temp.id('org_a'), pg_temp.id('loc_a1'), pg_temp.id('sched'), pg_temp.id('pos'), now() - interval '1 hour', now() + interval '1 hour', pg_temp.id('p_manager_a1'));
 select pg_temp.act_as('service_role');
