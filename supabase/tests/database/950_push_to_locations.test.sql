@@ -4,7 +4,7 @@
 begin;
 -- Needed by `supabase test db` (a no-op if pgTAP is already there, as in scripts/db/test-local.sh).
 create extension if not exists pgtap with schema extensions;
-select plan(54);
+select plan(60);
 
 -- Independent of supabase/seed.sql: clear the mock Phase 2 business rows a seeded database may hold, so counts below see only this file's rows.
 -- Triggers are skipped (replica role) so neither the audit log nor the append-only guards see the cleanup; children go first.
@@ -245,9 +245,9 @@ begin
                               || assets_dropped || ':' || schedule_added || ':' || array_to_string(schedule_no_space, '+'), ' ' order by location_name)
                        from public.push_form(%L, %L, %L, %L, %L, %L))$q$, pg_temp.id(p_form), v_ids, p_apply, v_expect, p_publish, p_schedule));
 end $$;
-create function pg_temp.keep_f(p_form text, p_locs text[]) returns void language sql as $$
+create function pg_temp.keep_f(p_form text, p_locs text[], p_publish boolean default false, p_schedule boolean default false) returns void language sql as $$
   insert into kept select 'form', jsonb_object_agg(location_id, stamp)
-  from public.push_form(pg_temp.id(p_form), (select array_agg(pg_temp.id(x)) from unnest(p_locs) x), false)
+  from public.push_form(pg_temp.id(p_form), (select array_agg(pg_temp.id(x)) from unnest(p_locs) x), false, null, p_publish, p_schedule)
   on conflict (k) do update set j = excluded.j $$;
 create function pg_temp.pr(p_rule text, p_locs text[], p_apply boolean default false, p_kept boolean default false) returns text language plpgsql as $$
 declare
@@ -267,7 +267,7 @@ create function pg_temp.keep_r(p_rule text, p_locs text[]) returns void language
   from public.push_workflow_rule(pg_temp.id(p_rule), (select array_agg(pg_temp.id(x)) from unnest(p_locs) x), false)
   on conflict (k) do update set j = excluded.j $$;
 grant execute on function pg_temp.pf(text, text[], boolean, boolean, boolean, boolean), pg_temp.pr(text, text[], boolean, boolean),
-  pg_temp.keep_f(text, text[]), pg_temp.keep_r(text, text[]) to public;
+  pg_temp.keep_f(text, text[], boolean, boolean), pg_temp.keep_r(text, text[]) to public;
 
 -- A third location in A (so a push can go to two), an archived one, and "Main Pool" by the same name at A1 and A2 only.
 insert into public.locations (id, organization_id, name, code, timezone, archived_at) values
@@ -356,7 +356,7 @@ from public.form_templates t join public.form_template_versions v on v.template_
 where t.location_id = pg_temp.id('loc_a2') and t.name = 'Opening';
 select pg_temp.act_as('u_orgadmin_a');
 select is(pg_temp.pf('f_open', array['loc_a2']), 'A2 Centre:same:2>2:0:0:', 'their own equipment link alone is no difference');
-select pg_temp.keep_f('f_open', array['loc_a2']);
+select pg_temp.keep_f('f_open', array['loc_a2'], true);
 select pg_temp.act_as('postgres');
 insert into public.form_template_versions (id, organization_id, template_id, version, fields, status, published_at)
 select pg_temp.id('v_open2'), organization_id, template_id, 2, fields || '[{"key":"lights","label":"Lights on","type":"yes_no"}]'::jsonb, 'published', now()
@@ -371,7 +371,7 @@ select pg_temp.act_as('u_orgadmin_a');
 select is(pg_temp.pf('f_open', array['loc_a2']), 'A2 Centre:same:3>3:0:0:', 'the same draft is not pushed twice');
 select is(pg_temp.pf('f_open', array['loc_a2'], true, false, true), 'A2 Centre:change:3>3:0:0:', 'but asking to publish publishes it');
 -- Something published there after the preview: refused, not overwritten.
-select pg_temp.keep_f('f_open', array['loc_a3']);
+select pg_temp.keep_f('f_open', array['loc_a3'], true);
 select pg_temp.act_as('postgres');
 insert into public.form_template_versions (organization_id, template_id, version, fields, status, published_at)
 select t.organization_id, t.id, 8, '[{"key":"theirs","label":"Theirs","type":"text"}]'::jsonb, 'published', now()
@@ -392,9 +392,37 @@ insert into public.checklist_assignments (organization_id, location_id, template
 select pg_temp.id('org_a'), pg_temp.id('loc_a1'), pg_temp.id('f_open'), '{5}'::smallint[], time '10:00', 60, null::uuid from generate_series(1, 2)
 union all select pg_temp.id('org_a'), pg_temp.id('loc_a1'), pg_temp.id('f_open'), '{5}'::smallint[], time '11:00', 60, pg_temp.id('jt_old');
 select pg_temp.act_as('u_orgadmin_a');
-select is(pg_temp.v(format('(select schedule_added || %L || schedule_old_titles from public.push_form(%L, %L, false, null, true, true))', '/', pg_temp.id('f_open'), array[pg_temp.id('loc_a2')])),
+select is(pg_temp.v(format('(select schedule_added || %L || schedule_left_out from public.push_form(%L, %L, false, null, true, true))', '/', pg_temp.id('f_open'), array[pg_temp.id('loc_a2')])),
   '1/1', 'the preview counts the entry once and says one was left out');
 select is(pg_temp.pf('f_open', array['loc_a2'], true, false, true, true), 'A2 Centre:same:2>2:1:1:', 'and the push adds exactly that');
+
+-- The schedule, a space or a piece of equipment changed after the preview: refused too, as is a push asked to do more than the preview.
+select pg_temp.keep_f('f_open', array['loc_a2']);
+select is(pg_temp.pf('f_open', array['loc_a2'], true, true, true), 'ERR 22023 this changed since the preview', 'stamps of a draft-only preview do not publish');
+select pg_temp.act_as('postgres');
+insert into public.checklist_assignments (organization_id, location_id, template_id, space_id, days_of_week, due_time, window_minutes)
+values (pg_temp.id('org_a'), pg_temp.id('loc_a1'), pg_temp.id('f_open'), pg_temp.id('sp_loc_a1'), '{4}', time '12:00', 60);
+select pg_temp.act_as('u_orgadmin_a');
+select pg_temp.keep_f('f_open', array['loc_a2'], true, true);
+select pg_temp.act_as('postgres');
+insert into public.checklist_assignments (organization_id, location_id, template_id, days_of_week, due_time, window_minutes)
+values (pg_temp.id('org_a'), pg_temp.id('loc_a1'), pg_temp.id('f_open'), '{4}', time '13:00', 60);
+select pg_temp.act_as('u_orgadmin_a');
+select is(pg_temp.pf('f_open', array['loc_a2'], true, true, true, true), 'ERR 22023 this changed since the preview', 'an entry added at the source after the preview stops the push');
+select pg_temp.keep_f('f_open', array['loc_a2'], true, true);
+select pg_temp.act_as('postgres');
+update public.spaces set archived_at = now() where id = pg_temp.id('sp_loc_a2');
+select pg_temp.act_as('u_orgadmin_a');
+select is(pg_temp.pf('f_open', array['loc_a2'], true, true, true, true), 'ERR 22023 this changed since the preview', 'a space archived there after the preview stops the push');
+select pg_temp.act_as('postgres');
+update public.spaces set archived_at = null where id = pg_temp.id('sp_loc_a2');
+update public.spaces set archived_at = now() where id = pg_temp.id('sp_loc_a1');
+select pg_temp.act_as('u_orgadmin_a');
+select is(pg_temp.v(format('(select schedule_added || %L || schedule_left_out from public.push_form(%L, %L, false, null, true, true))', '/', pg_temp.id('f_open'), array[pg_temp.id('loc_a2')])),
+  '1/3', 'entries of an archived source space are left out and counted (two here, and the old job title)');
+select pg_temp.act_as('postgres');
+update public.spaces set archived_at = null where id = pg_temp.id('sp_loc_a1');
+select pg_temp.act_as('u_orgadmin_a');
 
 -- Someone's own draft is never overwritten, and nothing of that location is touched.
 select pg_temp.act_as('postgres');
@@ -402,7 +430,7 @@ insert into public.form_template_versions (organization_id, template_id, version
 select t.organization_id, t.id, 9, '[{"key":"mine","label":"My work","type":"text"}]'::jsonb, 'draft'
 from public.form_templates t where t.location_id = pg_temp.id('loc_a3') and t.name = 'Opening';
 select pg_temp.act_as('u_orgadmin_a');
-select is(pg_temp.pf('f_open', array['loc_a2', 'loc_a3'], true, false, true, true), 'A2 Centre:same:2>2:1:0: A3 Fields:has_draft:1>1:0:0:',
+select is(pg_temp.pf('f_open', array['loc_a2', 'loc_a3'], true, false, true, true), 'A2 Centre:same:2>2:1:2: A3 Fields:has_draft:1>1:0:0:',
   'a location with a draft of its own is left alone');
 select pg_temp.act_as('postgres');
 select is((select fields -> 0 ->> 'label' from public.form_template_versions where version = 9 and status = 'draft'), 'My work', 'that draft is untouched');
@@ -462,6 +490,19 @@ select is(pg_temp.pr('r_own', array['loc_a2'], true), 'A2 Centre:change:true:tru
 select pg_temp.act_as('postgres');
 select is((select string_agg(t.instructions, ',' order by t.instructions) from public.task_templates t where t.location_id = pg_temp.id('loc_a2')), 'By the door,By the gate',
   'a new template beside the old one, which other rules there may use');
+-- An older equal task template there: the rule keeps its own, so nothing changes. An archived job title is refused.
+insert into public.task_templates (organization_id, location_id, title, instructions, assign_to, created_at)
+values (pg_temp.id('org_a'), pg_temp.id('loc_a2'), 'Set out cones', 'By the gate', 'on_shift', now() - interval '1 year');
+insert into public.task_templates (id, organization_id, location_id, title, assign_to, assign_job_title_id)
+values (pg_temp.id('t_old'), pg_temp.id('org_a'), pg_temp.id('loc_a1'), 'For the old title', 'job_title', pg_temp.id('jt_a'));
+insert into public.workflow_rules (id, organization_id, location_id, name, event_type, task_template_id)
+values (pg_temp.id('r_old'), pg_temp.id('org_a'), pg_temp.id('loc_a1'), 'Old title', 'booking.confirmed', pg_temp.id('t_old'));
+update public.job_titles set archived_at = now() where id = pg_temp.id('jt_a');
+select pg_temp.act_as('u_orgadmin_a');
+select is(split_part(pg_temp.pr('r_own', array['loc_a2']), ':', 2), 'same', 'a rule with its own equal task template is the same, even beside an older one');
+select is(pg_temp.pr('r_old', array['loc_a3']), 'ERR 22023 this rule gives its task to an archived job title', 'a task for an archived job title is not copied');
+select pg_temp.act_as('postgres');
+update public.job_titles set archived_at = null where id = pg_temp.id('jt_a');
 select pg_temp.act_as('u_orgadmin_a');
 select pg_temp.keep_r('r_own', array['loc_a3']);
 select pg_temp.act_as('postgres');

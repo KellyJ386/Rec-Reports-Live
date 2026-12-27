@@ -72,6 +72,10 @@ const TRIGGER_MESSAGES: ReadonlyArray<readonly [string, string]> = [
   ],
   ['this rule is archived', 'This rule is archived. Restore it first.'],
   [
+    'this rule gives its task to an archived job title',
+    'This rule gives its task to an archived job title. Change the task template first.',
+  ],
+  [
     'this rule gives its task to one person',
     'This rule gives its task to one person, who may not work there. Change the task template to a job title or whoever is on shift first.',
   ],

@@ -15,7 +15,8 @@
 --       p_publish: publish there too (else it arrives as a draft). p_schedule (a checklist, with
 --       p_publish): also copy the days and times this checklist runs at the source, skipping what
 --       is already there; an entry for a space goes to the space of the same name, and is left out
---       (and named) when there is none.
+--       (and named) when there is none. An entry for an archived job title or an archived space of
+--       the source is left out and counted. Entries already there always stay.
 --   push_workflow_rule(p_rule_id, p_location_ids, p_apply, p_expect)
 --       Copies the rule and, when its task template belongs to the source location, the template
 --       (an equal one there is reused; one there is never changed, other rules may use it). At each
@@ -24,7 +25,8 @@
 --       have that name: left alone). Refused: a rule that names one person's task or one record
 --       (an id in its condition), because neither exists at another location.
 --   p_expect (both): {"<location id>": "<stamp>"}, the stamps the preview returned. A stamp covers
---       the source and what is at that location, so a push after either changed is refused.
+--       everything the preview worked out for that location (and what it was asked to do), so a push
+--       that would do anything else is refused.
 --
 -- Permission: admin of the module at the source AND at every target (forms; checklists too for
 -- p_schedule; tasks for a rule), so a location admin can only push to locations they run. One
@@ -108,7 +110,7 @@ create function public.push_form(p_template_id uuid, p_location_ids uuid[], p_ap
                                  p_publish boolean default false, p_schedule boolean default false)
 returns table (location_id uuid, location_name text, outcome text, template_id uuid, fields_before integer,
                fields_after integer, assets_dropped integer, schedule_added integer, schedule_no_space text[],
-               schedule_old_titles integer, stamp text)
+               schedule_left_out integer, stamp text)
 language plpgsql
 volatile
 security definer
@@ -123,8 +125,8 @@ declare
   v_draft jsonb;
   v_pub jsonb;
   v_pub_id uuid;
-  v_key text;
-  v_keys text[];     -- entries already counted for this location
+  v_entry jsonb;
+  v_entries jsonb;   -- the schedule entries to add at this location
   v_theirs jsonb;
   v_new jsonb;
   v_plain jsonb;
@@ -169,10 +171,9 @@ begin
                                                 case when v_schedule then array['forms', 'checklists'] else array['forms'] end) loop
     location_id := v_l.id;
     location_name := v_l.name;
-    schedule_added := 0;
     schedule_no_space := '{}';
-    schedule_old_titles := 0;
-    v_keys := '{}';
+    schedule_left_out := 0;
+    v_entries := '[]';
     v_draft := null;
     v_pub := null;
     v_pub_id := null;
@@ -181,16 +182,16 @@ begin
       and lower(t.name) = lower(v_src.name) and t.archived_at is null;
     if found then
       if v_apply then
-        perform private.lock_form_for_admin(v_t.id);
+        v_t := private.lock_form_for_admin(v_t.id);
+        -- archived or renamed while this waited for the lock
+        if v_t.archived_at is not null or lower(v_t.name) <> lower(v_src.name) then
+          raise exception 'this changed since the preview' using errcode = 'invalid_parameter_value';
+        end if;
       end if;
       select v.fields into v_draft from public.form_template_versions v
       where v.template_id = v_t.id and v.status = 'draft' and v.fields <> '[]'::jsonb;
       select v.fields, v.id into v_pub, v_pub_id from public.form_template_versions v
       where v.template_id = v_t.id and v.status = 'published' order by v.version desc limit 1;
-    end if;
-    stamp := md5(row(v_ver.id, v_src.name, v_t.id, v_draft, v_pub_id)::text);
-    if v_apply and (p_expect ->> v_l.id::text) is distinct from stamp then
-      raise exception 'this changed since the preview' using errcode = 'invalid_parameter_value';
     end if;
     v_theirs := coalesce(v_draft, v_pub);
     v_new := private.push_fields(v_ver.fields, v_theirs, v_l.id);
@@ -214,24 +215,13 @@ begin
     if outcome = 'has_draft' then
       fields_after := fields_before;
       assets_dropped := 0;
-      return next;
-      continue;
-    end if;
-    if v_apply and outcome <> 'same' then
-      if v_copy is null then
-        v_copy := public.save_form_template(v_src.organization_id, v_l.id, v_src.kind, v_src.name);
-        template_id := v_copy;
-      end if;
-      perform public.save_form_draft(v_copy, v_new);
-      if v_publish then
-        perform public.publish_form_draft(v_copy);
-      end if;
     end if;
 
-    if v_schedule then
+    -- the plan of the schedule, before anything is written
+    if v_schedule and outcome <> 'has_draft' then
       for v_a in
         select a.days_of_week, a.due_time, a.window_minutes, a.job_title_id, a.space_id, s.name as space_name,
-               j.archived_at is not null as old_title
+               (j.archived_at is not null or s.archived_at is not null) as left_out
         from public.checklist_assignments a
         left join public.spaces s on s.id = a.space_id and s.organization_id = a.organization_id
         left join public.job_titles j on j.id = a.job_title_id and j.organization_id = a.organization_id
@@ -240,8 +230,8 @@ begin
         order by a.due_time, a.id
       loop
         v_space := null;
-        if v_a.old_title then
-          schedule_old_titles := schedule_old_titles + 1;
+        if v_a.left_out then
+          schedule_left_out := schedule_left_out + 1;
           continue;
         end if;
         if v_a.space_id is not null then
@@ -262,22 +252,44 @@ begin
             and x.archived_at is null and x.days_of_week = v_a.days_of_week and x.due_time = v_a.due_time
             and x.window_minutes = v_a.window_minutes and x.space_id is not distinct from v_space
             and x.job_title_id is not distinct from v_a.job_title_id);
+        v_entry := jsonb_build_object('days', to_jsonb(v_a.days_of_week), 'due', v_a.due_time, 'window', v_a.window_minutes,
+                                      'space', v_space, 'title', v_a.job_title_id);
         -- two entries of the source can become one entry there
-        v_key := row(v_a.days_of_week, v_a.due_time, v_a.window_minutes, v_space, v_a.job_title_id)::text;
-        continue when v_key = any (v_keys);
-        v_keys := v_keys || v_key;
-        schedule_added := schedule_added + 1;
-        if v_apply then
-          if schedule_added = 1 then
-            perform private.enforce_write_limit('checklist_config');
-          end if;
-          perform private.lock_location_checklist_assignments(v_l.id, 1);   -- at most 300 at a location
-          insert into public.checklist_assignments (organization_id, location_id, template_id, space_id, days_of_week,
-                                                    due_time, window_minutes, job_title_id, created_by_person_id)
-          values (v_src.organization_id, v_l.id, v_copy, v_space, v_a.days_of_week, v_a.due_time, v_a.window_minutes,
-                  v_a.job_title_id, public.current_person_id(v_src.organization_id));
+        if not v_entries @> jsonb_build_array(v_entry) then
+          v_entries := v_entries || v_entry;
         end if;
       end loop;
+    end if;
+    schedule_added := jsonb_array_length(v_entries);
+    stamp := md5(row(v_ver.id, v_src.name, v_t.id, v_draft, v_pub_id, v_publish, v_schedule, outcome, v_new, v_entries,
+                     schedule_no_space, schedule_left_out)::text);
+    if v_apply and (p_expect ->> v_l.id::text) is distinct from stamp then
+      raise exception 'this changed since the preview' using errcode = 'invalid_parameter_value';
+    end if;
+    if not v_apply or outcome = 'has_draft' then
+      return next;
+      continue;
+    end if;
+
+    if outcome <> 'same' then
+      if v_copy is null then
+        v_copy := public.save_form_template(v_src.organization_id, v_l.id, v_src.kind, v_src.name);
+        template_id := v_copy;
+      end if;
+      perform public.save_form_draft(v_copy, v_new);
+      if v_publish then
+        perform public.publish_form_draft(v_copy);
+      end if;
+    end if;
+    if schedule_added > 0 then
+      perform private.enforce_write_limit('checklist_config');
+      perform private.lock_location_checklist_assignments(v_l.id, schedule_added);   -- at most 300 at a location
+      insert into public.checklist_assignments (organization_id, location_id, template_id, space_id, days_of_week, due_time,
+                                                window_minutes, job_title_id, created_by_person_id)
+      select v_src.organization_id, v_l.id, v_copy, (e ->> 'space')::uuid,
+             array(select d::smallint from jsonb_array_elements_text(e -> 'days') with ordinality x (d, i) order by i),
+             (e ->> 'due')::time, (e ->> 'window')::integer, (e ->> 'title')::uuid, public.current_person_id(v_src.organization_id)
+      from jsonb_array_elements(v_entries) e;
     end if;
     return next;
   end loop;
@@ -327,6 +339,9 @@ begin
     raise exception 'this rule gives its task to one person' using errcode = 'invalid_parameter_value',
       hint = 'Give the task to a job title or whoever is on shift first.';
   end if;
+  if exists (select 1 from public.job_titles j where j.id = v_t.assign_job_title_id and j.archived_at is not null) then
+    raise exception 'this rule gives its task to an archived job title' using errcode = 'invalid_parameter_value';
+  end if;
   if v_r.condition::text ~* '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}' then
     raise exception 'this rule is about one record of its own location' using errcode = 'invalid_parameter_value';
   end if;
@@ -341,19 +356,6 @@ begin
       -- two pushes to one location run one after the other, so neither makes a second copy
       perform pg_advisory_xact_lock(hashtextextended('push_workflow_rule:' || v_l.id::text, 0));
     end if;
-    -- the task template to use there: the shared one, or an equal one of that location
-    v_template := null;
-    if v_t.location_id is null then
-      v_template := v_t.id;
-    else
-      select t.id into v_template from public.task_templates t
-      where t.organization_id = v_r.organization_id and t.location_id = v_l.id and t.archived_at is null
-        and lower(t.title) = lower(v_t.title) and t.instructions is not distinct from v_t.instructions
-        and t.default_priority = v_t.default_priority and t.due_offset_minutes is not distinct from v_t.due_offset_minutes
-        and t.assign_to = v_t.assign_to and t.assign_job_title_id is not distinct from v_t.assign_job_title_id
-      order by t.created_at, t.id limit 1;
-    end if;
-    new_task_template := v_template is null;
     select count(*) into v_n from public.workflow_rules r
     where r.organization_id = v_r.organization_id and r.location_id = v_l.id and r.archived_at is null
       and lower(btrim(r.name)) = lower(btrim(v_r.name));
@@ -364,6 +366,19 @@ begin
         and lower(btrim(r.name)) = lower(btrim(v_r.name))
       for update;
     end if;
+    -- the task template to use there: the shared one, or an equal one of that location (the rule's own first)
+    v_template := null;
+    if v_t.location_id is null then
+      v_template := v_t.id;
+    else
+      select t.id into v_template from public.task_templates t
+      where t.organization_id = v_r.organization_id and t.location_id = v_l.id and t.archived_at is null
+        and lower(t.title) = lower(v_t.title) and t.instructions is not distinct from v_t.instructions
+        and t.default_priority = v_t.default_priority and t.due_offset_minutes is not distinct from v_t.due_offset_minutes
+        and t.assign_to = v_t.assign_to and t.assign_job_title_id is not distinct from v_t.assign_job_title_id
+      order by (t.id = v_there.task_template_id) desc nulls last, t.created_at, t.id limit 1;
+    end if;
+    new_task_template := v_template is null;
     stamp := md5(row(v_stamp, v_n, v_there.id, v_there.event_type, v_there.condition, v_there.task_template_id,
                      v_there.enabled, v_template)::text);
     if v_apply and (p_expect ->> v_l.id::text) is distinct from stamp then

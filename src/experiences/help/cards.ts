@@ -617,12 +617,16 @@ export const HELP_CARDS: readonly HelpCard[] = [
   },
   {
     slug: 'push-to-locations',
-    title: 'Copy a form or checklist to other locations',
+    title: 'Copy a form to other locations',
     summary: 'Push what works at one location to the others, after a preview.',
     audience: 'manager',
     modules: ['forms', 'checklists'],
     needs: [admin('canForms')],
-    routes: ['/app/admin/forms/[templateId]', '/app/admin/forms/[templateId]/push'],
+    routes: [
+      '/app/admin/forms',
+      '/app/admin/forms/[templateId]',
+      '/app/admin/forms/[templateId]/push',
+    ],
     steps: [
       'Open "Admin", then "Forms", and open the form. Tap "Push to other locations".',
       'Under "Push it to", tick the locations.',

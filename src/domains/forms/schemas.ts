@@ -345,8 +345,8 @@ export type FormPushRow = {
   assets_dropped: number;
   schedule_added: number;
   schedule_no_space: string[];
-  /** Entries for a job title that is archived: not copied. */
-  schedule_old_titles: number;
+  /** Entries for an archived space or job title: not copied. */
+  schedule_left_out: number;
   /** What the push sends back, so a change after the preview is noticed. */
   stamp: string;
 };

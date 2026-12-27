@@ -229,15 +229,15 @@ export function formPushNotes(row: FormPushRow): string[] {
   }
   if (row.schedule_added > 0) {
     notes.push(
-      `${row.schedule_added} ${row.schedule_added === 1 ? 'schedule entry' : 'schedule entries'} added.`,
+      `${row.schedule_added} ${row.schedule_added === 1 ? 'schedule entry' : 'schedule entries'} added. Days and times already there stay.`,
     );
   }
   if (row.schedule_no_space.length > 0) {
     notes.push(`Not scheduled, no space with this name: ${row.schedule_no_space.join(', ')}.`);
   }
-  if (row.schedule_old_titles > 0) {
+  if (row.schedule_left_out > 0) {
     notes.push(
-      `${row.schedule_old_titles} schedule ${row.schedule_old_titles === 1 ? 'entry is' : 'entries are'} not copied: the job title is archived.`,
+      `${row.schedule_left_out} schedule ${row.schedule_left_out === 1 ? 'entry is' : 'entries are'} not copied: the space or job title is archived.`,
     );
   }
   return notes;

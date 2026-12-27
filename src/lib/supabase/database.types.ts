@@ -8853,7 +8853,7 @@ export type Database = {
           assets_dropped: number
           schedule_added: number
           schedule_no_space: string[]
-          schedule_old_titles: number
+          schedule_left_out: number
           stamp: string
         }[]
       }
