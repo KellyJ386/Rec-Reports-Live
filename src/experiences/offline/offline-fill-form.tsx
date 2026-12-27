@@ -2,7 +2,7 @@
 
 // The fill-in form for a checklist run or an incident report, with offline support (slice 5d), and
 // since Phase 14 for a daily log entry or handoff (never a correction), a headcount and a
-// maintenance problem report.
+// maintenance problem report, a reading (never a correction) and a found item.
 // Online it calls the same Server Action as FillForm. Offline (or when the send fails for lack
 // of a network) it keeps the form on this phone in the IndexedDB queue under its submission id,
 // and the queue is sent later through /api/offline-sync, which replays it with that same id.
@@ -42,6 +42,7 @@ import {
   saveDraft,
 } from '@/lib/offline/store';
 import { PHONE_FULL, SIGN_IN_AGAIN, type QueueGate } from '@/lib/offline/owners';
+import { readingProblem, type ReadingRange } from '@/lib/offline/reading-check';
 import { requestBackgroundSync, syncNow } from '@/lib/offline/sync';
 
 type Action = (previous: AdminFormState, formData: FormData) => Promise<AdminFormState>;
@@ -63,6 +64,11 @@ type Props = {
    * problem reports: several in a row is the usual case).
    */
   freshAfterQueue?: boolean;
+  /**
+   * For a reading: the safe range of each reading type, so an out-of-range value with nothing
+   * under "What was done" is caught now and not when it is sent.
+   */
+  readingRanges?: Record<string, ReadingRange>;
   children?: React.ReactNode;
 };
 
@@ -72,6 +78,9 @@ const QUEUED: Record<QueueKind, string> = {
   log_entry: "Saved on this phone. It goes in the log when you're back online.",
   headcount: "Saved on this phone. The count will send when you're back online.",
   problem_report: "Saved on this phone. The report will send when you're back online.",
+  reading:
+    "Saved on this phone. It will send when you're back online, if that is within 4 hours. Note it on paper too.",
+  lost_item: "Saved on this phone. The item will be logged when you're back online.",
 };
 
 /** The words that name a queued item on this phone. Never typed text for the Phase 14 kinds. */
@@ -115,6 +124,7 @@ export function OfflineFillForm({
   run,
   draftLocationId,
   freshAfterQueue = false,
+  readingRanges,
   children,
 }: Props) {
   // Without JavaScript the form still posts to the Server Action (progressive enhancement).
@@ -185,6 +195,14 @@ export function OfflineFillForm({
     // phone's current owner, verified online in the last 12 hours.
     const refusal = gateMessage(await queueGateFor(owner).catch((): QueueGate => 'sign_in'));
     if (refusal) return { ok: false, message: refusal };
+    if (kind === 'reading') {
+      const value = (name: string) => {
+        const v = data.get(name);
+        return typeof v === 'string' ? v : '';
+      };
+      const problem = readingProblem(value, readingRanges ?? {});
+      if (problem) return { ok: false, message: problem };
+    }
     const typed = data.get('client_submission_id');
     const csid = typeof typed === 'string' && typed ? typed : newId();
     const answers = entriesFrom(data.entries());

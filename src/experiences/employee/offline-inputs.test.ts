@@ -1,7 +1,7 @@
 // The form readers shared by the Server Actions and the offline sync (Phase 14): a log entry, a
 // headcount and a problem report are read the same way whether typed now or sent from the
 // phone's queue later.
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // The readers use the plain helpers of the admin actions, which sit next to session code.
 vi.mock('server-only', () => ({}));
@@ -11,6 +11,10 @@ import { BAD_ID } from '@/experiences/admin/actions/helpers';
 import { CORRECTION_NEEDS_CONNECTION, logEntryFromForm } from './log-input';
 import { CHOOSE_WHERE, headcountFromForm } from './headcount-input';
 import { problemFromForm } from './problem-input';
+import { NOTE_NEEDED, readingInputFromForm } from './reading-input';
+import { BAD_FOUND_AT, lostItemFromForm } from './lost-item-input';
+import { READING_CORRECTION_ONLINE, readingProblem } from '@/lib/offline/reading-check';
+import { noteRequired, parseNumber, type ReadingTypeRow } from '@/domains/readings';
 
 const LOC = '11111111-1111-4111-8111-111111111111';
 const CAT = '22222222-2222-4222-8222-222222222222';
@@ -189,5 +193,139 @@ describe('problemFromForm', () => {
     expect(
       problemFromForm(form({ summary: 'x', urgency: 'now!', client_submission_id: SUB }), opts).ok,
     ).toBe(false);
+  });
+});
+
+describe('readingInputFromForm', () => {
+  const PH = '77777777-7777-4777-8777-777777777777';
+  const NOW = Date.parse('2026-12-20T17:00:00Z'); // noon in New York
+  const types = [{ id: PH, min_value: 7, max_value: 7.8, decimals: 1 }] as ReadingTypeRow[];
+  const ctx = {
+    timeZone: 'America/New_York',
+    nowMs: NOW,
+    savedAt: null as string | null,
+    loadTypes: async () => ({ ok: true as const, data: types }),
+  };
+  // The schema and the database look at the clock too.
+  beforeEach(() => void vi.useFakeTimers({ now: NOW }));
+  afterEach(() => void vi.useRealTimers());
+  const base = { reading_type_id: PH, value: '7,4', client_submission_id: SUB };
+
+  it('sent now: no time, so the database uses its own', async () => {
+    const r = await readingInputFromForm(form(base), ctx);
+    expect(r.ok && r.value.taken_at).toBeNull();
+    expect(r.ok && r.value.value).toBe(7.4);
+  });
+
+  it('kept on the phone: taken when Save was pressed, or at the time typed that day', async () => {
+    const savedAt = '2026-12-20T15:30:00.000Z';
+    const r = await readingInputFromForm(form(base), { ...ctx, savedAt });
+    expect(r.ok && r.value.taken_at).toBe(savedAt);
+    const typed = await readingInputFromForm(form({ ...base, taken_time: '10:15' }), {
+      ...ctx,
+      savedAt,
+    });
+    expect(typed.ok && Date.parse(typed.value.taken_at ?? '')).toBe(
+      Date.parse('2026-12-20T15:15:00Z'),
+    );
+    // Saved just after midnight and sent two hours later: still the time before midnight.
+    vi.setSystemTime(Date.parse('2026-12-20T07:00:00Z'));
+    const night = await readingInputFromForm(form({ ...base, taken_time: '23:50' }), {
+      ...ctx,
+      nowMs: Date.now(),
+      savedAt: '2026-12-20T05:10:00.000Z',
+    });
+    expect(night.ok && Date.parse(night.value.taken_at ?? '')).toBe(
+      Date.parse('2026-12-20T04:50:00Z'),
+    );
+  });
+
+  it('is never dated later than now, and an old one is refused, not made newer', async () => {
+    const ahead = await readingInputFromForm(form(base), {
+      ...ctx,
+      savedAt: '2026-12-20T17:09:00.000Z',
+    });
+    expect(ahead.ok && ahead.value.taken_at).toBe(new Date(NOW).toISOString());
+    const old = await readingInputFromForm(form(base), {
+      ...ctx,
+      savedAt: '2026-12-19T17:00:00.000Z',
+    });
+    expect(old).toEqual({ ok: false, message: 'The reading time is more than 4 hours ago.' });
+  });
+
+  it('needs a note out of range, a type in use, and a connection for a correction', async () => {
+    const out = form({ ...base, value: '8.1' });
+    expect(await readingInputFromForm(out, ctx)).toEqual({ ok: false, message: NOTE_NEEDED });
+    const other = form({ ...base, reading_type_id: SPACE });
+    expect((await readingInputFromForm(other, ctx)).ok).toBe(false);
+    const fix = form({ ...base, corrects_reading_id: ENTRY });
+    expect((await readingInputFromForm(fix, ctx)).ok).toBe(true);
+    expect(
+      await readingInputFromForm(fix, { ...ctx, savedAt: '2026-12-20T16:00:00.000Z' }),
+    ).toEqual({ ok: false, message: READING_CORRECTION_ONLINE });
+  });
+
+  it('a failed lookup keeps its own message, so it is tried again', async () => {
+    expect(
+      await readingInputFromForm(form(base), {
+        ...ctx,
+        loadTypes: async () => ({ ok: false as const, message: 'x' }),
+      }),
+    ).toEqual({ ok: false, message: 'x' });
+  });
+
+  it('the phone asks for a note exactly when the server would', () => {
+    const ranges = {
+      a: { min: 7, max: 7.8, decimals: 1 },
+      b: { min: null, max: 0.4, decimals: 2 },
+      c: { min: -5, max: null, decimals: 0 },
+      d: { min: null, max: null, decimals: 0 },
+    };
+    const typed = ['7', '6.95', '6.94', '7.84', '7,85', '0.404', '0.405', '-5.4', '-5.5', '99'];
+    for (const [id, range] of Object.entries(ranges)) {
+      for (const value of typed) {
+        const f = { reading_type_id: id, value } as Record<string, string>;
+        const phone = readingProblem((n) => f[n] ?? '', ranges) !== null;
+        expect(phone, `${id} ${value}`).toBe(noteRequired(parseNumber(value) as number, range));
+        f.action_note = 'Added chlorine';
+        expect(readingProblem((n) => f[n] ?? '', ranges)).toBeNull();
+      }
+    }
+    for (const bad of [{ value: '7' }, { reading_type_id: 'a', value: 'x' }] as Record<
+      string,
+      string
+    >[]) {
+      expect(readingProblem((n) => bad[n] ?? '', ranges)).not.toBeNull();
+    }
+    expect(readingProblem((n) => (n === 'reading_type_id' ? 'toString' : '7'), ranges)).toBe(
+      READING_CORRECTION_ONLINE,
+    );
+  });
+});
+
+describe('lostItemFromForm', () => {
+  const place = { locationId: LOC, timeZone: 'America/New_York', savedAt: null };
+  const base = { category: 'keys', description: 'Red ring', client_submission_id: SUB };
+
+  it('found now, when it was saved on the phone, or at the time typed', () => {
+    const at = (f: Record<string, string>, savedAt: string | null) => {
+      const r = lostItemFromForm(form({ ...base, ...f }), { ...place, savedAt });
+      return r.ok ? r.value.found_at : r.message;
+    };
+    const saved = '2026-12-20T15:30:00.000Z';
+    expect(at({}, null)).toBeNull();
+    expect(at({}, saved)).toBe(saved);
+    expect(Date.parse(String(at({ found_at: '2026-12-19T10:00' }, saved)))).toBe(
+      Date.parse('2026-12-19T15:00:00Z'),
+    );
+    expect(at({ found_at: 'yesterday' }, saved)).toBe(BAD_FOUND_AT);
+  });
+
+  it('refuses a missing kind or a made-up space', () => {
+    expect(lostItemFromForm(form({ ...base, category: '' }), place).ok).toBe(false);
+    expect(lostItemFromForm(form({ ...base, space_id: 'x' }), place)).toEqual({
+      ok: false,
+      message: BAD_ID,
+    });
   });
 });

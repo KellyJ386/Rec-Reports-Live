@@ -1,5 +1,6 @@
 // Rec Reports service worker: push notifications (Phase 2) and offline (Phase 5 slice 5d; Phase 14
-// added log entries, headcounts and problem reports to the queue, with no new page kept).
+// added log entries, headcounts, problem reports, readings and found items to the queue, and the
+// person's own shifts as a page to read).
 //
 // Push: it shows a notification when a push arrives and opens the link when the notification is
 // tapped. The payload is built by the notification worker
@@ -7,8 +8,8 @@
 //
 // Offline (docs/ARCHITECTURE.md "Offline", docs/SECURITY.md "Offline"):
 // - Files under /_next/static/ are kept (cache first). They hold no one's data.
-// - Pages: only GET navigations to /app, /app/checklists and /app/checklists/<run id> are kept,
-//   and only when the server marked the response with X-Offline-Cache: page (next.config.ts) AND
+// - Pages: only /app, /app/checklists, /app/checklists/<run id> and /app/schedule/mine (the
+//   person's own shifts, no one else's) are kept, and only when the server marked the response with X-Offline-Cache: page (next.config.ts) AND
 //   the page rendered without an error, which the page says with exactly one success marker
 //   naming its owner (<div hidden data-rr-offline-page="<auth user id>">, OfflineSetup `keep`).
 //   Nothing else is ever stored: no API or Server Action response, no RSC data, no accident or
@@ -19,6 +20,9 @@
 //   server confirmed the session ('set-owner'). A navigation to /sign-in, or 'signed-out' from a
 //   page, forgets the owner and deletes every kept page. When the owner changes, the other
 //   person's kept pages are deleted (pages only: their queue and drafts stay theirs).
+// - 'keep-schedule' (from Home and the schedule) fetches /app/schedule/mine in the background, at
+//   most every 30 minutes, so the shifts are there without having been opened. With no network,
+//   /app/schedule answers with that page.
 // - A kept page is served only when the network fails (offline). Online, the server always
 //   answers, however slow. Offline, any other /app page gets /offline.
 // - Sign-out sends 'clear-caches': every cache is deleted.
@@ -32,6 +36,7 @@ const OFFLINE_URL = '/offline';
 const OUR_CACHES = [STATIC_CACHE, PAGE_CACHE];
 const MAX_STATIC_ENTRIES = 300;
 const OWNER_HEADER = 'X-Offline-Owner';
+const KEPT_AT_HEADER = 'X-Offline-Kept-At';
 const MARKER =
   /\sdata-rr-offline-page="([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})"/gi;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -45,9 +50,18 @@ const SYNC_BATCH = 20;
 const RUN_PAGE =
   /^\/app\/checklists\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/** The person's own shifts: the only schedule page that is kept (it names no coworker). */
+const MY_SHIFTS = '/app/schedule/mine';
+const MY_SHIFTS_FRESH_MS = 30 * 60 * 1000;
+
 /** The only pages kept for offline use. Accidents, incidents and admin pages never match. */
 function isCacheablePage(pathname) {
-  return pathname === '/app' || pathname === '/app/checklists' || RUN_PAGE.test(pathname);
+  return (
+    pathname === '/app' ||
+    pathname === '/app/checklists' ||
+    pathname === MY_SHIFTS ||
+    RUN_PAGE.test(pathname)
+  );
 }
 
 /** Pages under /app get the offline page when there is no network; nothing is kept for them. */
@@ -196,6 +210,7 @@ async function keepPage(request, response) {
   await adoptOwner(owner, true);
   const headers = new Headers(response.headers);
   headers.set(OWNER_HEADER, owner);
+  headers.set(KEPT_AT_HEADER, String(Date.now()));
   const cache = await caches.open(PAGE_CACHE);
   await cache.put(
     pageKey(new URL(request.url), owner),
@@ -210,7 +225,8 @@ async function navigate(event, url) {
     response = await fetch(event.request);
   } catch {
     // No network: a kept page of the current owner, or the offline page.
-    const cached = isCacheablePage(url.pathname) ? await keptPage(url) : null;
+    const wanted = url.pathname === '/app/schedule' ? new URL(MY_SHIFTS, url) : url;
+    const cached = isCacheablePage(wanted.pathname) ? await keptPage(wanted) : null;
     return cached || offlineFallback();
   }
   if (isCacheablePage(url.pathname)) {
@@ -218,6 +234,17 @@ async function navigate(event, url) {
     event.waitUntil(keepPage(event.request, copy).catch(() => false));
   }
   return response;
+}
+
+/** Fetches the current owner's own shifts and keeps them, unless the copy is still fresh. */
+async function keepMyShifts() {
+  const url = new URL(MY_SHIFTS, self.location.origin);
+  const kept = await keptPage(url);
+  const age = kept ? Date.now() - Number(kept.headers.get(KEPT_AT_HEADER) || 0) : Infinity;
+  if (age >= 0 && age < MY_SHIFTS_FRESH_MS) return false;
+  // A sign-in redirect is not followed: such an answer is never kept (shouldKeepPage).
+  const page = new Request(url.href, { credentials: 'same-origin', redirect: 'manual' });
+  return keepPage(page, await fetch(page));
 }
 
 /** /sign-in and its steps: whoever was signed in is not any more. */
@@ -274,6 +301,10 @@ self.addEventListener('message', (event) => {
   }
   if (data.type === 'signed-out') {
     event.waitUntil(forgetOwner().catch(() => undefined));
+    return;
+  }
+  if (data.type === 'keep-schedule') {
+    event.waitUntil(keepMyShifts().catch(() => false));
     return;
   }
   if (data.type !== 'clear-caches') return;
@@ -417,7 +448,15 @@ async function writeResults(batch, results) {
 
 // The kinds the queue holds (src/lib/offline/queue-logic.ts QUEUE_KINDS). Anything else is left
 // alone: a newer page may know a kind this worker does not.
-const QUEUE_KINDS = ['checklist', 'incident', 'log_entry', 'headcount', 'problem_report'];
+const QUEUE_KINDS = [
+  'checklist',
+  'incident',
+  'log_entry',
+  'headcount',
+  'problem_report',
+  'reading',
+  'lost_item',
+];
 
 /** One queued item as /api/offline-sync reads it: the same as syncItem() in queue-logic.ts. */
 function syncItem(i) {
@@ -429,6 +468,8 @@ function syncItem(i) {
   if (i.kind === 'checklist') return { kind: 'checklist', ...base, run_id: i.runId || '' };
   if (i.kind === 'headcount')
     return { kind: 'headcount', ...base, counted_at: new Date(i.savedAt).toISOString() };
+  if (i.kind === 'reading' || i.kind === 'lost_item')
+    return { kind: i.kind, ...base, saved_at: new Date(i.savedAt).toISOString() };
   return { kind: i.kind, ...base };
 }
 

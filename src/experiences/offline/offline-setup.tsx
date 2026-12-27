@@ -20,7 +20,18 @@ import {
 } from '@/lib/offline/store';
 import { syncNow, tellWorker, verifySession } from '@/lib/offline/sync';
 
-export function OfflineSetup({ owner, keep = false }: { owner: string; keep?: boolean }) {
+//
+// `schedule` asks the worker to keep the person's own shifts (/app/schedule/mine) as well, once the
+// server has confirmed who is signed in.
+export function OfflineSetup({
+  owner,
+  keep = false,
+  schedule = false,
+}: {
+  owner: string;
+  keep?: boolean;
+  schedule?: boolean;
+}) {
   useEffect(() => {
     if (!offlineStorageAvailable()) return;
     let cancelled = false;
@@ -30,8 +41,10 @@ export function OfflineSetup({ owner, keep = false }: { owner: string; keep?: bo
       if (answer.kind === 'signed_in') {
         await confirmOwner(answer.owner).catch(() => null);
         await tellWorker({ type: 'set-owner', owner: answer.owner });
-        if (!cancelled && answer.owner === owner && navigator.onLine)
+        if (!cancelled && answer.owner === owner && navigator.onLine) {
           void syncNow(owner).catch(() => null);
+          if (schedule) await tellWorker({ type: 'keep-schedule' });
+        }
       } else if (answer.kind === 'signed_out') {
         await forgetSession().catch(() => null);
         await tellWorker({ type: 'signed-out' });
@@ -56,6 +69,6 @@ export function OfflineSetup({ owner, keep = false }: { owner: string; keep?: bo
       if ('serviceWorker' in navigator)
         navigator.serviceWorker.removeEventListener('message', onWorkerMessage);
     };
-  }, [owner]);
+  }, [owner, schedule]);
   return keep ? <div hidden data-rr-offline-page={owner} /> : null;
 }

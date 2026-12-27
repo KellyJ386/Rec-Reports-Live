@@ -309,3 +309,55 @@ describe('Background Sync sends what the page sends (Phase 14 kinds)', () => {
     expect(sent).toEqual([JSON.parse(JSON.stringify(syncBody(A, all)))]);
   });
 });
+
+describe("the person's own shifts (Phase 14)", () => {
+  const MINE = '/app/schedule/mine';
+  const offline = async () => {
+    throw new TypeError('Failed to fetch');
+  };
+  let fetches = 0;
+  const answer = (html: string, extra: Partial<FakeResponseInit> = {}) => {
+    w.state.network = async () => {
+      fetches++;
+      return fakeResponse({ path: MINE, html, ...extra });
+    };
+  };
+  beforeEach(() => {
+    fetches = 0;
+  });
+
+  it("'keep-schedule' keeps the page in the background, and not again within 30 minutes", async () => {
+    answer(page(A, '<p>Monday</p>'));
+    await w.message({ type: 'set-owner', owner: A });
+    await w.message({ type: 'keep-schedule' });
+    expect(w.kept()).toEqual([`${ORIGIN}${MINE}?rr-owner=${A}`]);
+    await w.message({ type: 'keep-schedule' });
+    expect(fetches).toBe(1);
+  });
+
+  it('answers for /app/schedule offline, only to its owner', async () => {
+    answer(page(A, '<p>Monday</p>'));
+    await w.message({ type: 'set-owner', owner: A });
+    await w.message({ type: 'keep-schedule' });
+    w.state.network = offline;
+    expect(await (await w.navigate('/app/schedule'))?.text()).toContain('Monday');
+    expect(await (await w.navigate(MINE))?.text()).toContain('Monday');
+    expect(await (await w.navigate('/app/schedule/team'))?.text()).not.toContain('Monday');
+    w.state.owner = B;
+    expect(await (await w.navigate('/app/schedule'))?.text()).not.toContain('Monday');
+  });
+
+  it('keeps nothing when the session has ended or the page failed', async () => {
+    answer('', { status: 0, type: 'opaqueredirect' });
+    await w.message({ type: 'keep-schedule' });
+    answer(page(null, '<p role="alert">Something went wrong.</p>'));
+    await w.message({ type: 'keep-schedule' });
+    expect(w.kept()).toEqual([]);
+  });
+
+  it('online, /app/schedule itself is never kept', async () => {
+    online({ html: page(A) }, '/app/schedule');
+    await w.navigate('/app/schedule');
+    expect(w.kept()).toEqual([]);
+  });
+});

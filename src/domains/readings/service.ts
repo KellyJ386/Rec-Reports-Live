@@ -134,6 +134,23 @@ export async function listReadings(
 }
 
 /** Record a reading. A repeat with the same submission id returns the first reading's id. */
+/** This person's reading with this submission id, if it already arrived (offline replays). */
+export async function findReadingBySubmission(
+  orgId: string,
+  personId: string,
+  clientSubmissionId: string,
+): Promise<Result<string | null>> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from('readings')
+    .select('id')
+    .eq('organization_id', orgId)
+    .eq('taken_by_person_id', personId)
+    .eq('client_submission_id', clientSubmissionId)
+    .maybeSingle();
+  return done(error, data ? data.id : null);
+}
+
 export async function recordReading(input: ReadingRecord): Promise<Result<string>> {
   const supabase = await createClient();
   const note =

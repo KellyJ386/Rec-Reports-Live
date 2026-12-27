@@ -4,8 +4,8 @@
 //
 // What is kept, all of it scoped to the signed-in account (`owner`, the auth user id):
 // - queued submissions: a checklist run, an incident report, a daily log entry or handoff, a
-//   headcount or a maintenance problem report that was sent while offline (the last three since
-//   Phase 14; a log correction is never queued);
+//   headcount, a maintenance problem report, a reading or a found item that was sent while offline
+//   (the last five since Phase 14; a correction of a log entry or a reading is never queued);
 // - incident drafts: only when the person presses "Save draft on this phone";
 // - the form of a checklist run the person opened (its fields), to name queued items.
 // Accidents are never kept: no draft, no queue, no cache (src/lib/accident-offline-guard.test.ts).
@@ -24,7 +24,8 @@ export const MAX_VALUE = 4000;
 /** One form value as typed: [input name, text]. Files are never kept. */
 export type Entry = [string, string];
 
-export type QueueKind = 'checklist' | 'incident' | 'log_entry' | 'headcount' | 'problem_report';
+export type QueueKind =
+  'checklist' | 'incident' | 'log_entry' | 'headcount' | 'problem_report' | 'reading' | 'lost_item';
 
 /** Every kind the queue holds. public/sw.js sends exactly these (and skips any other). */
 export const QUEUE_KINDS: readonly QueueKind[] = [
@@ -33,6 +34,8 @@ export const QUEUE_KINDS: readonly QueueKind[] = [
   'log_entry',
   'headcount',
   'problem_report',
+  'reading',
+  'lost_item',
 ];
 
 /**
@@ -44,6 +47,8 @@ export const QUEUE_LABELS: Record<Exclude<QueueKind, 'checklist' | 'incident'>, 
   log_entry: 'Log entry',
   headcount: 'Headcount',
   problem_report: 'Problem report',
+  reading: 'Reading',
+  lost_item: 'Found item',
 };
 
 export type QueueItem = {
@@ -152,6 +157,10 @@ export function syncItem(i: QueueItem) {
     case 'headcount':
       // The count was taken when the person pressed Save, not when the phone got a connection.
       return { kind: 'headcount' as const, ...base, counted_at: new Date(i.savedAt).toISOString() };
+    case 'reading':
+    case 'lost_item':
+      // Taken or found when the person pressed Save, unless the form says another time.
+      return { kind: i.kind, ...base, saved_at: new Date(i.savedAt).toISOString() };
     default:
       return { kind: i.kind, ...base };
   }

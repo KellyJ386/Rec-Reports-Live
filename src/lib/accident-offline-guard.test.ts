@@ -164,6 +164,12 @@ describe('the Phase 14 offline forms never reach accident code', () => {
     'app/app/log/page.tsx',
     'app/app/headcounts/page.tsx',
     'app/app/report/problem/page.tsx',
+    'app/app/readings/page.tsx',
+    'app/app/lost-found/page.tsx',
+    'app/app/schedule/mine/page.tsx',
+    'experiences/employee/reading-input.ts',
+    'experiences/employee/lost-item-input.ts',
+    'lib/offline/reading-check.ts',
     'experiences/employee/log-input.ts',
     'experiences/employee/headcount-input.ts',
     'experiences/employee/problem-input.ts',
@@ -193,7 +199,7 @@ describe('the Phase 14 offline forms never reach accident code', () => {
   });
 
   it('the accident screens reach none of the Phase 14 offline pages', () => {
-    for (const f of offlineEntries.slice(0, 3)) expect(scanned).not.toContain(f);
+    for (const f of offlineEntries.slice(0, 6)) expect(scanned).not.toContain(f);
   });
 });
 
@@ -207,9 +213,10 @@ describe('the service worker never keeps an accident page', () => {
   const isCacheablePage = (sandbox as unknown as { isCacheablePage: (p: string) => boolean })
     .isCacheablePage;
 
-  it('keeps only home, the checklist list and a checklist run', () => {
+  it("keeps only home, the checklist list, a checklist run and the person's own shifts", () => {
     expect(isCacheablePage('/app')).toBe(true);
     expect(isCacheablePage('/app/checklists')).toBe(true);
+    expect(isCacheablePage('/app/schedule/mine')).toBe(true);
     expect(isCacheablePage('/app/checklists/11111111-1111-4111-8111-111111111111')).toBe(true);
     for (const path of [
       '/app/accidents/new',
@@ -221,6 +228,12 @@ describe('the service worker never keeps an accident page', () => {
       // Phase 14: these forms queue on the phone, but their pages are never kept.
       '/app/log',
       '/app/headcounts',
+      '/app/readings',
+      '/app/lost-found',
+      // These show coworkers.
+      '/app/schedule',
+      '/app/schedule/team',
+      '/app/schedule/open',
       '/app/report',
       '/app/report/problem',
       '/app/checklists/now',
@@ -234,9 +247,24 @@ describe('the service worker never keeps an accident page', () => {
 
   it('the X-Offline-Cache header is set only on those pages', () => {
     const config = readFileSync(join(ROOT, 'next.config.ts'), 'utf8');
-    const m = /\[([^\]]*)\]\.map\(\(source\) => \(\{[^]*?X-Offline-Cache/.exec(config);
+    const m = /\[([^\]]*)\]\.map\(\s*\(source\) => \(\{[^]*?X-Offline-Cache/.exec(config);
     expect(m).not.toBeNull();
     const sources = [...(m?.[1] ?? '').matchAll(/'([^']+)'/g)].map((x) => x[1]);
-    expect(sources).toEqual(['/app', '/app/checklists', '/app/checklists/:runId']);
+    expect(sources).toEqual([
+      '/app',
+      '/app/checklists',
+      '/app/checklists/:runId',
+      '/app/schedule/mine',
+    ]);
+  });
+});
+
+describe('the kept shifts page shows no one else', () => {
+  it('reads only the own shifts: no names, no notes, no team list and no form', () => {
+    const text = readFileSync(join(SRC, 'app/app/schedule/mine/page.tsx'), 'utf8');
+    expect(text).toContain('listMyUpcomingShifts');
+    expect(text).not.toMatch(
+      /loadNames|nameOf|getPersonNames|listSwapCandidates|listScheduleShifts|\.notes?\b|<form|ActionForm/,
+    );
   });
 });

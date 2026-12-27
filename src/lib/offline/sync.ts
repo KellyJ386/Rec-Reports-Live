@@ -103,9 +103,13 @@ export async function verifySession(): Promise<SessionAnswer> {
   }
 }
 
-type WorkerMessage = { type: 'set-owner'; owner: string } | { type: 'signed-out' };
+type WorkerMessage =
+  { type: 'set-owner'; owner: string } | { type: 'signed-out' } | { type: 'keep-schedule' };
 
-/** Tells the worker who the server says is signed in, or that nobody is. Best effort. */
+/**
+ * Tells the worker who the server says is signed in, or that nobody is, or asks it to keep the
+ * person's own shifts for offline use. Best effort.
+ */
 export async function tellWorker(message: WorkerMessage): Promise<void> {
   try {
     if (!('serviceWorker' in navigator)) return;

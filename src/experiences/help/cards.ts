@@ -208,6 +208,22 @@ export const HELP_CARDS: readonly HelpCard[] = [
     ],
   },
   {
+    slug: 'shifts-offline',
+    title: 'See your shifts with no signal',
+    summary: 'Your own shifts open without a connection.',
+    audience: 'staff',
+    modules: ['staff_schedule'],
+    needs: [staff('schedule')],
+    routes: ['/app/schedule/mine'],
+    steps: [
+      'Open "Home" once while you have a connection. The phone keeps a copy of your shifts.',
+      'With no signal, open "My shifts" or the schedule.',
+      'Look at "As of" at the top. A change made after that time is not on the copy.',
+      'Back online, open "the schedule" to be sure.',
+    ],
+    note: 'Signing out removes the copy.',
+  },
+  {
     slug: 'checklists-offline',
     title: 'Checklists with no signal',
     summary: 'Fill in a checklist offline. It sends later.',

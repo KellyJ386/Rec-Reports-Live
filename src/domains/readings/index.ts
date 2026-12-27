@@ -12,6 +12,7 @@ export {
   listReadings,
   missedLogsDay,
   readingsDay,
+  findReadingBySubmission,
   recordReading,
   saveReadingType,
   setReadingTypeStatus,

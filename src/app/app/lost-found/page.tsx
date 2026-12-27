@@ -15,6 +15,10 @@ import { currentTimeMs } from '@/experiences/employee/clock';
 import { LostItemFields } from '@/experiences/employee/lost-item-fields';
 import { chooseStaffPlace } from '@/experiences/employee/places';
 import { LocationLinks } from '@/experiences/facility/ui';
+import { OfflineFillForm } from '@/experiences/offline/offline-fill-form';
+import { OfflineSetup } from '@/experiences/offline/offline-setup';
+import { QueuePanel } from '@/experiences/offline/queue-panel';
+import { getSessionContext } from '@/lib/auth';
 import { Chip } from '@/experiences/ui/chip';
 import {
   CATEGORIES,
@@ -34,7 +38,7 @@ import {
 } from '@/domains/lost-found';
 import { listSpaces } from '@/domains/resources';
 import { buildHref, firstParam, parsePage } from '@/lib/paging';
-import { formatInZone, utcToZonedLocal } from '@/lib/time';
+import { formatInZone } from '@/lib/time';
 
 export const metadata = { title: 'Lost and found | Rec Reports' };
 export const dynamic = 'force-dynamic';
@@ -49,6 +53,7 @@ export default async function LostFoundPage({
 }) {
   const { orgId, access } = await requireStaffArea();
   if (!access.lostFound) notFound();
+  const { userId } = await getSessionContext();
   const sp = await searchParams;
   const choice = await chooseStaffPlace(orgId, 'lost_found', firstParam(sp.location));
   if (!choice.ok) return <ErrorMessage message={choice.message} />;
@@ -94,28 +99,40 @@ export default async function LostFoundPage({
   return (
     <main>
       <h1>Lost and found</h1>
+      <OfflineSetup owner={userId} />
+      <QueuePanel
+        owner={userId}
+        offlineText="Offline. New items will be logged when you're back online."
+      />
       <LocationLinks places={places} currentId={location.id} path={PATH} />
       {firstParam(sp.saved) === '1' ? <p role="status">Item logged.</p> : null}
 
       {canEdit ? (
         <details className="card my-4 p-4" open={!filtered}>
           <summary className="text-lg font-bold">Log a found item</summary>
-          <ActionForm action={recordLostItemAction} submitLabel="Log item">
+          {/* Kept on this phone when there is no connection. */}
+          <OfflineFillForm
+            action={recordLostItemAction}
+            submitLabel="Log item"
+            owner={userId}
+            orgId={orgId}
+            kind="lost_item"
+            freshAfterQueue
+          >
             <input type="hidden" name="location_id" value={location.id} />
             <input type="hidden" name="client_submission_id" value={newSubmissionId()} />
             <LostItemFields spaces={openSpaces} />
-            <p>
-              <label>
-                Found at{' '}
-                <input
-                  name="found_at"
-                  type="datetime-local"
-                  defaultValue={utcToZonedLocal(new Date(now).toISOString(), zone)}
-                />
-              </label>
-            </p>
+            <details>
+              <summary>Found earlier?</summary>
+              <p>
+                <label>
+                  Found at <input name="found_at" type="datetime-local" />
+                </label>
+              </p>
+              <p className="text-sm text-muted">Up to 30 days back. Leave blank for now.</p>
+            </details>
             <p>Do not write down card numbers or what is on an ID.</p>
-          </ActionForm>
+          </OfflineFillForm>
         </details>
       ) : null}
 

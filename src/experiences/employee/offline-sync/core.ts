@@ -7,8 +7,8 @@
 // against the form the server holds (never a form from the phone), and the RPC decides the rest
 // (closed or missed runs, limits, replays). Nothing typed is ever logged or sent back.
 //
-// Phase 14 adds daily log entries and handoffs (never a correction), headcounts and maintenance
-// problem reports. Each is replayed through the same form reader as its Server Action, under the
+// Phase 14 adds daily log entries and handoffs (never a correction), headcounts, maintenance
+// problem reports, readings (never a correction) and found items. Each is replayed through the same form reader as its Server Action, under the
 // same permission, and its RPC treats a repeat of the submission id as the same submission.
 import { z } from 'zod';
 import { GENERIC_ERROR, TOO_FAST_ERROR, type Result } from '@/lib/db-errors';
@@ -62,6 +62,25 @@ const problemReportItem = z.strictObject({
   answers: entries,
 });
 
+/** When the person pressed Save on the phone (its clock). The server never takes a later one. */
+const savedAt = z.iso.datetime({ offset: true });
+
+const readingItem = z.strictObject({
+  kind: z.literal('reading'),
+  client_submission_id: z.uuid(),
+  org_id: z.uuid(),
+  saved_at: savedAt,
+  answers: entries,
+});
+
+const lostItem = z.strictObject({
+  kind: z.literal('lost_item'),
+  client_submission_id: z.uuid(),
+  org_id: z.uuid(),
+  saved_at: savedAt,
+  answers: entries,
+});
+
 /** The request body. Accidents are not a kind: they are never queued. */
 export const syncRequestSchema = z.strictObject({
   owner: z.uuid(),
@@ -73,6 +92,8 @@ export const syncRequestSchema = z.strictObject({
         logEntryItem,
         headcountItem,
         problemReportItem,
+        readingItem,
+        lostItem,
       ]),
     )
     .min(1)
@@ -85,9 +106,15 @@ export type IncidentItem = z.infer<typeof incidentItem>;
 export type LogEntryItem = z.infer<typeof logEntryItem>;
 export type HeadcountItem = z.infer<typeof headcountItem>;
 export type ProblemReportItem = z.infer<typeof problemReportItem>;
+export type ReadingItem = z.infer<typeof readingItem>;
+export type LostItem = z.infer<typeof lostItem>;
+
+type PlaceItem = LogEntryItem | HeadcountItem | ProblemReportItem | ReadingItem | LostItem;
 
 /** The Phase 14 kinds: one form at one location, sent through that module's RPC. */
-export type PlaceKind = 'log_entry' | 'headcount' | 'problem_report';
+export type PlaceKind = 'log_entry' | 'headcount' | 'problem_report' | 'reading' | 'lost_item';
+
+type PlaceModule = 'daily_log' | 'headcounts' | 'maintenance' | 'readings' | 'lost_found';
 
 /** Something with get/getAll/keys, like FormData: what the form readers expect. */
 export type FormLike = FormData;
@@ -101,7 +128,7 @@ export type SyncDeps = {
   checkPermission(
     orgId: string,
     locationId: string,
-    module: 'checklists' | 'incidents' | 'daily_log' | 'headcounts' | 'maintenance',
+    module: 'checklists' | 'incidents' | PlaceModule,
     level: 'edit',
   ): Promise<'yes' | 'no' | 'error'>;
   /** The run this person already completed with this submission id, if any. */
@@ -129,7 +156,7 @@ export type SyncDeps = {
   ): Promise<Result<string | null>>;
   /** Builds and sends the incident exactly as the online form does. */
   submitIncident(orgId: string, locationId: string, form: FormLike): Promise<Result<string>>;
-  /** The log entry, headcount or problem report this person already sent with this id, if any. */
+  /** What this person already sent of this kind with this id, if anything. */
   findPlaceSubmission(
     kind: PlaceKind,
     orgId: string,
@@ -137,15 +164,15 @@ export type SyncDeps = {
     csid: string,
   ): Promise<Result<string | null>>;
   /**
-   * Builds and sends a log entry, a headcount or a problem report exactly as its online form does
-   * (log corrections refused). `countedAt` is the headcount's time, never later than now.
+   * Builds and sends the item exactly as its online form does (corrections refused). `at` is when
+   * the headcount, reading or found item was saved on the phone, never later than now.
    */
   submitPlace(
     kind: PlaceKind,
     orgId: string,
     locationId: string,
     form: FormLike,
-    countedAt: string | null,
+    at: string | null,
   ): Promise<Result<string>>;
 };
 
@@ -157,15 +184,16 @@ export const NO_INCIDENT_ACCESS = 'You cannot report an incident at this locatio
 export const BAD_PLACE = 'This report has no valid location. Fill it in again.';
 export const NO_LOG_ACCESS = 'You cannot add to the log at this location any more.';
 export const NO_HEADCOUNT_ACCESS = 'You cannot enter counts at this location any more.';
+export const NO_READING_ACCESS = 'You cannot record readings at this location any more.';
+export const NO_LOST_ITEM_ACCESS = 'You cannot log found items at this location any more.';
 export const NO_PROBLEM_ACCESS = 'You cannot report a problem at this location any more.';
 
-const PLACE_RULES: Record<
-  PlaceKind,
-  { module: 'daily_log' | 'headcounts' | 'maintenance'; noAccess: string }
-> = {
+const PLACE_RULES: Record<PlaceKind, { module: PlaceModule; noAccess: string }> = {
   log_entry: { module: 'daily_log', noAccess: NO_LOG_ACCESS },
   headcount: { module: 'headcounts', noAccess: NO_HEADCOUNT_ACCESS },
   problem_report: { module: 'maintenance', noAccess: NO_PROBLEM_ACCESS },
+  reading: { module: 'readings', noAccess: NO_READING_ACCESS },
+  lost_item: { module: 'lost_found', noAccess: NO_LOST_ITEM_ACCESS },
 };
 
 /** Rebuilds the form the person filled in. The submission id comes from the item, not the form. */
@@ -268,11 +296,24 @@ export function countedAtNoLaterThanNow(countedAt: string, now = Date.now()): st
   return new Date(Math.min(at, now)).toISOString();
 }
 
-async function syncPlace(
-  item: LogEntryItem | HeadcountItem | ProblemReportItem,
-  personId: string,
-  deps: SyncDeps,
-) {
+/**
+ * The phone's time for a reading or a found item, never later than the server's clock. An old time
+ * stays old: the database refuses a reading more than 4 hours old and an item more than 30 days
+ * old, which is better than a safety record with a time that is not true.
+ */
+export function savedNoLaterThanNow(at: string, now = Date.now()): string {
+  return new Date(Math.min(Date.parse(at), now)).toISOString();
+}
+
+/** The time that goes with an item, for the kinds that have one. */
+function timeOf(item: PlaceItem): string | null {
+  if (item.kind === 'headcount') return countedAtNoLaterThanNow(item.counted_at);
+  if (item.kind === 'reading' || item.kind === 'lost_item')
+    return savedNoLaterThanNow(item.saved_at);
+  return null;
+}
+
+async function syncPlace(item: PlaceItem, personId: string, deps: SyncDeps) {
   const csid = item.client_submission_id;
   const prior = await deps.findPlaceSubmission(item.kind, item.org_id, personId, csid);
   if (!prior.ok) return resultFromFailure(csid, prior.message);
@@ -285,13 +326,7 @@ async function syncPlace(
   const allowed = await deps.checkPermission(item.org_id, location.data, rules.module, 'edit');
   if (allowed === 'error') return retry(csid);
   if (allowed === 'no') return refused(csid, rules.noAccess);
-  const sent = await deps.submitPlace(
-    item.kind,
-    item.org_id,
-    location.data,
-    form,
-    item.kind === 'headcount' ? countedAtNoLaterThanNow(item.counted_at) : null,
-  );
+  const sent = await deps.submitPlace(item.kind, item.org_id, location.data, form, timeOf(item));
   if (!sent.ok) return resultFromFailure(csid, sent.message);
   return { client_submission_id: csid, status: 'ok', id: sent.data } as const;
 }

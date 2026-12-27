@@ -169,6 +169,17 @@ describe('Phase 14 kinds', () => {
     ]);
   });
 
+  it('sends a reading and a found item with the time they were saved', () => {
+    const body = syncBody(ME, [
+      item('r', { kind: 'reading', runId: null, savedAt: at, answers: [['value', '7.4']] }),
+      item('f', { kind: 'lost_item', runId: null, savedAt: at, answers: [['category', 'keys']] }),
+    ]);
+    expect(body.items.map((i) => [i.kind, 'saved_at' in i && i.saved_at])).toEqual([
+      ['reading', '2026-12-20T10:15:00.000Z'],
+      ['lost_item', '2026-12-20T10:15:00.000Z'],
+    ]);
+  });
+
   it('sends every known kind and leaves an unknown one alone', () => {
     const items = [
       ...QUEUE_KINDS.map((kind, n) => item(`k${n}`, { kind, savedAt: n })),
@@ -182,7 +193,13 @@ describe('Phase 14 kinds', () => {
   });
 
   it('labels the new kinds with fixed words, never what was typed', () => {
-    expect(Object.values(QUEUE_LABELS)).toEqual(['Log entry', 'Headcount', 'Problem report']);
+    expect(Object.values(QUEUE_LABELS)).toEqual([
+      'Log entry',
+      'Headcount',
+      'Problem report',
+      'Reading',
+      'Found item',
+    ]);
   });
 });
 
