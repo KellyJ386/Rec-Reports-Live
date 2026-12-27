@@ -117,6 +117,8 @@ export default async function AdminLostFoundPage({
                           Before that: {closedLabel(c)}
                           {c.returned_to ? ` by ${c.returned_to}` : ''}
                           {c.closed_at ? `, ${formatInZone(c.closed_at, location.timezone)}` : ''}
+                          {c.closed_by_name ? `, recorded by ${c.closed_by_name}` : ''}
+                          {c.note ? ` (${c.note})` : ''}
                         </p>
                       ))}
                     </td>

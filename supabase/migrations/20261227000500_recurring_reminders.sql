@@ -237,9 +237,9 @@ begin
     return v_r.id;
   end if;
   perform pg_advisory_xact_lock(hashtextextended('reminders:' || v_l.id::text, 0));
-  -- The same reminder again (a retry after a lost answer) is the one that is there already.
+  -- The same active reminder again (a retry after a lost answer) is the one that is there already.
   select * into v_r from public.reminders r
-  where r.location_id = v_l.id and r.organization_id = v_l.organization_id and r.archived_at is null
+  where r.location_id = v_l.id and r.organization_id = v_l.organization_id and r.status = 'active' and r.archived_at is null
     and (r.title, r.body, r.audience, r.job_title_id, r.repeats, r.days_of_week, r.day_of_month, r.at_time, r.screen)
         is not distinct from (v_title, v_body, p_audience, p_job_title_id, p_repeats, v_days, p_day_of_month, p_at_time, p_screen)
   order by r.created_at, r.id limit 1;

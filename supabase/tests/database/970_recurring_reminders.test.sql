@@ -3,7 +3,7 @@
 begin;
 -- Needed by `supabase test db` (a no-op if pgTAP is already there, as in scripts/db/test-local.sh).
 create extension if not exists pgtap with schema extensions;
-select plan(41);
+select plan(42);
 
 -- Independent of supabase/seed.sql: clear the mock Phase 2 business rows a seeded database may hold, so counts below see only this file's rows.
 -- Triggers are skipped (replica role) so neither the audit log nor the append-only guards see the cleanup; children go first.
@@ -334,6 +334,7 @@ select pg_temp.due(pg_temp.g('r'), interval '5 minutes');
 select pg_temp.act_as('service_role');
 select is(public.emit_due_reminders(), 0, 'a paused one is not sent');
 select pg_temp.act_as('u_locadmin_a1');
+select is(pg_temp.v($$(select public.save_reminder(r.location_id, r.title, r.audience, r.repeats, r.at_time, r.days_of_week, r.day_of_month, r.body, r.job_title_id, r.screen) = r.id from public.reminders r where r.id = pg_temp.g('r'))$$), 'false', 'adding the same one while it is paused makes a new one that is on');
 select is(pg_temp.v($$public.set_reminder_status(pg_temp.g('r'), 'active')$$), '', 'switched on again');
 select pg_temp.act_as('service_role');
 select is(public.emit_due_reminders(), 0, 'it does not send for the time that passed while it was paused');
