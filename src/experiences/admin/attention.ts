@@ -97,6 +97,17 @@ const SPECS: readonly Spec[] = [
     label: 'Bookings with no price yet',
     path: '/app/admin/billing',
   },
+  {
+    key: 'checkouts_overdue',
+    label: 'Equipment not back on time',
+    path: '/app/checkout',
+  },
+  {
+    key: 'lost_items_past_hold',
+    label: 'Found items past their holding time',
+    path: '/app/lost-found',
+    params: { show: 'past' },
+  },
   { key: 'overdue_tasks', label: 'Overdue tasks', path: '/app/admin/tasks' },
   {
     key: 'uncovered_shifts_48h',

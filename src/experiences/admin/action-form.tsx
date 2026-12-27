@@ -32,6 +32,18 @@ export function ActionForm({ action, submitLabel, children }: Props) {
         field.value = value;
       }
     }
+    // Boxes and radio buttons too, or a refused form comes back ticked the way it started. The
+    // "are you sure" box stays empty on purpose.
+    if (!state.ticked) return;
+    for (const box of form.elements) {
+      if (
+        box instanceof HTMLInputElement &&
+        (box.type === 'checkbox' || box.type === 'radio') &&
+        box.name !== 'confirm'
+      ) {
+        box.checked = state.ticked[box.name]?.includes(box.value) ?? false;
+      }
+    }
   }, [state]);
 
   return (

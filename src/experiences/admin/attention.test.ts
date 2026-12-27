@@ -37,10 +37,12 @@ describe('attentionItems', () => {
         import_sources_failing: 15,
         out_of_range_readings_today: 15,
         missed_readings_today: 16,
+        lost_items_past_hold: 31,
+        checkouts_overdue: 32,
       },
       LOC,
     );
-    expect(items).toHaveLength(23);
+    expect(items).toHaveLength(25);
     const href = Object.fromEntries(items.map((i) => [i.key, i.href]));
     expect(href.overdue_tasks).toBe(`/app/admin/tasks?location=${LOC}`);
     expect(href.uncovered_shifts_48h).toBe(`/app/admin/schedule?location=${LOC}`);
@@ -69,6 +71,8 @@ describe('attentionItems', () => {
     expect(href.unpriced_bookings).toBe(`/app/admin/billing?location=${LOC}`);
     expect(href.out_of_range_readings_today).toBe(`/app/admin/readings?location=${LOC}`);
     expect(href.missed_readings_today).toBe(`/app/admin/readings?view=missed&location=${LOC}`);
+    expect(href.lost_items_past_hold).toBe(`/app/lost-found?show=past&location=${LOC}`);
+    expect(href.checkouts_overdue).toBe(`/app/checkout?location=${LOC}`);
     expect(items.find((i) => i.key === 'missed_checklists_today')?.count).toBe(0);
     expect(items.find((i) => i.key === 'qualifications_expiring_30d')?.count).toBe(0);
   });

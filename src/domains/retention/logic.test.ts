@@ -64,7 +64,7 @@ describe('labels', () => {
   });
   it('holds the audit log by range only', () => {
     expect(HOLD_RECORD_TYPES.find((t) => t.key === 'audit_log')?.byRecord).toBe(false);
-    expect(HOLD_RECORD_TYPES.filter((t) => t.byRecord)).toHaveLength(11);
+    expect(HOLD_RECORD_TYPES.filter((t) => t.byRecord)).toHaveLength(13);
   });
 });
 
@@ -72,10 +72,12 @@ describe('the hold kinds match the database registry', () => {
   it('lists every archivable record type of the migration, with its label', async () => {
     const { readFileSync } = await import('node:fs');
     const path = await import('node:path');
-    const sql = readFileSync(
-      path.join(process.cwd(), 'supabase/migrations/20261222000100_retention_and_legal_hold.sql'),
-      'utf8',
-    );
+    const sql = [
+      '20261222000100_retention_and_legal_hold.sql',
+      '20261227000400_lost_found_and_checkout.sql',
+    ]
+      .map((f) => readFileSync(path.join(process.cwd(), 'supabase/migrations', f), 'utf8'))
+      .join('\n');
     const row =
       /^\s+\('([a-z_]+)', '([^']+)', '[a-z_]+', '[a-z_]+', (?:'[a-z_]+'|null), \d+, \d+, (true|false),/gm;
     const archivable = [...sql.matchAll(row)]

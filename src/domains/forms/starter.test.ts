@@ -24,7 +24,7 @@ beforeEach(() => {
 });
 
 describe('starter checklists', () => {
-  it('knows the six keys of private.starter_checklist_keys and a name for each', () => {
+  it('knows the eighteen keys of private.starter_checklist_keys and a name for each', () => {
     expect([...STARTER_KEYS]).toEqual([
       'pool_opening',
       'pool_closing',
@@ -32,11 +32,23 @@ describe('starter checklists', () => {
       'gym_closing',
       'fitness_floor_walk',
       'building_close',
+      'restroom_check',
+      'locker_room_check',
+      'front_desk_open',
+      'front_desk_close',
+      'weight_room_check',
+      'studio_check',
+      'court_changeover',
+      'field_inspection',
+      'playground_inspection',
+      'room_turnover',
+      'aed_first_aid_check',
+      'fire_safety_walk',
     ]);
     for (const k of STARTER_KEYS) expect(STARTER_LABELS[k].length).toBeGreaterThan(0);
   });
 
-  it('takes 1 to 6 different keys from the list', () => {
+  it('takes 1 to 18 different keys from the list', () => {
     expect(starterApplySchema.safeParse({ location_id: ID, keys: ['pool_opening'] }).success).toBe(
       true,
     );

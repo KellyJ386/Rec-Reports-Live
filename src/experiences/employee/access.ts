@@ -58,6 +58,10 @@ export type StaffAccess = {
   readings: boolean;
   /** readings >= edit somewhere: may record a reading. */
   readingsEdit: boolean;
+  /** lost_found >= view somewhere: sees "Lost and found". */
+  lostFound: boolean;
+  /** checkout >= view somewhere: sees "Checkout". */
+  checkout: boolean;
 };
 
 export const getStaffAccess = cache(async (orgId: string): Promise<StaffAccess> => {
@@ -84,6 +88,8 @@ export const getStaffAccess = cache(async (orgId: string): Promise<StaffAccess> 
     reports,
     readings,
     readingsEdit,
+    lostFound,
+    checkout,
   ] = await Promise.all([
     permissionAnywhere(orgId, 'tasks', 'view'),
     permissionAnywhere(orgId, 'tasks', 'edit'),
@@ -107,6 +113,8 @@ export const getStaffAccess = cache(async (orgId: string): Promise<StaffAccess> 
     permissionAnywhere(orgId, 'reports', 'view'),
     permissionAnywhere(orgId, 'readings', 'view'),
     permissionAnywhere(orgId, 'readings', 'edit'),
+    permissionAnywhere(orgId, 'lost_found', 'view'),
+    permissionAnywhere(orgId, 'checkout', 'view'),
   ]);
   return {
     tasks,
@@ -132,6 +140,8 @@ export const getStaffAccess = cache(async (orgId: string): Promise<StaffAccess> 
     reports,
     readings,
     readingsEdit,
+    lostFound,
+    checkout,
   };
 });
 

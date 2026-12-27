@@ -26,6 +26,8 @@ export const NO_STAFF_ACCESS: StaffAccess = {
   reports: false,
   readings: false,
   readingsEdit: false,
+  lostFound: false,
+  checkout: false,
 };
 
 /** "Good morning" / "Good afternoon" / "Good evening" by the local hour, or "Hello". */

@@ -1414,3 +1414,29 @@ A calendar app cannot sign in, so a person's own shifts are read with a secret a
 - **Nobody's work is overwritten.** A location with a non-empty draft that differs is left alone. A new rule arrives switched off; a changed one stays on or off as it was.
 - Compare locations also downloads as Excel (`/app/admin/attention/xlsx`): the same checks, counts and location names as the CSV.
 - Tests: pgTAP 950, rows in 000 and 090; vitest `push-form.test.ts`, `attention-compare.test.ts`.
+
+## Lost and found, and equipment checkout (migration `20261227000400`)
+
+Two modules, `lost_found` and `checkout`. Seeded levels: staff `edit`, manager and admin `admin`. Every write is a SECURITY DEFINER RPC with `search_path = ''` that checks sign-in and the level at the record's own location, and has a write limit (`lost_item_edit`, `lost_item_admin`, `checkout_edit`, `checkout_config`). Tenants get SELECT policies only.
+
+- **Who collected an item is for the module's admins.** `lost_items` is readable from `view` through a column grant without `returned_to`, `closing_note`, `earlier_closings` and `client_submission_id`; `lost_item_details` (admin) returns the first three. Reopening moves the closing into `earlier_closings` (append only, at most 20), so nobody can erase a name by reopening.
+- **Holding time.** `dispose_lost_item` (admin) refuses to give away or throw out an item before `lost_found_settings.hold_days` (30 by default, 1 to 365). Handing an item to the police is allowed at once.
+- **Borrowers.** `asset_checkouts` is readable by checkout admins only. `checkout_desk` shows the borrower of an open loan to people with `edit`, and only that it is out to people with `view`. One open loan per piece of equipment (row lock and a unique index).
+- **Equipment.** `lending_list` (checkout admin) gives name, tag, status and loan time of a location's equipment even where the equipment module is off, and nothing else of the asset. Damaged or lost puts the asset out of service; the reason holds no name.
+- **Audit, events, retention.** Descriptions, names, contacts and notes are redacted in the audit log and are in no event. Closed items and finished loans are kept 365 days by default (floor 30) from the day of the find or loan, and never less than 30 days after they were closed; the archive leaves names, contacts and notes out. Both tables have the `zz_legal_hold` guard, and pgTAP 000 now checks that every archivable table has it.
+- Tests: pgTAP 960, rows in 000, 020, 050, 090, 100, 180, 420, 690 and 750; vitest `lost-found.test.ts`, `checkout.test.ts`.
+
+## Recurring reminders (migration `20261227000500`)
+
+- `save_reminder` and `set_reminder_status` need `communications` = `admin` at the location (write limit `reminder_config`, at most 50 per location; the same reminder saved twice is one).
+- `emit_due_reminders` (service_role only) runs in the existing `/api/cron/task-overdue` job, so no new job is scheduled. It writes one `reminder_runs` row and one `reminder.due` event per reminder and due time (a unique key), in the location's time zone, and skips what is more than 2 hours late.
+- **Who gets it is worked out when it is sent**, from current membership, location, level, module switch, shift and job title. A paused or archived reminder reaches nobody.
+- A reminder can only open a screen on a fixed list (`private.reminder_screens()`), never an address someone typed. Title and text are redacted in the audit log and are not in the event.
+- Tests: pgTAP 970; vitest `reminders.test.ts`, `reminders-job.test.ts`.
+
+## New customers and quick setup (migration `20261227000600`)
+
+- `create_customer_organization` is for platform admins only (`is_platform_admin`, which needs two-step sign-in), checked in the page, the action and the database. It makes the organization, its first location and its first admin. The invite goes through the same `can_manage_person_account` check and provisioning module as every other invite.
+- `apply_quick_setup` is for an organization admin (aal2). It calls the existing functions for positions, counting points, starters and module switches, so their checks and limits hold; for spaces it also asks for `locations_spaces` >= `edit`, so a lowered level counts. One transaction: a refused part leaves nothing behind. What is there already is never changed.
+- Starter checklists and readings arrive as drafts. Nobody sees them until an admin has read and published them.
+- Tests: pgTAP 980; vitest `quick-setup.test.ts`.

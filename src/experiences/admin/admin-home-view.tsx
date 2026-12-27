@@ -24,7 +24,9 @@ const ABOUT: Record<string, string> = {
   '/app/admin/log-categories': 'The categories on the daily log.',
   '/app/admin/headcount-points': 'Where and when staff count people.',
   '/app/admin/readings': 'Reading types, safe ranges and missed readings.',
-  '/app/admin/notices': 'Write notices and see who read them.',
+  '/app/admin/lost-found': 'How long items are kept, and who collected them.',
+  '/app/admin/checkout': 'What may be lent, and who had what.',
+  '/app/admin/notices': 'Write notices, set reminders and see who read them.',
   '/app/admin/documents': 'Policies and paperwork for staff, with expiry reminders.',
   '/app/admin/billing': 'Customers, rates, invoices, payments and aging.',
 };

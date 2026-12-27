@@ -61,6 +61,8 @@ export const HOLD_RECORD_TYPES: ReadonlyArray<{ key: string; label: string; byRe
   { key: 'notices', label: 'Notices', byRecord: true },
   { key: 'bookings', label: 'Bookings', byRecord: true },
   { key: 'time_punches', label: 'Time punches', byRecord: true },
+  { key: 'lost_items', label: 'Lost and found', byRecord: true },
+  { key: 'asset_checkouts', label: 'Equipment loans', byRecord: true },
   { key: 'audit_log', label: 'Audit log', byRecord: false },
 ];
 

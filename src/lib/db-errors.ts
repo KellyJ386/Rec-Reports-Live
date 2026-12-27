@@ -39,6 +39,89 @@ export const NO_CHANGE_ERROR =
 
 // Trigger messages raised by our migrations, matched by a lowercase fragment.
 const TRIGGER_MESSAGES: ReadonlyArray<readonly [string, string]> = [
+  // Lost and found, equipment checkout, reminders and quick setup (20261227000400 to 000600). No
+  // text repeats a name, a contact or a description.
+  ['choose what kind of item it is', 'Choose what kind of item it is.'],
+  ['describe the item in 1 to 500 characters', 'Describe the item in 1 to 500 characters.'],
+  ['an item was found in the last 30 days', 'Enter a time in the last 30 days, not in the future.'],
+  [
+    'a location holds at most 5000 found items',
+    'This location is keeping too many items. Close some first.',
+  ],
+  [
+    'this item was reopened too many times',
+    'This item was reopened too many times. Log it again as a new item.',
+  ],
+  ['this item is no longer held', 'This item is already closed. Reload the page.'],
+  ['this item is still inside its holding time', 'This item has not been kept long enough yet.'],
+  ['say who collected it in 1 to 200 characters', 'Enter who collected it (1 to 200 characters).'],
+  [
+    'choose donated, thrown out or handed to the police',
+    'Choose donated, thrown out or handed to the police.',
+  ],
+  ['keep found items for 1 to 365 days', 'Keep found items for 1 to 365 days.'],
+  ['choose guest or staff', 'Choose guest or staff.'],
+  [
+    "the borrower's name needs 1 to 200 characters",
+    "Enter the borrower's name (1 to 200 characters).",
+  ],
+  ['a phone or email has at most 200 characters', 'A phone or email has at most 200 characters.'],
+  ['a note has at most 500 characters', 'A note has at most 500 characters.'],
+  ['has at most 200 characters', 'Use at most 200 characters.'],
+  ['a loan needs a submission id', 'Reload the page and try again.'],
+  ['an item needs a submission id', 'Reload the page and try again.'],
+  ['the admin role is missing', 'The organization could not be set up. Tell support.'],
+  ['a loan ends within 30 days, in the future', 'Choose a time after now, at most 30 days away.'],
+  ['a loan is 15 minutes to 30 days', 'A loan is 15 minutes to 30 days.'],
+  ['this is not on the lending list', 'This is not on the lending list. A manager can add it.'],
+  ['this is out of service', 'This is out of service, so it cannot be lent.'],
+  ['this is already out on loan', 'Someone has this out already. Reload the page.'],
+  ['this is already back', 'This is already back. Reload the page.'],
+  ['choose fine, damaged or lost', 'Choose fine, damaged or lost.'],
+  ['choose if it can be lent', 'Choose if it can be lent.'],
+  [
+    'a location lends at most 900 pieces of equipment',
+    'A location lends at most 900 pieces of equipment.',
+  ],
+  ['a reminder needs 1 to 100 characters', 'Enter what to remind people of (1 to 100 characters).'],
+  ['the details have at most 500 characters', 'The details have at most 500 characters.'],
+  ['choose who gets the reminder', 'Choose who gets the reminder.'],
+  [
+    'choose a job title only for a job title reminder',
+    'Choose a job title only when the reminder is for one job title.',
+  ],
+  ['choose weekly or monthly', 'Choose weekly or monthly.'],
+  ['choose the days of the week', 'Choose the days of the week.'],
+  ['choose a day of the month', 'Choose a day of the month (1 to 31).'],
+  ['a reminder needs a time of day', 'Enter a time of day.'],
+  ['unknown screen', 'Choose a screen from the list.'],
+  ['choose on, paused or archived', 'Choose on, paused or deleted.'],
+  ['this reminder is archived', 'This reminder was deleted. Reload the page.'],
+  [
+    'a location holds at most 50 reminders',
+    'A location has at most 50 reminders. Delete one first.',
+  ],
+  [
+    'the organization needs a name of 1 to 200 characters',
+    'Enter the name of the organization (1 to 200 characters).',
+  ],
+  [
+    'the location needs a name of 1 to 200 characters',
+    'Enter the name of the first location (1 to 200 characters).',
+  ],
+  ['choose a time zone from the list', 'Choose a time zone from the list.'],
+  ['the first admin needs a first and a last name', "Enter the first admin's first and last name."],
+  ['the first admin needs an email address', "Enter the first admin's email address."],
+  [
+    'an organization with that name already exists',
+    'An organization with that name already exists.',
+  ],
+  [
+    'that setup list is not valid',
+    'Something on the list is not right. Reload the page and try again.',
+  ],
+  ['a space needs a name of 1 to 200 characters', 'Give every space a name (1 to 200 characters).'],
+  ['a job title needs 1 to 100 characters', 'A job title has 1 to 100 characters.'],
   // Slices 7b and 7c (20261222000200, 20261222000300): certification expiry and documents. First,
   // because "invalid days" would otherwise match the older "invalid day". No text repeats a title,
   // a file name or a description.

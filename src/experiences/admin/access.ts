@@ -81,6 +81,10 @@ export type AdminAccess = {
   canBillingAdmin: boolean;
   /** readings = admin somewhere (reading types, starters, the day's readings and missed logs). */
   canReadings: boolean;
+  /** lost_found = admin somewhere (the holding time, giving items away, who collected them). */
+  canLostFound: boolean;
+  /** checkout = admin somewhere (what may be lent, the loan history). */
+  canCheckout: boolean;
 };
 
 const hasRole = cache(async (orgId: string, locationId: string | null, role: string) => {
@@ -186,6 +190,8 @@ export const getAdminAccess = cache(async (orgId: string): Promise<AdminAccess> 
     canBilling,
     canBillingAdmin,
     canReadings,
+    canLostFound,
+    canCheckout,
   ] = await Promise.all([
     hasRole(orgId, null, 'admin'),
     Promise.all(locations.map((id) => hasRole(orgId, id, 'admin'))).then((r) => r.some(Boolean)),
@@ -220,6 +226,8 @@ export const getAdminAccess = cache(async (orgId: string): Promise<AdminAccess> 
     permissionAnywhere(orgId, 'billing', 'view'),
     permissionAnywhere(orgId, 'billing', 'admin'),
     permissionAnywhere(orgId, 'readings', 'admin'),
+    permissionAnywhere(orgId, 'lost_found', 'admin'),
+    permissionAnywhere(orgId, 'checkout', 'admin'),
   ]);
   return {
     isOrgAdmin,
@@ -254,6 +262,8 @@ export const getAdminAccess = cache(async (orgId: string): Promise<AdminAccess> 
     canBilling,
     canBillingAdmin,
     canReadings,
+    canLostFound,
+    canCheckout,
   };
 });
 

@@ -20,6 +20,8 @@ export type ConsoleKey =
   | 'log'
   | 'headcounts'
   | 'readings'
+  | 'lostFound'
+  | 'checkout'
   | 'notices'
   | 'documents'
   | 'system';
@@ -153,12 +155,23 @@ const CONSOLES: Record<ConsoleKey, { group: string; title: string; tabs: TabSpec
     title: 'Readings',
     tabs: [{ href: '/app/admin/readings', label: 'Reading types and missed readings' }],
   },
+  lostFound: {
+    group: 'Module admin',
+    title: 'Lost and found',
+    tabs: [{ href: '/app/admin/lost-found', label: 'Closed items and settings' }],
+  },
+  checkout: {
+    group: 'Module admin',
+    title: 'Equipment checkout',
+    tabs: [{ href: '/app/admin/checkout', label: 'What is lent and loan history' }],
+  },
   notices: {
     group: 'Module admin',
-    title: 'Notices',
+    title: 'Notices and reminders',
     tabs: [
       { href: '/app/admin/notices', label: 'Notices' },
       { href: '/app/admin/notices/new', label: 'Write a notice' },
+      { href: '/app/admin/reminders', label: 'Reminders' },
     ],
   },
   documents: {

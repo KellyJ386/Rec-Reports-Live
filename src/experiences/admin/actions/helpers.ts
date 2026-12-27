@@ -17,7 +17,12 @@ export type OverrideOffer = {
   fields: Record<string, string>;
 };
 
-export type AdminFormState = FormState & { values?: Record<string, string>; offer?: OverrideOffer };
+export type AdminFormState = FormState & {
+  values?: Record<string, string>;
+  /** The ticked boxes and radio buttons by field name, so a refused form keeps them as they were. */
+  ticked?: Record<string, string[]>;
+  offer?: OverrideOffer;
+};
 
 export const NOT_CONFIRMED = 'Tick the box to confirm.';
 
@@ -62,9 +67,20 @@ function echo(formData: FormData): Record<string, string> {
   return values;
 }
 
+/** Every value of every field: a box that was not ticked is not in the form data at all. */
+function tickedBoxes(formData: FormData): Record<string, string[]> {
+  const ticked: Record<string, string[]> = {};
+  for (const [key, value] of formData.entries()) {
+    if (typeof value === 'string' && !key.startsWith('$ACTION') && key !== 'confirm') {
+      (ticked[key] ??= []).push(value);
+    }
+  }
+  return ticked;
+}
+
 /** A refusal. Sends the typed values back so the form can restore them. */
 export function bad(formData: FormData, message: string): AdminFormState {
-  return { ok: false, message, values: echo(formData) };
+  return { ok: false, message, values: echo(formData), ticked: tickedBoxes(formData) };
 }
 
 export function good(message: string): AdminFormState {
