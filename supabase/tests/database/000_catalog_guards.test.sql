@@ -466,7 +466,9 @@ select is((select coalesce(string_agg(sig, ', ' order by sig), '') from gf
                                  -- Staffing areas on templates (20261226000200): staff_schedule edit at the template's location
                                  'set_shift_template_item_space',
                                  -- Staff calendar sync (20261227000100): the caller's own feed only
-                                 'issue_my_shift_feed', 'turn_off_my_shift_feed'
+                                 'issue_my_shift_feed', 'turn_off_my_shift_feed',
+                                 -- Payroll file (20261227000200): payroll_report's own checks, then an audit view row
+                                 'payroll_export'
                                  )),
   '', 'only the reviewed SECURITY DEFINER functions in public are callable by authenticated through /rpc (add new ones here on purpose)');
 
@@ -562,7 +564,9 @@ select is((select coalesce(string_agg(x, ', '), '') from unnest(array[
              'request_booking', 'approve_booking_request', 'decline_booking_request', 'withdraw_booking_request',
              'booking_request_contact', 'join_booking_waitlist', 'leave_booking_waitlist',
              -- Staff calendar sync (20261227000100)
-             'issue_my_shift_feed', 'turn_off_my_shift_feed']) x
+             'issue_my_shift_feed', 'turn_off_my_shift_feed',
+             -- Payroll file (20261227000200)
+             'payroll_export']) x
            where not exists (select 1 from gf where gf.nspname = 'public' and gf.proname = x and gf.prosecdef)),
   '', 'the /rpc allowlist has no stale entries');
 

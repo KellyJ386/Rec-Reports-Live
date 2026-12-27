@@ -717,3 +717,7 @@ Handlers (`src/domains/readings/worker`): each sends one notification per recipi
 
 - `shift_calendar_feeds`: one row per `(person_id, organization_id)`. `turned_on`, `token_hash` (SHA-256 of a 32-byte random token; never selectable), `issued_at`, `turned_off_at`. Read by the person only; written only by `issue_my_shift_feed(p_organization_id)` (returns the token once) and `turn_off_my_shift_feed(p_organization_id)`.
 - `staff_shift_feed(p_token)` (`anon` only): that person's published, not cancelled shifts from 14 days back to 120 days ahead, at most 500. No event and no job. See `docs/SECURITY.md` ("Staff calendar sync").
+
+## Payroll file (migration `20261227000200_payroll_export`)
+
+No table. `payroll_export(p_organization_id, p_location_id, p_period_start, p_layout, p_format, p_include_unapproved)` returns `{period_start, period_end, location_name, left_out, rows}`; a row is one person at one location (names, `employee_number`, regular, overtime and worked minutes, status). Pay codes (`REG`, `OT`) and decimal hours are the app's formatting.

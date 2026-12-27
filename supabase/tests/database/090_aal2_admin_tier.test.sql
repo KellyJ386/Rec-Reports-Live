@@ -5,7 +5,7 @@
 begin;
 -- Needed by `supabase test db` (a no-op if pgTAP is already there, as in scripts/db/test-local.sh).
 create extension if not exists pgtap with schema extensions;
-select plan(572 + 18 * (select count(*)::int from pg_class c
+select plan(574 + 18 * (select count(*)::int from pg_class c
   where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p') and (c.relname = 'organizations'
     or exists (select 1 from pg_attribute a where a.attrelid = c.oid and a.attname = 'organization_id' and not a.attisdropped))));
 
@@ -1265,7 +1265,9 @@ insert into cases values
   (251, 'set_shift_template_item_space', $$public.set_shift_template_item_space(pg_temp.id('stpl_item_m2'), null)$$, '^ERR 42501$', '^$'),
   -- Staff calendar sync (20261227000100): the caller's own shift feed
   (252, 'issue_my_shift_feed',          $$public.issue_my_shift_feed(pg_temp.id('org_a'))$$, '^ERR 42501$', '^[A-Za-z0-9_-]{43}$'),
-  (253, 'turn_off_my_shift_feed',       $$public.turn_off_my_shift_feed(pg_temp.id('org_a'))$$, '^ERR 42501$', '^$');
+  (253, 'turn_off_my_shift_feed',       $$public.turn_off_my_shift_feed(pg_temp.id('org_a'))$$, '^ERR 42501$', '^$'),
+  -- Payroll file (20261227000200)
+  (254, 'payroll_export',               $$public.payroll_export(pg_temp.id('org_a'), null, date '2026-10-25', 'people', 'csv')$$, '^ERR 42501$', '"left_out"');
 -- bk_mx: a booking of the lane at A1 (far future) with a charge for cust_a and a price by hand, on no invoice (owner rights).
 insert into public.bookings (id, organization_id, location_id, space_id, title, kind, start_at, end_at, created_by_person_id,
                              client_submission_id)

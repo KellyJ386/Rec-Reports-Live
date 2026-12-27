@@ -8,6 +8,7 @@ export * from './schemas';
 export * from './logic';
 export * from './timesheet-schemas';
 export * from './timesheet-logic';
+export * from './payroll-file';
 export * from './timesheet-service';
 export * from './kiosk-service';
 export {

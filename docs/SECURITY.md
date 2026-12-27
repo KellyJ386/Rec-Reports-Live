@@ -1396,3 +1396,11 @@ A calendar app cannot sign in, so a person's own shifts are read with a secret a
 - **Bounds.** 14 days back, 120 ahead, at most 500 shifts, 60 answers a minute per token (bucket `shift_feed`), then PT429 (429 with `Retry-After`). Wrong tokens are never counted, so guesses write nothing.
 - **Route.** `/feeds/shifts/<token>.ics` sits under `/feeds/`, so the proxy touches no cookie; `private, max-age=300`, `noindex`, `no-referrer`. There is no server cache on purpose. As with the public links, the token is part of the address and so shows in the hosting provider's request logs.
 - **Tests.** pgTAP 940 (allow and deny, content, leaving, limits), rows in 000, 020, 050, 090 and 100; vitest `shift-feed.test.ts` and the route's test.
+
+## Payroll file (migration `20261227000200`)
+
+- `payroll_export` is SECURITY DEFINER with `search_path = ''` and gets its rows from `payroll_report`, so the permission is exactly the printout's: `time_clock` admin at the location, or at organization scope for every location; aal2 for the admin tier; one 42501 for another organization or location. Staff, a manager without `time_clock` admin, `anon` and the server key are refused.
+- **Every file is audited.** The audit `view` row (table `timesheets`) is written in the same call that hands out the rows: who, which place and period, the layout, the file type and how many lines, never a name or an hour. A refused call writes nothing. Write limit `report_export`.
+- **Unapproved hours stay out** unless the admin ticks the box; each line says "Approved: Yes / No", and with nothing approved the route answers 409 in plain words instead of an empty file.
+- The route needs a same-site request and a finished two-step sign-in, is never cached (`private, no-store`), names the file by place and dates only, and guards text cells against spreadsheet formulas (`buildCsv`, `buildXlsx`). A line holds the name, employee number, hours, location and period. No pay rate exists in Rec Reports.
+- Tests: pgTAP 620 (rows, held-back lines, audit, every refusal), 000 and 090; vitest `payroll-file.test.ts`.
