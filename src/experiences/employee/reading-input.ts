@@ -4,7 +4,7 @@
 // (permission) before this runs; the reading type must be one in use there.
 import { firstIssue } from '@/lib/auth/schemas';
 import type { Result } from '@/lib/db-errors';
-import { READING_CORRECTION_ONLINE } from '@/lib/offline/reading-check';
+import { READING_CORRECTION_ONLINE, TYPED_TIME_SLACK_MINUTES } from '@/lib/offline/reading-check';
 import { readingFromForm } from '@/experiences/readings/form';
 import {
   localDateOf,
@@ -17,6 +17,8 @@ import { addDays } from '@/lib/time';
 
 export const NOTE_NEEDED = 'Out of range: say what was done.';
 const CHOOSE_READING = 'Choose a reading from the list.';
+/** The database's clock may be a moment behind this server's: "just now" stays in its past. */
+const CLOCK_SLACK_MS = 5000;
 const NO_TODAY = "Could not work out today's date. Try again.";
 
 export async function readingInputFromForm(
@@ -38,18 +40,24 @@ export async function readingInputFromForm(
   { ok: true; value: ReadingRecord; outOfRange: boolean } | { ok: false; message: string }
 > {
   const typedAtMs = ctx.savedAt ? Math.min(Date.parse(ctx.savedAt), ctx.nowMs) : ctx.nowMs;
-  const today = localDateOf(typedAtMs, ctx.timeZone);
+  // Typed on the phone: a time a few minutes after Save means Save, not the day before.
+  const latestMs = ctx.savedAt ? typedAtMs + TYPED_TIME_SLACK_MINUTES * 60_000 : typedAtMs;
+  const today = localDateOf(latestMs, ctx.timeZone);
   const yesterday = today ? addDays(today, -1) : null;
   if (!today || !yesterday) return { ok: false, message: NO_TODAY };
   const raw = readingFromForm(formData, {
-    nowMs: typedAtMs,
+    nowMs: latestMs,
     timeZone: ctx.timeZone,
     today,
     yesterday,
   });
   if (ctx.savedAt) {
     if (raw.corrects_reading_id) return { ok: false, message: READING_CORRECTION_ONLINE };
-    raw.taken_at ??= new Date(typedAtMs).toISOString();
+    const takenMs = raw.taken_at === null ? typedAtMs : Date.parse(raw.taken_at);
+    if (!Number.isNaN(takenMs))
+      raw.taken_at = new Date(
+        Math.min(takenMs, typedAtMs, ctx.nowMs - CLOCK_SLACK_MS),
+      ).toISOString();
   }
   const types = await ctx.loadTypes();
   // A failed lookup keeps its own message (the offline sync tries it again later).

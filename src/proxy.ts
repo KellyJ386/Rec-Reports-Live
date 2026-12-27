@@ -23,8 +23,8 @@ import { getSessionSecret } from '@/lib/env';
  * Idle timeout: a signed-in request carries a signed last-activity cookie. Fresh: re-stamp and
  * go on, no lookup. Stale, missing or invalid: look up whether the session holds admin-tier
  * access; if so sign out and send the person to /sign-in, otherwise re-stamp. Every matched
- * request counts as activity, including page prefetches, except /api/offline-sync
- * (stampsActivity). The public views return before any of this (isPublicViewPath).
+ * request counts as activity, including page prefetches, except what runs by itself:
+ * /api/offline-sync, the kiosk and the service worker's X-Offline-Keep (stampsActivity). The public views return before any of this (isPublicViewPath).
  */
 export async function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;

@@ -2,7 +2,13 @@
 // the form. Without this, an out-of-range reading with nothing written under "What was done" would
 // be refused hours later, when nobody can say any more what was done. Pure (vitest checks that it
 // agrees with noteRequired in the readings domain); the server and the database decide again.
-export type ReadingRange = { min: number | null; max: number | null; decimals: number };
+export type ReadingRange = {
+  min: number | null;
+  max: number | null;
+  decimals: number;
+  /** The reading type's name, to say which reading a kept one is. */
+  name?: string;
+};
 
 export const READING_CORRECTION_ONLINE =
   'Fixing a reading needs a connection. Do it when you are back online.';
@@ -34,12 +40,19 @@ function minutesAt(nowMs: number, timeZone: string): number | null {
   }
 }
 
-/** A typed "taken at" more than 4 hours back (a time later than now counts as yesterday's). */
+/**
+ * How far a typed time may be later than the moment Save was pressed and still mean "just now": the
+ * wall clock and the phone rarely agree to the minute. Used by the server as well.
+ */
+export const TYPED_TIME_SLACK_MINUTES = 10;
+
+/** A typed "taken at" 4 hours back or more (a time later than now counts as yesterday's). */
 function tooOld(time: string, clock: { nowMs: number; timeZone: string }): boolean {
   const m = /^(\d{2}):(\d{2})/.exec(time);
   const now = minutesAt(clock.nowMs, clock.timeZone);
   if (!m || now === null) return false;
-  return (now - (Number(m[1]) * 60 + Number(m[2])) + 1440) % 1440 > 240;
+  const back = (now - (Number(m[1]) * 60 + Number(m[2])) + 1440) % 1440;
+  return back >= 240 && back < 1440 - TYPED_TIME_SLACK_MINUTES;
 }
 
 /** Why this reading cannot be kept as typed, or null. */

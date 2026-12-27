@@ -219,11 +219,12 @@ describe('readings and found items', () => {
       for (const t of times) expect(Math.abs(t - (now - 90 * MIN))).toBeLessThan(5000);
     }
     expect(phoneClockOffsetMs(undefined)).toBe(0);
+    expect(phoneClockOffsetMs(iso(now - 59_000), now)).toBe(0);
   });
 
   it('never gives a time later than now, and never makes an old one newer', () => {
     const now = Date.parse('2026-12-20T12:00:00Z');
-    expect(savedNoLaterThanNow('2026-12-20T12:05:00Z', now)).toBe('2026-12-20T11:59:55.000Z');
+    expect(savedNoLaterThanNow('2026-12-20T12:05:00Z', now)).toBe('2026-12-20T12:00:00.000Z');
     expect(savedNoLaterThanNow('2026-12-18T12:00:00Z', now)).toBe('2026-12-18T12:00:00.000Z');
   });
 });

@@ -24,7 +24,8 @@ import { syncNow, tellWorker, verifySession } from '@/lib/offline/sync';
 // `scheduleOrg` (the active organization) asks the worker to keep the person's own shifts there
 // (/app/schedule/mine) as well, once the server has confirmed who is signed in. `scheduleShownAt`
 // (the time this render was made) asks for a fresh copy each time: pass it where a shift may just
-// have changed.
+// have changed. A null `scheduleOrg` says that they cannot see a schedule there (any more), so a
+// kept copy goes.
 export function OfflineSetup({
   owner,
   keep = false,
@@ -33,7 +34,7 @@ export function OfflineSetup({
 }: {
   owner: string;
   keep?: boolean;
-  scheduleOrg?: string;
+  scheduleOrg?: string | null;
   scheduleShownAt?: number;
 }) {
   useEffect(() => {
@@ -47,6 +48,7 @@ export function OfflineSetup({
         await tellWorker({ type: 'set-owner', owner: answer.owner });
         if (!cancelled && answer.owner === owner && navigator.onLine) {
           void syncNow(owner).catch(() => null);
+          if (scheduleOrg === null) await tellWorker({ type: 'drop-schedule' });
           if (scheduleOrg)
             await tellWorker({
               type: 'keep-schedule',

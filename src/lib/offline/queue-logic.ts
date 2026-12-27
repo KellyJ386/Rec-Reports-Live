@@ -41,7 +41,7 @@ export const QUEUE_KINDS: readonly QueueKind[] = [
 /**
  * The fixed words that name a queued item on the phone. Never what was typed: a log entry, a
  * note or a problem summary stays out of the label (incidents keep the 5d label, the start of the
- * summary, which stays on this phone only).
+ * summary, which stays on this phone only). A reading adds its type's name, as the admin set it.
  */
 export const QUEUE_LABELS: Record<Exclude<QueueKind, 'checklist' | 'incident'>, string> = {
   log_entry: 'Log entry',

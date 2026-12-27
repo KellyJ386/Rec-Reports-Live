@@ -301,9 +301,11 @@ export function countedAtNoLaterThanNow(countedAt: string, now = Date.now()): st
 /**
  * How far the server's clock is ahead of the phone's (negative: the phone is ahead), from the
  * phone's own time of sending. Added to a time the phone saved, it cancels a wrong phone clock.
+ * Under a minute it is 0: that is the time the request took as much as the clock.
  */
 export function phoneClockOffsetMs(sentAt: string | undefined, now = Date.now()): number {
-  return sentAt === undefined ? 0 : now - Date.parse(sentAt);
+  const offset = sentAt === undefined ? 0 : now - Date.parse(sentAt);
+  return Math.abs(offset) < 60_000 ? 0 : offset;
 }
 
 function shifted(at: string, offsetMs: number): string {
@@ -312,16 +314,13 @@ function shifted(at: string, offsetMs: number): string {
   return Number.isNaN(new Date(ms).getTime()) ? at : new Date(ms).toISOString();
 }
 
-/** The database's clock may be a moment behind this server's: "just now" stays in its past. */
-const CLOCK_SLACK_MS = 5000;
-
 /**
  * The phone's time for a reading or a found item, never later than the server's clock. An old time
  * stays old: the database refuses a reading more than 4 hours old and an item more than 30 days
  * old, which is better than a safety record with a time that is not true.
  */
 export function savedNoLaterThanNow(at: string, now = Date.now()): string {
-  return new Date(Math.min(Date.parse(at), now - CLOCK_SLACK_MS)).toISOString();
+  return new Date(Math.min(Date.parse(at), now)).toISOString();
 }
 
 /** The time that goes with an item, for the kinds that have one. */

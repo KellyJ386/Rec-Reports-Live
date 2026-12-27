@@ -42,7 +42,7 @@ const MAX_STATIC_ENTRIES = 300;
 const OWNER_HEADER = 'X-Offline-Owner';
 const KEPT_AT_HEADER = 'X-Offline-Kept-At';
 const ORG_HEADER = 'X-Offline-Org';
-const STATIC_URL = /\/_next\/static\/[\w./~%-]+\.(?:js|css|woff2)/g;
+const STATIC_URL = /\/_next\/static\/[\w./~%-]+\.(?:js|css|woff2)(?:\?dpl=[\w-]+)?/g;
 const MARKER =
   /\sdata-rr-offline-page="([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})"/gi;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -206,8 +206,10 @@ async function forgetOwner() {
 
 /** `owner` is signed in (the server said so): their pages stay, any other person's go. */
 async function adoptOwner(owner) {
+  const start = epoch;
+  // A sign-out that began meanwhile wins.
+  await writeOwner(owner, null, () => start === epoch).catch(() => undefined);
   await deletePagesExcept(owner);
-  await writeOwner(owner, null).catch(() => undefined);
 }
 
 /** The kept copy of this page for the phone's current owner, or null. */
@@ -237,7 +239,7 @@ async function keepStaticOf(html) {
  * from before the fetch. A page the person opened (background false) also says who is signed in;
  * a background fetch is kept only when the phone's owner was, and still is, the one it names.
  */
-async function keepPage(request, response, start, { background = false, org = '' } = {}) {
+async function keepPage(request, response, start, { background = false, org = '', call = 0 } = {}) {
   const url = new URL(request.url);
   const before = await start.owner;
   if (response && response.status === 404 && !response.redirected && before) {
@@ -252,6 +254,8 @@ async function keepPage(request, response, start, { background = false, org = ''
   const current = () => readOwner().catch(() => null);
   if (background) {
     if (before !== owner || (await current()) !== owner || start.epoch !== epoch) return false;
+    if (call < shiftsKept) return false;
+    shiftsKept = call;
   } else {
     // The server rendered this page for this person's session just now, unless someone signed out
     // or another person was confirmed since the request left (checked inside the transaction).
@@ -303,8 +307,13 @@ async function navigate(event, url) {
   return response;
 }
 
+/** Numbers the fetches of the shifts, so that a slow old one never replaces a newer copy. */
+let shiftsAsked = 0;
+let shiftsKept = 0;
+
 /** Fetches the current owner's own shifts and keeps them, unless the copy is still fresh. */
 async function keepMyShifts(org, force) {
+  const call = ++shiftsAsked;
   const start = keepStart();
   if (!(await start.owner)) return false;
   const url = new URL(MY_SHIFTS, self.location.origin);
@@ -318,7 +327,15 @@ async function keepMyShifts(org, force) {
     redirect: 'manual',
     headers: { 'X-Offline-Keep': '1' },
   });
-  return keepPage(page, await fetch(page), start, { background: true, org });
+  return keepPage(page, await fetch(page), start, { background: true, org, call });
+}
+
+/** The person cannot see a schedule here any more: their kept shifts go. */
+async function dropMyShifts() {
+  shiftsKept = ++shiftsAsked;
+  const cache = await caches.open(PAGE_CACHE);
+  for (const key of await cache.keys())
+    if (new URL(key.url).pathname === MY_SHIFTS) await cache.delete(key);
 }
 
 /** /sign-in and its steps: whoever was signed in is not any more. */
@@ -380,6 +397,10 @@ self.addEventListener('message', (event) => {
   if (data.type === 'keep-schedule') {
     const org = typeof data.org === 'string' && UUID.test(data.org) ? data.org : '';
     event.waitUntil(keepMyShifts(org, data.force === true).catch(() => false));
+    return;
+  }
+  if (data.type === 'drop-schedule') {
+    event.waitUntil(dropMyShifts().catch(() => undefined));
     return;
   }
   if (data.type !== 'clear-caches') return;

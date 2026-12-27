@@ -170,7 +170,7 @@ export default async function AppHomePage({
       <OfflineSetup
         owner={ctx.userId}
         keep
-        scheduleOrg={(personId && staff?.schedule && orgId) || undefined}
+        scheduleOrg={staff ? (staff.schedule && personId ? orgId : null) : undefined}
       />
       <HomeView
         access={staff}

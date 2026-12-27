@@ -398,22 +398,46 @@ describe("the person's own shifts (Phase 14)", () => {
     expect(pages).toEqual([]);
   });
 
+  it('a slow old answer never replaces a newer copy, and a lost schedule drops it', async () => {
+    let arrive = () => {};
+    const gate = new Promise<void>((resolve) => (arrive = resolve));
+    w.state.network = async () => {
+      await gate;
+      return fakeResponse({ path: MINE, html: page(A, '<p>old</p>') });
+    };
+    const slow = keep();
+    // Let the slow one leave before the network changes.
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    answer(page(A, '<p>new</p>'));
+    await keep(ORG_1, true);
+    arrive();
+    await slow;
+    w.state.network = offline;
+    expect(await (await w.navigate(MINE))?.text()).toContain('new');
+    await w.message({ type: 'drop-schedule' });
+    expect(w.kept()).toEqual([]);
+  });
+
   it('keeps the files the page needs, and nothing else it names', async () => {
     const files: string[] = [];
     answer(
       page(
         A,
-        '<script src="/_next/static/chunks/a.js"></script>' +
+        '<script src="/_next/static/chunks/a.js?dpl=dpl_1"></script>' +
           '<script>push("2:\\"/_next/static/chunks/b.js\\"")</script><a href="/app/x.js"></a>',
       ),
     );
     const network = w.state.network;
     w.state.network = async (r) => {
-      files.push(new URL((r as Request).url).pathname);
+      files.push((r as Request).url.slice(ORIGIN.length));
       return network(r);
     };
     await keep();
-    expect(files.sort()).toEqual(['/_next/static/chunks/a.js', '/_next/static/chunks/b.js', MINE]);
+    expect(files.sort()).toEqual([
+      '/_next/static/chunks/a.js?dpl=dpl_1',
+      '/_next/static/chunks/b.js',
+      MINE,
+    ]);
   });
 
   it('online, /app/schedule itself is never kept', async () => {
@@ -475,6 +499,21 @@ describe('a slow answer that arrives after a sign-out or a new sign-in', () => {
       }
     });
   }
+
+  it('a session check that overlaps a sign-out does not bring the owner back', async () => {
+    await w.message({ type: 'set-owner', owner: A });
+    const store = w.sandbox.writeOwner as (...args: unknown[]) => Promise<boolean>;
+    // The owner store answers slowly; the sign-out starts and ends meanwhile.
+    w.sandbox.writeOwner = async (...args: unknown[]) => {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      return store(...args);
+    };
+    await Promise.all([
+      w.message({ type: 'set-owner', owner: A }),
+      w.message({ type: 'signed-out' }),
+    ]);
+    expect(w.state.owner).toBeNull();
+  });
 
   it("a page load still names a new owner when the last person's session just ended", async () => {
     await w.message({ type: 'set-owner', owner: B });

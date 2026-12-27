@@ -244,12 +244,35 @@ describe('readingInputFromForm', () => {
     );
   });
 
+  it('a typed time a few minutes after Save means Save, not the day before', async () => {
+    // Saved 10:01:57 (after the clocks are compared), typed 10:02 from the clock on the wall.
+    const savedAt = '2026-12-20T15:01:57.000Z';
+    const taken = async (taken_time: string, saved = savedAt) => {
+      const r = await readingInputFromForm(form({ ...base, taken_time }), {
+        ...ctx,
+        savedAt: saved,
+      });
+      return r.ok ? r.value.taken_at : r.message;
+    };
+    expect(await taken('10:02')).toBe(savedAt);
+    expect(await taken('10:11')).toBe(savedAt);
+    expect(await taken('10:12')).toBe('The reading time is more than 4 hours ago.');
+    // Just before midnight, with a wall clock that is already past it.
+    vi.setSystemTime(Date.parse('2026-12-20T05:30:00Z'));
+    const r = await readingInputFromForm(form({ ...base, taken_time: '00:03' }), {
+      ...ctx,
+      nowMs: Date.now(),
+      savedAt: '2026-12-20T04:58:00.000Z',
+    });
+    expect(r.ok && r.value.taken_at).toBe('2026-12-20T04:58:00.000Z');
+  });
+
   it('is never dated later than now, and an old one is refused, not made newer', async () => {
     const ahead = await readingInputFromForm(form(base), {
       ...ctx,
       savedAt: '2026-12-20T17:09:00.000Z',
     });
-    expect(ahead.ok && ahead.value.taken_at).toBe(new Date(NOW).toISOString());
+    expect(ahead.ok && ahead.value.taken_at).toBe(new Date(NOW - 5000).toISOString());
     const old = await readingInputFromForm(form(base), {
       ...ctx,
       savedAt: '2026-12-19T17:00:00.000Z',
@@ -315,8 +338,8 @@ describe('readingInputFromForm', () => {
       return readingProblem((n) => f[n] ?? '', ranges, { nowMs, timeZone: 'America/New_York' });
     };
     const midnight = Date.parse('2026-12-20T05:10:00Z');
-    expect(['', '12:00', '08:00'].map((t) => at(t))).toEqual([null, null, null]);
-    expect(['07:59', '12:01'].map((t) => at(t))).toEqual([READING_TOO_OLD, READING_TOO_OLD]);
+    expect(['', '12:00', '08:01', '12:10'].map((t) => at(t))).toEqual([null, null, null, null]);
+    expect(['08:00', '12:11'].map((t) => at(t))).toEqual([READING_TOO_OLD, READING_TOO_OLD]);
     expect([at('23:50', midnight), at('19:00', midnight)]).toEqual([null, READING_TOO_OLD]);
   });
 });
@@ -336,6 +359,7 @@ describe('lostItemFromForm', () => {
     expect(Date.parse(String(at({ found_at: '2026-12-19T10:00' }, saved)))).toBe(
       Date.parse('2026-12-19T15:00:00Z'),
     );
+    expect(at({ found_at: '2026-12-20T10:33' }, saved)).toBe(saved);
     expect(at({ found_at: 'yesterday' }, saved)).toBe(BAD_FOUND_AT);
   });
 

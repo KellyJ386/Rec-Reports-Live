@@ -137,7 +137,7 @@ async function ReadingsBody({
             readingRanges={Object.fromEntries(
               types.data.map((t) => [
                 t.id,
-                { min: t.min_value, max: t.max_value, decimals: t.decimals },
+                { min: t.min_value, max: t.max_value, decimals: t.decimals, name: typeLabel(t.id) },
               ]),
             )}
           >

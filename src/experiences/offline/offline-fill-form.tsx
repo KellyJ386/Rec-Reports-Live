@@ -27,6 +27,7 @@ import {
   QUEUE_LABELS,
   draftLabel,
   entriesFrom,
+  entryValue,
   partyNumbers,
   type Entry,
   type QueueKind,
@@ -86,10 +87,16 @@ const QUEUED: Record<QueueKind, string> = {
 };
 
 /** The words that name a queued item on this phone. Never typed text for the Phase 14 kinds. */
-function labelFor(kind: QueueKind, runName: string | undefined, answers: Entry[]): string {
+function labelFor(
+  kind: QueueKind,
+  runName: string | undefined,
+  answers: Entry[],
+  ranges: Record<string, ReadingRange> = {},
+): string {
   if (kind === 'checklist') return runName ?? 'Checklist';
   if (kind === 'incident') return draftLabel(answers);
-  return QUEUE_LABELS[kind];
+  const reading = kind === 'reading' ? ranges[entryValue(answers, 'reading_type_id')]?.name : '';
+  return reading ? `${QUEUE_LABELS[kind]}, ${reading}` : QUEUE_LABELS[kind];
 }
 const NOT_KEPT = 'This phone could not keep it. Try again when you are back online.';
 
@@ -219,7 +226,7 @@ export function OfflineFillForm({
         orgId,
         kind,
         runId: run?.id ?? null,
-        label: labelFor(kind, run?.name, answers),
+        label: labelFor(kind, run?.name, answers, readingRanges),
         answers,
         savedAt: pressedAt,
         status: 'waiting',

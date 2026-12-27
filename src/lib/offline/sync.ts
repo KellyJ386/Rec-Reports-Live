@@ -106,7 +106,8 @@ export async function verifySession(): Promise<SessionAnswer> {
 type WorkerMessage =
   | { type: 'set-owner'; owner: string }
   | { type: 'signed-out' }
-  | { type: 'keep-schedule'; org: string; force: boolean };
+  | { type: 'keep-schedule'; org: string; force: boolean }
+  | { type: 'drop-schedule' };
 
 /**
  * Tells the worker who the server says is signed in, or that nobody is, or asks it to keep the

@@ -14,6 +14,12 @@ import { useOnline } from './use-online';
 
 const OFFLINE_TEXT = "Offline. Your checklist will send when you're back online.";
 
+/** What a refused reading said, so it can still be written on paper. */
+function readingText(item: QueueItem): string {
+  const taken = entryValue(item.answers, 'taken_time');
+  return `Value ${entryValue(item.answers, 'value')}${taken ? `, taken at ${taken}` : ''}. `;
+}
+
 /** When it was kept, on this phone's clock (the list is only ever drawn in the browser). */
 function savedText(savedAt: number): string {
   return new Date(savedAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
@@ -71,7 +77,7 @@ export function QueuePanel({
                   <strong>{item.label}:</strong> {item.message}
                 </p>
                 <p className="mb-2 text-sm text-muted">
-                  {item.kind === 'reading' ? `Value ${entryValue(item.answers, 'value')}. ` : ''}
+                  {item.kind === 'reading' ? readingText(item) : ''}
                   Saved {savedText(item.savedAt)}.
                 </p>
                 <button
