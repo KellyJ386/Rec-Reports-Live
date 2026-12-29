@@ -73,6 +73,25 @@ export function compareCsv(table: CompareTable): string {
   return toCsv([header, ...body]);
 }
 
+/** The same table for Excel: number cells, blank where the person may not see a count. */
+export function compareSheet(table: CompareTable): {
+  columns: { key: string; label: string; type: 'text' | 'number' }[];
+  rows: Record<string, string | number | null>[];
+} {
+  return {
+    columns: [
+      { key: 'location', label: 'Location', type: 'text' },
+      ...table.columns.map((c) => ({ key: c.key, label: c.label, type: 'number' as const })),
+      { key: 'note', label: 'Note', type: 'text' },
+    ],
+    rows: table.rows.map((r) => ({
+      location: r.name,
+      ...Object.fromEntries(table.columns.map((c, i) => [c.key, r.cells[i] ?? null])),
+      note: r.error ? COULD_NOT_LOAD : null,
+    })),
+  };
+}
+
 /** Runs `fn` over `items` with at most `limit` running at once; keeps the order. */
 export async function mapLimited<T, R>(
   items: readonly T[],

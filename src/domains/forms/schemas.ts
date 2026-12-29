@@ -312,3 +312,41 @@ export const starterApplySchema = z.strictObject({
     .refine((k) => new Set(k).size === k.length, 'Choose starter checklists from the list'),
 });
 export type StarterApply = z.infer<typeof starterApplySchema>;
+
+// ---- push to other locations (20261227000300) ----
+
+/** At most this many locations in one push (private.max_push_targets). */
+export const MAX_PUSH_LOCATIONS = 20;
+export const pushLocationIdsSchema = z
+  .array(z.guid('Reload the page and try again'))
+  .min(1, 'Choose at least one location')
+  .max(MAX_PUSH_LOCATIONS, 'Choose at most 20 locations at a time');
+
+export const formPushSchema = z
+  .strictObject({
+    template_id: z.guid('Reload the page and try again'),
+    location_ids: pushLocationIdsSchema,
+    publish: z.boolean(),
+    schedule: z.boolean(),
+  })
+  .refine((v) => !v.schedule || v.publish, 'Publish it there to copy its days and times');
+export type FormPush = z.infer<typeof formPushSchema>;
+
+export const FORM_PUSH_OUTCOMES = ['new', 'change', 'same', 'has_draft'] as const;
+export type FormPushOutcome = (typeof FORM_PUSH_OUTCOMES)[number];
+/** One location's line of the preview, or of what was done. */
+export type FormPushRow = {
+  location_id: string;
+  location_name: string;
+  outcome: FormPushOutcome;
+  template_id: string | null;
+  fields_before: number;
+  fields_after: number;
+  assets_dropped: number;
+  schedule_added: number;
+  schedule_no_space: string[];
+  /** Entries for an archived space or job title: not copied. */
+  schedule_left_out: number;
+  /** What the push sends back, so a change after the preview is noticed. */
+  stamp: string;
+};

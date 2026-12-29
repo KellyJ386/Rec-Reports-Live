@@ -1,7 +1,7 @@
 // Pure helpers for the forms domain: labels and the conversion of the plain field editor's
 // rows into field definitions. No database, no React.
 import { keyFromName } from '@/lib/text';
-import type { FieldType, FormKind } from './schemas';
+import type { FieldType, FormKind, FormPushRow } from './schemas';
 
 export const FIELD_TYPE_LABELS: Record<FieldType, string> = {
   text: 'Short text',
@@ -200,4 +200,50 @@ export function formatAnswer(field: { type: string }, value: unknown): string {
     default:
       return typeof value === 'string' || typeof value === 'number' ? String(value) : '';
   }
+}
+
+// ---- push to other locations ----
+
+/** What a push does (or did) to the form at one location, in plain words. */
+export function formPushText(row: FormPushRow, publish: boolean): string {
+  const count = (n: number) => `${n} ${n === 1 ? 'field' : 'fields'}`;
+  switch (row.outcome) {
+    case 'new':
+      return `New form with ${count(row.fields_after)}${publish ? '' : ', as a draft'}.`;
+    case 'change':
+      return `Changes the form there: ${row.fields_before} to ${count(row.fields_after)}${publish ? '' : ', as a draft'}.`;
+    case 'same':
+      return 'Already the same.';
+    case 'has_draft':
+      return 'Left alone: someone there has a draft that is not published yet.';
+  }
+}
+
+/** The extra lines worth reading before pushing: equipment links and the schedule. */
+export function formPushNotes(row: FormPushRow): string[] {
+  const notes: string[] = [];
+  if (row.assets_dropped > 0) {
+    notes.push(
+      `${row.assets_dropped} equipment ${row.assets_dropped === 1 ? 'link is' : 'links are'} not copied. Pick the equipment there.`,
+    );
+  }
+  if (row.schedule_added > 0) {
+    notes.push(
+      `${row.schedule_added} ${row.schedule_added === 1 ? 'schedule entry' : 'schedule entries'} added. Days and times already there stay.`,
+    );
+  }
+  if (row.schedule_no_space.length > 0) {
+    notes.push(`Not scheduled, no space with this name: ${row.schedule_no_space.join(', ')}.`);
+  }
+  if (row.schedule_left_out > 0) {
+    notes.push(
+      `${row.schedule_left_out} schedule ${row.schedule_left_out === 1 ? 'entry is' : 'entries are'} not copied: the space or job title is archived.`,
+    );
+  }
+  return notes;
+}
+
+/** True when pressing the button would change something somewhere. */
+export function formPushDoesSomething(rows: readonly FormPushRow[]): boolean {
+  return rows.some((r) => r.outcome === 'new' || r.outcome === 'change' || r.schedule_added > 0);
 }

@@ -721,3 +721,10 @@ Handlers (`src/domains/readings/worker`): each sends one notification per recipi
 ## Payroll file (migration `20261227000200_payroll_export`)
 
 No table. `payroll_export(p_organization_id, p_location_id, p_period_start, p_layout, p_format, p_include_unapproved)` returns `{period_start, period_end, location_name, left_out, rows}`; a row is one person at one location (names, `employee_number`, regular, overtime and worked minutes, status, open punches). Pay codes (`REG`, `OT`) and decimal hours are the app's formatting (regular = total less overtime after rounding, so a line always adds up).
+
+## Push to other locations (migration `20261227000300_push_to_locations`)
+
+No table and no link between the copies: a copy is found again by kind and name (forms) or by name (rules).
+
+- `push_form(p_template_id, p_location_ids, p_apply, p_expect, p_publish, p_schedule)`: one row per location with `outcome` (`new`, `change`, `same`, `has_draft`), `template_id`, `fields_before`, `fields_after`, `assets_dropped`, `schedule_added`, `schedule_no_space`, `schedule_left_out`, `stamp`.
+- `push_workflow_rule(p_rule_id, p_location_ids, p_apply, p_expect)`: one row per location with `outcome` (`new`, `change`, `same`, `several`), `rule_id`, `rule_enabled`, `new_task_template`, `stamp`.

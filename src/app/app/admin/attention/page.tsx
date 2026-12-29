@@ -95,6 +95,7 @@ function Compare({ list }: { list: Parameters<typeof compareTable>[0] }) {
   return (
     <>
       <p>
+        <a href="/app/admin/attention/xlsx">Download Excel</a> |{' '}
         <a href="/app/admin/attention/csv">Download CSV</a> (counts and location names only)
       </p>
       {table.columns.length === 0 ? (

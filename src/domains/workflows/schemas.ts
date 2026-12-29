@@ -242,3 +242,39 @@ export type TaskComplete = z.infer<typeof taskCompleteSchema>;
 export type TaskReason = z.infer<typeof taskReasonSchema>;
 export type TaskAssign = z.infer<typeof taskAssignSchema>;
 export type TaskComment = z.infer<typeof taskCommentSchema>;
+
+// ---- push to other locations (20261227000300) ----
+
+export const MAX_RULE_PUSH_LOCATIONS = 20;
+export const rulePushSchema = z.strictObject({
+  rule_id: z.guid('Reload the page and try again'),
+  location_ids: z
+    .array(z.guid('Reload the page and try again'))
+    .min(1, 'Choose at least one location')
+    .max(MAX_RULE_PUSH_LOCATIONS, 'Choose at most 20 locations at a time'),
+});
+export type RulePush = z.infer<typeof rulePushSchema>;
+
+export type RulePushRow = {
+  location_id: string;
+  location_name: string;
+  outcome: 'new' | 'change' | 'same' | 'several';
+  rule_id: string | null;
+  rule_enabled: boolean;
+  new_task_template: boolean;
+  stamp: string;
+};
+
+/** What a push does (or did) to the rule at one location, in plain words. */
+export function rulePushText(row: RulePushRow): string {
+  switch (row.outcome) {
+    case 'new':
+      return `New rule, switched off until someone switches it on.${row.new_task_template ? ' Its task template is copied too.' : ''}`;
+    case 'change':
+      return `Changes the rule there (it stays ${row.rule_enabled ? 'switched on' : 'switched off'}).${row.new_task_template ? ' Its task template is copied too.' : ''}`;
+    case 'same':
+      return 'Already the same.';
+    case 'several':
+      return 'Left alone: two rules there have this name. Rename one first.';
+  }
+}

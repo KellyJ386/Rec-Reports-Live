@@ -145,6 +145,15 @@ export default async function FormPage({ params }: { params: Promise<{ templateI
 
       {canEdit ? (
         <>
+          {template.location_id && !archived && latest ? (
+            <>
+              <h2>Other locations</h2>
+              <p>
+                <Link href={`/app/admin/forms/${template.id}/push`}>Push to other locations</Link>
+              </p>
+            </>
+          ) : null}
+
           <h2>Name</h2>
           <ActionForm action={renameFormAction} submitLabel="Rename">
             <input type="hidden" name="template_id" value={template.id} />

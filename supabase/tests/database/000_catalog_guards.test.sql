@@ -468,7 +468,9 @@ select is((select coalesce(string_agg(sig, ', ' order by sig), '') from gf
                                  -- Staff calendar sync (20261227000100): the caller's own feed only
                                  'issue_my_shift_feed', 'turn_off_my_shift_feed',
                                  -- Payroll file (20261227000200): payroll_report's own checks, then an audit view row
-                                 'payroll_export'
+                                 'payroll_export',
+                                 -- Push to other locations (20261227000300): module admin at the source and every target
+                                 'push_form', 'push_workflow_rule'
                                  )),
   '', 'only the reviewed SECURITY DEFINER functions in public are callable by authenticated through /rpc (add new ones here on purpose)');
 
@@ -566,7 +568,9 @@ select is((select coalesce(string_agg(x, ', '), '') from unnest(array[
              -- Staff calendar sync (20261227000100)
              'issue_my_shift_feed', 'turn_off_my_shift_feed',
              -- Payroll file (20261227000200)
-             'payroll_export']) x
+             'payroll_export',
+             -- Push to other locations (20261227000300)
+             'push_form', 'push_workflow_rule']) x
            where not exists (select 1 from gf where gf.nspname = 'public' and gf.proname = x and gf.prosecdef)),
   '', 'the /rpc allowlist has no stale entries');
 

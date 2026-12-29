@@ -5,7 +5,7 @@
 begin;
 -- Needed by `supabase test db` (a no-op if pgTAP is already there, as in scripts/db/test-local.sh).
 create extension if not exists pgtap with schema extensions;
-select plan(574 + 18 * (select count(*)::int from pg_class c
+select plan(578 + 18 * (select count(*)::int from pg_class c
   where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p') and (c.relname = 'organizations'
     or exists (select 1 from pg_attribute a where a.attrelid = c.oid and a.attname = 'organization_id' and not a.attisdropped))));
 
@@ -1267,7 +1267,10 @@ insert into cases values
   (252, 'issue_my_shift_feed',          $$public.issue_my_shift_feed(pg_temp.id('org_a'))$$, '^ERR 42501$', '^[A-Za-z0-9_-]{43}$'),
   (253, 'turn_off_my_shift_feed',       $$public.turn_off_my_shift_feed(pg_temp.id('org_a'))$$, '^ERR 42501$', '^$'),
   -- Payroll file (20261227000200)
-  (254, 'payroll_export',               $$public.payroll_export(pg_temp.id('org_a'), null, date '2026-10-25', 'people', 'csv')$$, '^ERR 42501$', '"left_out"');
+  (254, 'payroll_export',               $$public.payroll_export(pg_temp.id('org_a'), null, date '2026-10-25', 'people', 'csv')$$, '^ERR 42501$', '"left_out"'),
+  -- Push to other locations (20261227000300), as previews
+  (255, 'push_form',                    $$(select string_agg(x.outcome, ',') from public.push_form(pg_temp.id('ft_a'), array[pg_temp.id('loc_a2')], false) x)$$, '^ERR 42501$', '^(new|ERR 22023)$'),   -- 22023: a row above archived the form
+  (256, 'push_workflow_rule',           $$(select string_agg(x.outcome, ',') from public.push_workflow_rule(pg_temp.id('rule_a'), array[pg_temp.id('loc_a2')], false) x)$$, '^ERR 42501$', 'new');
 -- bk_mx: a booking of the lane at A1 (far future) with a charge for cust_a and a price by hand, on no invoice (owner rights).
 insert into public.bookings (id, organization_id, location_id, space_id, title, kind, start_at, end_at, created_by_person_id,
                              client_submission_id)

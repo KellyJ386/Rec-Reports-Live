@@ -14,6 +14,7 @@ export {
   listFormTemplates,
   listFormVersions,
   publishFormDraft,
+  pushForm,
   saveFormDraft,
   saveFormTemplate,
 } from './service';
