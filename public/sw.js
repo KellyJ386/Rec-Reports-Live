@@ -25,6 +25,9 @@
 //   or at once with `force` (the schedule was just shown, so it may have changed). That fetch says
 //   X-Offline-Keep, so the server does not take it for the person's activity (src/proxy.ts), and
 //   it never sets the phone's owner. With no network, /app/schedule goes to that page.
+// - 'keep-page' (from a checklist page that rendered without an error) fetches that page in the
+//   background too. A checklist is opened with a tap inside the app, which is not a page load, so
+//   without this only a reloaded checklist would be there offline. Checklist pages only.
 // - Nothing that was fetched before a sign-out is kept after it (`epoch`), and nothing fetched for
 //   one person is kept once the phone belongs to another.
 // - A kept page is served only when the network fails (offline). Online, the server always
@@ -69,6 +72,14 @@ function isCacheablePage(pathname) {
     RUN_PAGE.test(pathname)
   );
 }
+
+/** The pages 'keep-page' may ask for: the checklist list and a checklist run. */
+function isChecklistPage(pathname) {
+  return pathname === '/app/checklists' || RUN_PAGE.test(pathname);
+}
+
+/** A copy this young was kept by the page load that is asking, so it is not fetched twice. */
+const PAGE_FRESH_MS = 10 * 1000;
 
 /** Pages under /app get the offline page when there is no network; nothing is kept for them. */
 function isAppPage(pathname) {
@@ -254,8 +265,9 @@ async function keepPage(request, response, start, { background = false, org = ''
   const current = () => readOwner().catch(() => null);
   if (background) {
     if (before !== owner || (await current()) !== owner || start.epoch !== epoch) return false;
-    if (call < shiftsKept) return false;
-    shiftsKept = call;
+    // An answer older than the copy already kept, or than a drop, is not kept.
+    if (call < (callKept.get(url.pathname) || 0)) return false;
+    callKept.set(url.pathname, call);
   } else {
     // The server rendered this page for this person's session just now, unless someone signed out
     // or another person was confirmed since the request left (checked inside the transaction).
@@ -307,13 +319,37 @@ async function navigate(event, url) {
   return response;
 }
 
-/** Numbers the fetches of the shifts, so that a slow old one never replaces a newer copy. */
-let shiftsAsked = 0;
-let shiftsKept = 0;
+/** Numbers the background fetches, so that a slow old one never replaces a newer copy. */
+let callsAsked = 0;
+/** Path to the number of the fetch its kept copy came from. */
+const callKept = new Map();
+
+/** Asks for a page by itself. A sign-in redirect is not followed, so it is never kept. */
+function backgroundRequest(url) {
+  return new Request(url.href, {
+    credentials: 'same-origin',
+    redirect: 'manual',
+    headers: { 'X-Offline-Keep': '1' },
+  });
+}
+
+/** Fetches the checklist page the current owner has just opened, and keeps it. */
+async function keepOpenedPage(path) {
+  const url = new URL(path, self.location.origin);
+  if (url.origin !== self.location.origin || !isChecklistPage(url.pathname)) return false;
+  const call = ++callsAsked;
+  const start = keepStart();
+  if (!(await start.owner)) return false;
+  const kept = await keptPage(url);
+  const age = kept ? Date.now() - Number(kept.headers.get(KEPT_AT_HEADER) || 0) : Infinity;
+  if (age >= 0 && age < PAGE_FRESH_MS) return false;
+  const page = backgroundRequest(new URL(url.pathname, self.location.origin));
+  return keepPage(page, await fetch(page), start, { background: true, call });
+}
 
 /** Fetches the current owner's own shifts and keeps them, unless the copy is still fresh. */
 async function keepMyShifts(org, force) {
-  const call = ++shiftsAsked;
+  const call = ++callsAsked;
   const start = keepStart();
   if (!(await start.owner)) return false;
   const url = new URL(MY_SHIFTS, self.location.origin);
@@ -321,18 +357,13 @@ async function keepMyShifts(org, force) {
   const age = kept ? Date.now() - Number(kept.headers.get(KEPT_AT_HEADER) || 0) : Infinity;
   const same = kept && kept.headers.get(ORG_HEADER) === org;
   if (!force && same && age >= 0 && age < MY_SHIFTS_FRESH_MS) return false;
-  // A sign-in redirect is not followed: such an answer is never kept (shouldKeepPage).
-  const page = new Request(url.href, {
-    credentials: 'same-origin',
-    redirect: 'manual',
-    headers: { 'X-Offline-Keep': '1' },
-  });
+  const page = backgroundRequest(url);
   return keepPage(page, await fetch(page), start, { background: true, org, call });
 }
 
 /** The person cannot see a schedule here any more: their kept shifts go. */
 async function dropMyShifts() {
-  shiftsKept = ++shiftsAsked;
+  callKept.set(MY_SHIFTS, ++callsAsked);
   const cache = await caches.open(PAGE_CACHE);
   for (const key of await cache.keys())
     if (new URL(key.url).pathname === MY_SHIFTS) await cache.delete(key);
@@ -374,7 +405,8 @@ self.addEventListener('fetch', (event) => {
     event.waitUntil(forgetOwner().catch(() => undefined));
     return;
   }
-  // RSC fetches (client-side navigation data) are never kept: only real page loads are.
+  // RSC fetches (client-side navigation data) are never kept: only real page loads are, and the
+  // whole pages the worker fetches itself ('keep-schedule', 'keep-page').
   if (request.mode === 'navigate' && isAppPage(url.pathname) && !request.headers.get('RSC')) {
     event.respondWith(navigate(event, url));
   }
@@ -397,6 +429,11 @@ self.addEventListener('message', (event) => {
   if (data.type === 'keep-schedule') {
     const org = typeof data.org === 'string' && UUID.test(data.org) ? data.org : '';
     event.waitUntil(keepMyShifts(org, data.force === true).catch(() => false));
+    return;
+  }
+  if (data.type === 'keep-page') {
+    if (typeof data.path === 'string')
+      event.waitUntil(keepOpenedPage(data.path).catch(() => false));
     return;
   }
   if (data.type === 'drop-schedule') {

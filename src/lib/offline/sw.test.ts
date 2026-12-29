@@ -447,6 +447,89 @@ describe("the person's own shifts (Phase 14)", () => {
   });
 });
 
+describe('a checklist opened with a tap inside the app', () => {
+  const LIST = '/app/checklists';
+  const open = (path: unknown) => w.message({ type: 'keep-page', path });
+  let asked: Request[] = [];
+  const answer = (html: string, extra: Partial<FakeResponseInit> = {}) => {
+    w.state.network = async (r) => {
+      const request = r as Request;
+      asked.push(request);
+      return fakeResponse({ path: new URL(request.url).pathname, html, ...extra });
+    };
+  };
+  const goOffline = () => {
+    w.state.network = async () => {
+      throw new TypeError('Failed to fetch');
+    };
+  };
+  beforeEach(async () => {
+    asked = [];
+    await w.message({ type: 'set-owner', owner: A });
+  });
+
+  it("'keep-page' keeps the run and the list, so both open with no signal", async () => {
+    answer(page(A, '<p>Gym opening</p>'));
+    await open(LIST);
+    await open(RUN_PATH);
+    expect(asked.map((r) => r.headers.get('X-Offline-Keep'))).toEqual(['1', '1']);
+    expect(w.state.verified.size).toBe(0);
+    goOffline();
+    expect(await (await w.navigate(LIST))?.text()).toContain('Gym opening');
+    expect(await (await w.navigate(RUN_PATH))?.text()).toContain('Gym opening');
+    w.state.owner = B;
+    expect(await (await w.navigate(RUN_PATH))?.text()).toContain('You are offline');
+  });
+
+  it('works after the shifts were kept, whatever order the fetches had', async () => {
+    answer(page(A));
+    await w.message({ type: 'keep-schedule', org: '', force: true });
+    await w.message({ type: 'drop-schedule' });
+    await open(RUN_PATH);
+    expect(w.kept()).toEqual([`${ORIGIN}${RUN_PATH}?rr-owner=${A}`]);
+  });
+
+  it('does not fetch again what a page load has just kept', async () => {
+    online({ html: page(A) });
+    await w.navigate(RUN_PATH);
+    answer(page(A));
+    await open(RUN_PATH);
+    expect(asked).toEqual([]);
+  });
+
+  it('fetches no other page, whatever the message says', async () => {
+    answer(page(A));
+    for (const path of [
+      '/app',
+      '/app/admin/people',
+      '/app/accidents/new',
+      '/app/incidents/new',
+      `${RUN_PATH}/x`,
+      'https://other.example/app/checklists',
+      '//other.example/app/checklists',
+      null,
+      7,
+    ])
+      await open(path);
+    expect(asked).toEqual([]);
+    expect(w.kept()).toEqual([]);
+  });
+
+  it('keeps nothing for nobody, another person, or an ended session', async () => {
+    answer(page(B));
+    await open(RUN_PATH);
+    answer('', { status: 0, type: 'opaqueredirect' });
+    await open(RUN_PATH);
+    expect(w.kept()).toEqual([]);
+    expect(w.state.owner).toBe(A);
+    await w.message({ type: 'signed-out' });
+    asked = [];
+    answer(page(A));
+    await open(RUN_PATH);
+    expect(asked).toEqual([]);
+  });
+});
+
 describe('a slow answer that arrives after a sign-out or a new sign-in', () => {
   const MINE = '/app/schedule/mine';
   const org = '66666666-6666-4666-8666-666666666666';

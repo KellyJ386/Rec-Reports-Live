@@ -99,6 +99,11 @@ export default async function FormPage({ params }: { params: Promise<{ templateI
             Saving makes a draft. People keep using the published version until you publish the
             draft. To remove a field, tick Remove and save.
           </p>
+          <p>
+            &quot;Make a task when this fails&quot; works once a workflow rule for &quot;A checklist
+            item fails&quot; is switched on. The rule says which task, and its template says who
+            gets it. Set one up under <Link href="/app/admin/workflow-rules">Workflow rules</Link>.
+          </p>
           <FillForm
             key={JSON.stringify(startFields)}
             action={saveFormDraftAction}

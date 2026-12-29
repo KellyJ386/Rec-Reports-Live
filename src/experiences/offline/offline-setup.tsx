@@ -11,6 +11,9 @@
 //
 // `keep` renders the success marker the worker needs before it keeps a page for offline use
 // (public/sw.js, `data-rr-offline-page`): pass it only on a page that rendered without an error.
+// It also asks the worker to keep the page being shown ('keep-page'): a checklist opened with a
+// tap inside the app is not a page load, so the worker would not see it. The worker keeps only
+// checklist pages this way.
 import { useEffect } from 'react';
 import {
   CHANGE_EVENT,
@@ -48,6 +51,7 @@ export function OfflineSetup({
         await tellWorker({ type: 'set-owner', owner: answer.owner });
         if (!cancelled && answer.owner === owner && navigator.onLine) {
           void syncNow(owner).catch(() => null);
+          if (keep) await tellWorker({ type: 'keep-page', path: window.location.pathname });
           if (scheduleOrg === null) await tellWorker({ type: 'drop-schedule' });
           if (scheduleOrg)
             await tellWorker({
@@ -80,6 +84,6 @@ export function OfflineSetup({
       if ('serviceWorker' in navigator)
         navigator.serviceWorker.removeEventListener('message', onWorkerMessage);
     };
-  }, [owner, scheduleOrg, scheduleShownAt]);
+  }, [owner, keep, scheduleOrg, scheduleShownAt]);
   return keep ? <div hidden data-rr-offline-page={owner} /> : null;
 }
