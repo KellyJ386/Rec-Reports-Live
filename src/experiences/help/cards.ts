@@ -113,6 +113,23 @@ export const HELP_CARDS: readonly HelpCard[] = [
     ],
   },
   {
+    slug: 'my-shift-calendar',
+    title: 'See your shifts in your own calendar',
+    summary: 'Add your shifts to Google Calendar, Apple Calendar or Outlook.',
+    audience: 'staff',
+    modules: ['staff_schedule'],
+    needs: [staff('schedule')],
+    routes: ['/app/schedule/calendar'],
+    steps: [
+      'Tap "Schedule", then "My calendar".',
+      'Tap "Turn on". The address shows once, so tap "Copy" right away.',
+      'In your calendar app, choose to add a calendar from a web address, and paste it.',
+      'New and changed shifts show up by themselves, usually within a few hours.',
+      'Shared the address by mistake? Tick the box and tap "Make a new address", or use "Turn off".',
+    ],
+    note: 'Keep the address private. Anyone who has it can see when and where you work.',
+  },
+  {
     slug: 'availability',
     title: 'Tell managers when you can work',
     summary: 'Add the days and times you can or cannot work.',

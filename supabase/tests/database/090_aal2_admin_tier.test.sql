@@ -5,7 +5,7 @@
 begin;
 -- Needed by `supabase test db` (a no-op if pgTAP is already there, as in scripts/db/test-local.sh).
 create extension if not exists pgtap with schema extensions;
-select plan(566 + 18 * (select count(*)::int from pg_class c
+select plan(572 + 18 * (select count(*)::int from pg_class c
   where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p') and (c.relname = 'organizations'
     or exists (select 1 from pg_attribute a where a.attrelid = c.oid and a.attname = 'organization_id' and not a.attisdropped))));
 
@@ -615,6 +615,15 @@ select pg_temp.id('bwl_' || v.k), b.organization_id, b.location_id, b.space_id, 
 from (values ('a', 'p_staff_a1'), ('b', 'p_staff_b1')) v (k, person) join public.bookings b on b.id = pg_temp.id('bk_' || v.k);
 -- END PHASE 8 REQUESTS ROWS
 
+-- BEGIN SHIFT FEED ROWS: byte-identical in every file that uses it (020, 050, 090, 100).
+-- Staff calendar sync (20261227000100): in each organization one staff member's own shift calendar feed, turned on, with the
+-- SHA-256 of a fixed test token, written with the owner's rights (the API roles cannot write this table).
+insert into public.shift_calendar_feeds (id, organization_id, person_id, turned_on, token_hash, issued_at)
+select pg_temp.id('scf_' || v.k), pg_temp.id(v.org), pg_temp.id(v.person), true,
+       sha256(convert_to('test-shift-feed-' || v.k, 'UTF8')), now()
+from (values ('a', 'org_a', 'p_staff_a1'), ('b', 'org_b', 'p_staff_b1')) v (k, org, person);
+-- END SHIFT FEED ROWS
+
 -- BEGIN PHASE 11 ROWS: byte-identical in every file that uses it (020, 050, 090, 100).
 -- Phase 11 rows: in each organization (A1, B1) one active reading type at the main pool, one out-of-range reading of it by
 -- staff (an hour ago, with what was done), the watch's memory of one missed slot and of one missed run of the Phase 4a checklist
@@ -933,7 +942,8 @@ insert into public.person_qualifications (id, organization_id, person_id, qualif
   (pg_temp.id('pq_m'),  pg_temp.id('org_a'), pg_temp.id('p_manager_a1'), pg_temp.id('q_m2'));
 insert into public.shift_templates (id, organization_id, location_id, name) values (pg_temp.id('stpl_m'), pg_temp.id('org_a'), pg_temp.id('loc_a1'), 'Matrix template');
 insert into public.shift_template_items (id, organization_id, location_id, template_id, position_id, day_offset, start_time, duration_minutes)
-values (pg_temp.id('stpl_item_m'), pg_temp.id('org_a'), pg_temp.id('loc_a1'), pg_temp.id('stpl_m'), pg_temp.id('pos_m'), 2, time '09:00', 60);
+values (pg_temp.id('stpl_item_m'), pg_temp.id('org_a'), pg_temp.id('loc_a1'), pg_temp.id('stpl_m'), pg_temp.id('pos_m'), 2, time '09:00', 60),
+       (pg_temp.id('stpl_item_m2'), pg_temp.id('org_a'), pg_temp.id('loc_a1'), pg_temp.id('stpl_m'), pg_temp.id('pos_m'), 3, time '09:00', 60);
 insert into public.schedules (id, organization_id, location_id, week_start) values
   (pg_temp.id('sched_m1'), pg_temp.id('org_a'), pg_temp.id('loc_a1'), pg_temp.p3_week(0)),
   (pg_temp.id('sched_m2'), pg_temp.id('org_a'), pg_temp.id('loc_a1'), pg_temp.p3_week(1));
@@ -1250,7 +1260,12 @@ insert into cases values
   (248, 'readings_day',                $$(select count(*) from public.readings_day(pg_temp.id('loc_a1'), current_date))$$, '^ERR 42501$', '^[0-9]+$'),
   (249, 'missed_logs_day',             $$(select count(*) from public.missed_logs_day(pg_temp.id('loc_a1'), current_date))$$, '^ERR 42501$', '^[0-9]+$'),
   -- Staffing areas (20261226000100): clearing the space of the published shift shift_a1 (staff_schedule edit)
-  (250, 'set_shift_space',             $$public.set_shift_space(pg_temp.id('shift_a1'), null)$$, '^ERR 42501$', '^$');
+  (250, 'set_shift_space',             $$public.set_shift_space(pg_temp.id('shift_a1'), null)$$, '^ERR 42501$', '^$'),
+  -- Staffing areas on templates (20261226000200): clearing the area of a template line (staff_schedule edit)
+  (251, 'set_shift_template_item_space', $$public.set_shift_template_item_space(pg_temp.id('stpl_item_m2'), null)$$, '^ERR 42501$', '^$'),
+  -- Staff calendar sync (20261227000100): the caller's own shift feed
+  (252, 'issue_my_shift_feed',          $$public.issue_my_shift_feed(pg_temp.id('org_a'))$$, '^ERR 42501$', '^[A-Za-z0-9_-]{43}$'),
+  (253, 'turn_off_my_shift_feed',       $$public.turn_off_my_shift_feed(pg_temp.id('org_a'))$$, '^ERR 42501$', '^$');
 -- bk_mx: a booking of the lane at A1 (far future) with a charge for cust_a and a price by hand, on no invoice (owner rights).
 insert into public.bookings (id, organization_id, location_id, space_id, title, kind, start_at, end_at, created_by_person_id,
                              client_submission_id)

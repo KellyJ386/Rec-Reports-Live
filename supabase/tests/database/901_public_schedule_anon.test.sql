@@ -610,8 +610,8 @@ select results_eq($$select p.prosecdef, p.provolatile::text, has_function_privil
   'public_facility_schedule: SECURITY DEFINER, VOLATILE (it counts the rate limit), search_path empty, anon only');
 select is((select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
            where n.nspname in ('public', 'private') and has_function_privilege('anon', p.oid, 'execute')
-             and p.proname !~ '^kiosk_'), 1::bigint,
-  'it is the only function anon can execute besides the kiosk functions (slice 5e)');
+             and p.proname !~ '^kiosk_' and p.proname <> 'staff_shift_feed'), 1::bigint,
+  'it is the only function anon can execute besides the kiosk functions (slice 5e) and staff_shift_feed (20261227000100)');
 
 -- ===========================================================================
 -- An imported booking never shows its title (bookings.source = 'imported', 20261224000100)

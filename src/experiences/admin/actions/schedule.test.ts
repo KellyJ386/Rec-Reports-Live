@@ -12,6 +12,8 @@ let isAdmin = true;
 let missingCount = 0;
 let templateRows: unknown[] = [];
 
+// The staffing index reaches the shift feed service, whose anon client is server-only.
+vi.mock('server-only', () => ({}));
 vi.mock('next/cache', () => ({ revalidatePath: () => undefined }));
 vi.mock('next/navigation', () => ({
   redirect: () => {

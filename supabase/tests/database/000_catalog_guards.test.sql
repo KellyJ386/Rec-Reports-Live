@@ -265,8 +265,9 @@ select is((select coalesce(string_agg(g.sig || ' [owner ' || p.proowner::regrole
                       and p.prosecdef)
              -- Phase 8 (20261225000100): the one other function anon may call. It takes a link token, compares only its
              -- SHA-256, returns only public columns and is rate-limited per token (901). Add nothing here lightly.
-             and g.sig <> 'public_facility_schedule(text,text,uuid)'),
-  '', 'anon (and PUBLIC through it) cannot execute any function in public or private, except the kiosk functions and public_facility_schedule');
+             -- Staff calendar sync (20261227000100): the same model, one person's own shifts by that person's token (940).
+             and g.sig not in ('public_facility_schedule(text,text,uuid)', 'staff_shift_feed(text)')),
+  '', 'anon (and PUBLIC through it) cannot execute any function in public or private, except the kiosk functions, public_facility_schedule and staff_shift_feed');
 select is((select string_agg(g.sig, ', ' order by g.sig) from gf g
            where g.nspname = 'public' and g.proname in ('kiosk_roster', 'kiosk_check', 'kiosk_clock_in', 'kiosk_clock_out')
              and g.prosecdef and has_function_privilege('anon', g.oid, 'execute')
@@ -278,10 +279,10 @@ select is((select coalesce(string_agg(p.oid::regprocedure::text || ' secdef=' ||
            from pg_proc p join pg_namespace n on n.oid = p.pronamespace
            where n.nspname in ('public', 'private') and has_function_privilege('anon', p.oid, 'execute')
              and not (n.nspname = 'public' and p.proname in ('kiosk_roster', 'kiosk_check', 'kiosk_clock_in', 'kiosk_clock_out'))
-             and not (p.oid = 'public.public_facility_schedule(text, text, uuid)'::regprocedure
+             and not (p.oid in ('public.public_facility_schedule(text, text, uuid)'::regprocedure, 'public.staff_shift_feed(text)'::regprocedure)
                       and p.prosecdef and p.proconfig = array['search_path=""']
                       and not has_function_privilege('public', p.oid, 'execute'))),
-  '', 'the Phase 8 anon exception is exactly public_facility_schedule: SECURITY DEFINER, search_path empty, not through PUBLIC');
+  '', 'the Phase 8 anon exceptions are exactly public_facility_schedule and staff_shift_feed: SECURITY DEFINER, search_path empty, not through PUBLIC');
 
 select is((select coalesce(string_agg(g.nspname || '.' || g.relname, ', ' order by g.relname), '') from gt g
            join pg_class c on c.oid = g.oid, aclexplode(coalesce(c.relacl, acldefault('r', c.relowner))) a
@@ -461,7 +462,11 @@ select is((select coalesce(string_agg(sig, ', ' order by sig), '') from gf
                                  -- END PHASE 8 REQUESTS
                                  -- Staffing areas (20261226000100): staff_schedule edit at the shift's location, through
                                  -- lock_shift_for_scheduler
-                                 'set_shift_space'
+                                 'set_shift_space',
+                                 -- Staffing areas on templates (20261226000200): staff_schedule edit at the template's location
+                                 'set_shift_template_item_space',
+                                 -- Staff calendar sync (20261227000100): the caller's own feed only
+                                 'issue_my_shift_feed', 'turn_off_my_shift_feed'
                                  )),
   '', 'only the reviewed SECURITY DEFINER functions in public are callable by authenticated through /rpc (add new ones here on purpose)');
 
@@ -555,7 +560,9 @@ select is((select coalesce(string_agg(x, ', '), '') from unnest(array[
              'confirm_import_removal', 'start_import_run', 'import_schedule_status',
              -- Phase 8 requests (20261225000200)
              'request_booking', 'approve_booking_request', 'decline_booking_request', 'withdraw_booking_request',
-             'booking_request_contact', 'join_booking_waitlist', 'leave_booking_waitlist']) x
+             'booking_request_contact', 'join_booking_waitlist', 'leave_booking_waitlist',
+             -- Staff calendar sync (20261227000100)
+             'issue_my_shift_feed', 'turn_off_my_shift_feed']) x
            where not exists (select 1 from gf where gf.nspname = 'public' and gf.proname = x and gf.prosecdef)),
   '', 'the /rpc allowlist has no stale entries');
 

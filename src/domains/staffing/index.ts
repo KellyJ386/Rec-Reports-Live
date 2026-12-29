@@ -63,8 +63,17 @@ export {
   saveTemplate,
   setPersonQualification,
   setShiftSpace,
+  setTemplateItemSpace,
   updateShift,
 } from './service';
+export * from './shift-feed';
+export {
+  getMyShiftFeed,
+  issueMyShiftFeed,
+  readShiftFeed,
+  turnOffMyShiftFeed,
+} from './shift-feed-service';
+export type { MyShiftFeed, ShiftFeedRead } from './shift-feed-service';
 export type {
   AssignResult,
   AvailabilityRow,

@@ -443,6 +443,57 @@ export type Database = {
           },
         ]
       }
+      shift_calendar_feeds: {
+        Row: {
+          id: string
+          organization_id: string
+          person_id: string
+          turned_on: boolean
+          token_hash: string | null
+          issued_at: string | null
+          turned_off_at: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          person_id: string
+          turned_on?: boolean
+          token_hash?: string | null
+          issued_at?: string | null
+          turned_off_at?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          person_id?: string
+          turned_on?: boolean
+          token_hash?: string | null
+          issued_at?: string | null
+          turned_off_at?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "shift_calendar_feeds_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "shift_calendar_feeds_person_id_organization_id_fkey"
+            columns: ["person_id", "organization_id"]
+            isOneToOne: true
+            referencedRelation: "people"
+            referencedColumns: ["id", "organization_id"]
+          },
+        ]
+      }
       facility_public_links: {
         Row: {
           id: string
@@ -4603,6 +4654,7 @@ export type Database = {
           template_id: string
           position_id: string
           day_offset: number
+          space_id: string | null
           start_time: string
           duration_minutes: number
           assigned_person_id: string | null
@@ -4617,6 +4669,7 @@ export type Database = {
           template_id: string
           position_id: string
           day_offset: number
+          space_id?: string | null
           start_time: string
           duration_minutes: number
           assigned_person_id?: string | null
@@ -4631,6 +4684,7 @@ export type Database = {
           template_id?: string
           position_id?: string
           day_offset?: number
+          space_id?: string | null
           start_time?: string
           duration_minutes?: number
           assigned_person_id?: string | null
@@ -8769,6 +8823,18 @@ export type Database = {
         Args: { p_series_id: string; p_public_title: string | null }
         Returns: number
       }
+      issue_my_shift_feed: {
+        Args: { p_organization_id: string }
+        Returns: string
+      }
+      turn_off_my_shift_feed: {
+        Args: { p_organization_id: string }
+        Returns: undefined
+      }
+      staff_shift_feed: {
+        Args: { p_token: string }
+        Returns: Json
+      }
       issue_public_link: {
         Args: { p_location_id: string; p_kind: string }
         Returns: string
@@ -8988,6 +9054,10 @@ export type Database = {
       }
       set_shift_space: {
         Args: { p_shift_id: string; p_space_id: string | null }
+        Returns: undefined
+      }
+      set_shift_template_item_space: {
+        Args: { p_item_id: string; p_space_id: string | null }
         Returns: undefined
       }
       set_time_clock_settings: {

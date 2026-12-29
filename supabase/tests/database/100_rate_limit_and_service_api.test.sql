@@ -644,6 +644,15 @@ select pg_temp.id('bwl_' || v.k), b.organization_id, b.location_id, b.space_id, 
 from (values ('a', 'p_staff_a1'), ('b', 'p_staff_b1')) v (k, person) join public.bookings b on b.id = pg_temp.id('bk_' || v.k);
 -- END PHASE 8 REQUESTS ROWS
 
+-- BEGIN SHIFT FEED ROWS: byte-identical in every file that uses it (020, 050, 090, 100).
+-- Staff calendar sync (20261227000100): in each organization one staff member's own shift calendar feed, turned on, with the
+-- SHA-256 of a fixed test token, written with the owner's rights (the API roles cannot write this table).
+insert into public.shift_calendar_feeds (id, organization_id, person_id, turned_on, token_hash, issued_at)
+select pg_temp.id('scf_' || v.k), pg_temp.id(v.org), pg_temp.id(v.person), true,
+       sha256(convert_to('test-shift-feed-' || v.k, 'UTF8')), now()
+from (values ('a', 'org_a', 'p_staff_a1'), ('b', 'org_b', 'p_staff_b1')) v (k, org, person);
+-- END SHIFT FEED ROWS
+
 -- BEGIN PHASE 11 ROWS: byte-identical in every file that uses it (020, 050, 090, 100).
 -- Phase 11 rows: in each organization (A1, B1) one active reading type at the main pool, one out-of-range reading of it by
 -- staff (an hour ago, with what was done), the watch's memory of one missed slot and of one missed run of the Phase 4a checklist

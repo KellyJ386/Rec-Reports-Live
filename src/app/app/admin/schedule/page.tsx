@@ -24,6 +24,7 @@ import { listLocationPeople } from '@/experiences/schedule/people';
 import { addDays, utcToZonedLocal } from '@/lib/time';
 import { displayName } from '@/domains/identity';
 import { listSpaces } from '@/domains/resources';
+import { SpacePicker } from '@/experiences/schedule/space-picker';
 import { buildHref, firstParam } from '@/lib/paging';
 import {
   formatShiftRange,
@@ -427,36 +428,4 @@ function weekTitle(dates: readonly string[]): string {
   const first = dates[0];
   const last = dates[dates.length - 1];
   return first && last ? `${f(first)} – ${f(last)}` : '';
-}
-
-/** Where the shift works: a space of the location, or the whole location (staffing areas). */
-function SpacePicker({
-  spaces,
-  current,
-  currentName,
-}: {
-  spaces: readonly { id: string; name: string }[];
-  current: string | null;
-  currentName?: string;
-}) {
-  if (spaces.length === 0) return null;
-  const listed = !current || spaces.some((x) => x.id === current);
-  return (
-    <p>
-      <label>
-        Area{' '}
-        <select name="space_id" defaultValue={current ?? ''}>
-          <option value="">Whole location</option>
-          {!listed && current ? (
-            <option value={current}>{currentName ?? 'Archived space'}</option>
-          ) : null}
-          {spaces.map((x) => (
-            <option key={x.id} value={x.id}>
-              {x.name}
-            </option>
-          ))}
-        </select>
-      </label>
-    </p>
-  );
 }

@@ -112,6 +112,12 @@ export const shiftSpaceSchema = z.strictObject({
 });
 export type ShiftSpace = z.infer<typeof shiftSpaceSchema>;
 
+export const templateItemSpaceSchema = z.strictObject({
+  item_id: z.uuid(),
+  space_id: z.uuid().nullable(),
+});
+export type TemplateItemSpace = z.infer<typeof templateItemSpaceSchema>;
+
 export const shiftAssignSchema = z.strictObject({
   shift_id: z.uuid(),
   person_id: z.uuid().nullable(),

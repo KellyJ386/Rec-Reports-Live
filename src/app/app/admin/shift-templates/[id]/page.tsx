@@ -7,11 +7,14 @@ import {
   archiveTemplateAction,
   removeTemplateItemAction,
   saveTemplateAction,
+  setTemplateItemSpaceAction,
 } from '@/experiences/admin/actions/schedule';
 import { ConfirmAction } from '@/experiences/admin/confirm-action';
 import { ArchivedMark, ErrorMessage } from '@/experiences/admin/ui';
 import { loadNames, nameOf } from '@/experiences/schedule/lookups';
 import { listLocationPeople } from '@/experiences/schedule/people';
+import { SpacePicker } from '@/experiences/schedule/space-picker';
+import { listSpaces } from '@/domains/resources';
 import { displayName } from '@/domains/identity';
 import { WEEK_START_OPTIONS, formatClock, toTimeInput } from '@/lib/time';
 import { getOrganizationSettings } from '@/domains/organizations';
@@ -27,11 +30,15 @@ export default async function TemplatePage({ params }: { params: Promise<{ id: s
   if (!template.ok) return <ErrorMessage message={template.message} />;
   if (!template.data) notFound();
   const t = template.data;
-  const [items, positions, people] = await Promise.all([
+  const [items, positions, people, spacesRes] = await Promise.all([
     listTemplateItems(orgId, t.id),
     listPositions(orgId, { locationId: t.location_id }),
     listLocationPeople(orgId, t.location_id),
+    listSpaces(orgId, t.location_id),
   ]);
+  const allSpaces = spacesRes.ok ? spacesRes.data : [];
+  const spaces = allSpaces.filter((x) => !x.archived_at);
+  const spaceName = new Map(allSpaces.map((x) => [x.id, x.name]));
   const rows = items.ok ? items.data : [];
   const names = await loadNames(
     orgId,
@@ -89,8 +96,21 @@ export default async function TemplatePage({ params }: { params: Promise<{ id: s
               {weekly ? `${dayName(r.day_offset)}, ` : ''}
               {formatClock(r.start_time)} for {r.duration_minutes} minutes.{' '}
               {posName.get(r.position_id) ?? 'Position'}.{' '}
-              {r.assigned_person_id ? nameOf(names, r.assigned_person_id) : 'Open'}.
+              {r.assigned_person_id ? nameOf(names, r.assigned_person_id) : 'Open'}.{' '}
+              {r.space_id ? (spaceName.get(r.space_id) ?? 'Archived space') : 'Whole location'}.
             </p>
+            {spaces.length > 0 ? (
+              <ActionForm action={setTemplateItemSpaceAction} submitLabel="Save area">
+                <input type="hidden" name="item_id" value={r.id} />
+                <input type="hidden" name="template_id" value={t.id} />
+                <input type="hidden" name="location_id" value={t.location_id} />
+                <SpacePicker
+                  spaces={spaces}
+                  current={r.space_id}
+                  currentName={r.space_id ? spaceName.get(r.space_id) : undefined}
+                />
+              </ActionForm>
+            ) : null}
             <ActionForm action={removeTemplateItemAction} submitLabel="Remove">
               <input type="hidden" name="item_id" value={r.id} />
               <input type="hidden" name="template_id" value={t.id} />
@@ -169,6 +189,7 @@ export default async function TemplatePage({ params }: { params: Promise<{ id: s
             </select>
           </label>
         </p>
+        <SpacePicker spaces={spaces} current={null} />
         <p>
           <label>
             Note (optional) <input name="notes" maxLength={1000} />

@@ -69,6 +69,8 @@ export type PeopleQuery = {
   /** Search words from searchWords(): each must match a name, email or employee number. */
   words: string[];
   locationId?: string;
+  /** With locationId: also people whose role covers the whole organization (they can work there too). */
+  includeOrgScope?: boolean;
   status: 'active' | 'archived' | 'all';
 };
 
@@ -92,12 +94,20 @@ export async function listPeople(
 
   if (query.locationId) {
     const locationId = query.locationId;
+    // It goes into a PostgREST filter string below: only a real id.
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(locationId)) {
+      return ok({ rows: [], total: 0, page: 1, pageSize: 25 });
+    }
     const res = await fetchClampedPage(query.page, (from, to) => {
       let q = supabase
         .from('people')
         .select(`${PERSON_COLUMNS}, role_assignments!inner(location_id)`, { count: 'exact' })
-        .eq('organization_id', orgId)
-        .eq('role_assignments.location_id', locationId);
+        .eq('organization_id', orgId);
+      q = query.includeOrgScope
+        ? q.or(`location_id.eq.${locationId},location_id.is.null`, {
+            referencedTable: 'role_assignments',
+          })
+        : q.eq('role_assignments.location_id', locationId);
       if (query.status === 'active') q = q.is('archived_at', null);
       if (query.status === 'archived') q = q.not('archived_at', 'is', null);
       for (const w of query.words) q = q.or(wordFilter(w));

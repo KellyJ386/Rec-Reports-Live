@@ -6,7 +6,7 @@
 begin;
 -- Needed by `supabase test db` (a no-op if pgTAP is already there, as in scripts/db/test-local.sh).
 create extension if not exists pgtap with schema extensions;
-select plan(46 + 30 * (select count(*)::int from pg_class c
+select plan(48 + 30 * (select count(*)::int from pg_class c
   where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p') and (c.relname = 'organizations'
     or exists (select 1 from pg_attribute a where a.attrelid = c.oid and a.attname = 'organization_id' and not a.attisdropped)))
   + (select count(*)::int from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p')));
@@ -617,6 +617,15 @@ select pg_temp.id('bwl_' || v.k), b.organization_id, b.location_id, b.space_id, 
 from (values ('a', 'p_staff_a1'), ('b', 'p_staff_b1')) v (k, person) join public.bookings b on b.id = pg_temp.id('bk_' || v.k);
 -- END PHASE 8 REQUESTS ROWS
 
+-- BEGIN SHIFT FEED ROWS: byte-identical in every file that uses it (020, 050, 090, 100).
+-- Staff calendar sync (20261227000100): in each organization one staff member's own shift calendar feed, turned on, with the
+-- SHA-256 of a fixed test token, written with the owner's rights (the API roles cannot write this table).
+insert into public.shift_calendar_feeds (id, organization_id, person_id, turned_on, token_hash, issued_at)
+select pg_temp.id('scf_' || v.k), pg_temp.id(v.org), pg_temp.id(v.person), true,
+       sha256(convert_to('test-shift-feed-' || v.k, 'UTF8')), now()
+from (values ('a', 'org_a', 'p_staff_a1'), ('b', 'org_b', 'p_staff_b1')) v (k, org, person);
+-- END SHIFT FEED ROWS
+
 -- BEGIN PHASE 11 ROWS: byte-identical in every file that uses it (020, 050, 090, 100).
 -- Phase 11 rows: in each organization (A1, B1) one active reading type at the main pool, one out-of-range reading of it by
 -- staff (an hour ago, with what was done), the watch's memory of one missed slot and of one missed run of the Phase 4a checklist
@@ -649,7 +658,7 @@ from (values ('a', 'p_staff_a1'), ('b', 'p_staff_b1')) v (k, person) join public
 -- No role of the organization (not even an organization admin) and no platform admin can.
 create temp view private_tt as
   select t.relname from (values ('messages'), ('message_recipients'), ('notifications'), ('notification_deliveries'),
-                                ('push_subscriptions'), ('notification_preferences')) t (relname);
+                                ('push_subscriptions'), ('notification_preferences'), ('shift_calendar_feeds')) t (relname);
 grant select on private_tt to public;
 
 -- Tenant tables, readable by every role through a temp view.
@@ -809,7 +818,7 @@ select is(pg_temp.cnt(t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_b'))), 
 select pg_temp.act_as('u_locadmin_a1');
 select is(pg_temp.cnt(t.relname, pg_temp.orgf(t.relname, pg_temp.id('org_a'))), 0::bigint, 'location admin A1 reads no org A rows in ' || t.relname || ' (private by design)') from pg_temp.private_tt t order by t.relname;
 select pg_temp.act_as('u_staff_a1');
-select cmp_ok(pg_temp.cnt(t, 'true'), '=', 1::bigint, 'staff A1 reads their own row in ' || t) from (values ('messages'),('message_recipients'),('notifications'),('notification_deliveries'),('push_subscriptions'),('notification_preferences')) v (t) order by t;
+select cmp_ok(pg_temp.cnt(t, 'true'), '=', 1::bigint, 'staff A1 reads their own row in ' || t) from (values ('messages'),('message_recipients'),('notifications'),('notification_deliveries'),('push_subscriptions'),('notification_preferences'),('shift_calendar_feeds')) v (t) order by t;
 select pg_temp.act_as('u_manager_a1');
 select is(pg_temp.cnt('messages'), 1::bigint, 'manager A1 reads the message they received');
 select is(pg_temp.cnt('message_recipients'), 1::bigint, 'manager A1 reads their own recipient row');
