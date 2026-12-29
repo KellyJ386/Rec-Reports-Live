@@ -45,6 +45,7 @@ const TRIGGER_MESSAGES: ReadonlyArray<readonly [string, string]> = [
   ['invalid days', 'Choose 0 to 366 days.'],
   ['enter a title (1 to 200 characters)', 'Enter a title (1 to 200 characters).'],
   ['the description is at most 2000 characters', 'The description is at most 2000 characters.'],
+  ['unknown payroll file', 'Choose what each line of the file is.'],
   ['choose who can see it', 'Choose who can see it.'],
   [
     'this organization has 5000 documents already',

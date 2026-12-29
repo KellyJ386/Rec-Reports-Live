@@ -42,6 +42,8 @@ Build order stays: infrastructure and working features first on plain standard c
 
 Phase 7 status (Dec 22, 2026): retention with archive before purge, legal hold, audit log retention, certification expiry, documents with versions and expiry reminders, reports with CSV, Excel and PDF exports, and the report emails are built (migrations `20261222000100` to `000700`, and `20261224900100_records_rewire`, which restates the functions it shares with the timesheets, billing and schedule import lanes as their union; `docs/plans/phase-7-records.md`), with the app checks and database tests passing in CI. They are on the hosted project (checked Dec 22, 2026), and the Phase 7 gate has not been run. Timesheets and payroll export belong to another thread.
 
+The payroll file (CSV or Excel for a payroll company) was the last Phase 7 build item; it is built (Dec 27, 2026, migration `20261227000200`).
+
 Phase 10 status (Dec 22, 2026): the import engine, the calendar-feed reader, file upload and the DaySmart reader are built and on the hosted project (`docs/plans/schedule-imports.md`). Two of the three gate checks pass in the database tests: a second sync changes nothing, and an incomplete read removes nothing. The third, one real DaySmart account, waits on an account from Kelly. ACTIVE Net is not built: it needs the customer's paid API license.
 
 Phase 8 status (Dec 27, 2026): the last piece, staff calendar sync (each person's own shifts as a private calendar feed), is built (migration `20261227000100`), so every Phase 8 item is built.

@@ -12,6 +12,7 @@ import {
   getPayrollReport,
   idSchema,
   localDateOf,
+  payrollHours,
   periodLabel,
   personLabel,
   shortDate,
@@ -57,6 +58,7 @@ export default async function PayrollPage({
   const rows = report.ok ? report.data : [];
   const sum = (pick: (r: (typeof rows)[number]) => number) => rows.reduce((t, r) => t + pick(r), 0);
   const notApproved = rows.filter((r) => r.status !== 'approved').length;
+  const noNumber = rows.filter((r) => !r.employee_number?.trim()).length;
   const choices = [
     ...(orgWide ? [{ id: 'all', name: 'All locations' }] : []),
     ...places.map((p) => ({ id: p.id, name: p.name })),
@@ -109,6 +111,53 @@ export default async function PayrollPage({
           />
         </div>
         <PrintButton />
+        {rows.length > 0 ? (
+          <form
+            method="get"
+            action="/app/admin/time/payroll/file"
+            className="card p-4"
+            style={{ marginTop: '1rem' }}
+          >
+            <h2>File for payroll</h2>
+            <input type="hidden" name="location" value={current} />
+            <input type="hidden" name="period" value={selected.starts_on} />
+            <p>
+              <label>
+                Each line is{' '}
+                <select name="layout" defaultValue="people">
+                  <option value="people">one person, with regular and overtime hours</option>
+                  <option value="pay_codes">one pay code (REG or OT) for a person</option>
+                </select>
+              </label>
+            </p>
+            <p>
+              <label>
+                File type{' '}
+                <select name="format" defaultValue="csv">
+                  <option value="csv">CSV</option>
+                  <option value="xlsx">Excel</option>
+                </select>
+              </label>
+            </p>
+            {notApproved > 0 ? (
+              <p>
+                <label>
+                  <input type="checkbox" name="unapproved" value="yes" /> Include hours that are not
+                  approved yet (left out otherwise)
+                </label>
+              </p>
+            ) : null}
+            {noNumber > 0 ? (
+              <p role="status">
+                {noNumber} {noNumber === 1 ? 'line has' : 'lines have'} no employee number. Most
+                payroll companies match people by it. Add it on the person&apos;s page.
+              </p>
+            ) : null}
+            <button type="submit" className="btn btn-secondary">
+              Download file
+            </button>
+          </form>
+        ) : null}
       </div>
 
       <section aria-labelledby="payroll-title">
@@ -161,7 +210,7 @@ export default async function PayrollPage({
                     {wantsAll ? <td>{r.location_name}</td> : null}
                     <td>{personLabel(r)}</td>
                     <td>{r.employee_number ?? ''}</td>
-                    <td className="num">{decimalHours(r.regular_minutes)}</td>
+                    <td className="num">{payrollHours(r).regular}</td>
                     <td className="num">{decimalHours(r.overtime_minutes)}</td>
                     <td className="num">{decimalHours(r.break_minutes)}</td>
                     <td className="num">{decimalHours(r.worked_minutes)}</td>

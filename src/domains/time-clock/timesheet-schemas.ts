@@ -61,6 +61,42 @@ export const payrollQuerySchema = z.strictObject({
 });
 export type PayrollQuery = z.infer<typeof payrollQuerySchema>;
 
+export const PAYROLL_LAYOUTS = ['people', 'pay_codes'] as const;
+export type PayrollLayout = (typeof PAYROLL_LAYOUTS)[number];
+export const PAYROLL_FORMATS = ['csv', 'xlsx'] as const;
+export type PayrollFormat = (typeof PAYROLL_FORMATS)[number];
+
+/** The payroll file: the report's place and period, how the lines are laid out, and the file type. */
+export const payrollFileQuerySchema = payrollQuerySchema.extend({
+  layout: z.enum(PAYROLL_LAYOUTS, 'Choose what each line is'),
+  format: z.enum(PAYROLL_FORMATS, 'Choose CSV or Excel'),
+  /** Hours that are not approved are left out unless this is ticked. */
+  include_unapproved: z.boolean(),
+});
+export type PayrollFileQuery = z.infer<typeof payrollFileQuerySchema>;
+
+/** What payroll_export answers. Any other key is dropped. */
+export const payrollFileSchema = z.object({
+  period_start: z.string(),
+  period_end: z.string(),
+  location_name: z.string().nullable(),
+  left_out: z.number().int(),
+  rows: z.array(
+    z.object({
+      location_name: z.string(),
+      first_name: z.string().nullable(),
+      last_name: z.string().nullable(),
+      employee_number: z.string().nullable(),
+      regular_minutes: z.number().int(),
+      overtime_minutes: z.number().int(),
+      worked_minutes: z.number().int(),
+      status: z.enum(['open', 'confirmed', 'approved']),
+      open_punches: z.number().int(),
+    }),
+  ),
+});
+export type PayrollFile = z.infer<typeof payrollFileSchema>;
+
 // ---- Settings ---------------------------------------------------------------------------------
 
 export const timeClockSettingsSchema = z

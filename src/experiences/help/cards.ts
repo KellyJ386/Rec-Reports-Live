@@ -616,6 +616,23 @@ export const HELP_CARDS: readonly HelpCard[] = [
     note: 'You cannot fix or add your own punches. Ask another manager.',
   },
   {
+    slug: 'payroll-file',
+    title: 'Get hours ready for payroll',
+    summary: 'Print the hours of a pay period, or download a file for your payroll company.',
+    audience: 'manager',
+    modules: ['time_clock'],
+    needs: [admin('canTimeClock')],
+    routes: ['/app/admin/time/payroll'],
+    steps: [
+      'Open "Admin", then "Time clock". Open "Payroll" and pick the pay period.',
+      'Lines marked "Not approved" can still change. Approve them under "Timesheets" first.',
+      'For paper, tap "Print".',
+      'For a file, go to "File for payroll". Pick what "Each line is" and the "File type".',
+      'Tap "Download file" and load it at your payroll company.',
+    ],
+    note: 'The file holds names and hours, so keep it private. Each download is recorded.',
+  },
+  {
     slug: 'invoices-and-payments',
     title: 'Make invoices and record payments',
     summary: 'Bill a customer for bookings and record what they paid.',

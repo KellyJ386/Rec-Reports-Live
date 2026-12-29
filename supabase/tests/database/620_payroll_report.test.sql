@@ -5,7 +5,7 @@
 begin;
 -- Needed by `supabase test db` (a no-op if pgTAP is already there, as in scripts/db/test-local.sh).
 create extension if not exists pgtap with schema extensions;
-select plan(28);
+select plan(47);
 
 
 
@@ -510,6 +510,55 @@ select is(pg_temp.v($$(select count(*) from public.payroll_report(pg_temp.id('or
 select pg_temp.act_as('service_role');
 select is(pg_temp.v($$(select count(*) from public.payroll_report(pg_temp.id('org_a'), null, date '2026-11-08'))$$),
   'ERR 42501 not signed in', 'the server key without a user is refused');
+
+-- ===========================================================================
+-- payroll_export (20261227000200): the same rows as a file, unapproved hours left out, every file audited
+-- ===========================================================================
+select pg_temp.act_as('postgres');
+create function pg_temp.pe(p_loc text, p_unapproved boolean default false, p_layout text default 'people', p_format text default 'csv',
+                           p_org text default 'org_a', p_start date default date '2026-11-08') returns text language sql volatile as $f$
+  select pg_temp.v(format('public.payroll_export(%L, %L, %L, %L, %L, %L)', pg_temp.id(p_org),
+                          case when p_loc is not null then pg_temp.id(p_loc) end, p_start, p_layout, p_format, p_unapproved)) $f$;
+grant execute on function pg_temp.pe(text, boolean, text, text, text, date) to public;
+create function pg_temp.exports() returns bigint language sql stable security definer set search_path = '' as $f$
+  select count(*) from public.audit_log a where a.action = 'view' and a.new_row ->> 'report' = 'payroll' $f$;
+grant execute on function pg_temp.exports() to public;
+
+select pg_temp.act_as('u_orgadmin_a');
+create temp table pe_got as select pg_temp.pe(null)::jsonb as j;
+select is((select string_agg(x ->> 'first_name' || '/' || (x ->> 'location_name') || '/' || (x ->> 'employee_number') || '/'
+                             || (x ->> 'regular_minutes') || '/' || (x ->> 'overtime_minutes') || '/' || (x ->> 'status'), ',')
+           from pe_got, jsonb_array_elements(j -> 'rows') x), 'Sam/A1 Arena/E-100/510/450/approved',
+  'only approved hours go in the file, from the frozen snapshot');
+select is((select j ->> 'left_out' || ' ' || (j ->> 'period_start') || ' ' || (j ->> 'period_end') from pe_got), '2 2026-11-08 2026-11-21',
+  'it says how many lines were left out, and the period');
+select is((select string_agg(k, ',' order by k collate "C") from pe_got, jsonb_object_keys(j -> 'rows' -> 0) k),
+  'employee_number,first_name,last_name,location_name,open_punches,overtime_minutes,regular_minutes,status,worked_minutes', 'no id and no approver in a row');
+select is(jsonb_array_length(pg_temp.pe(null, true)::jsonb -> 'rows'), 3, 'asked for, the lines that are not approved are in it');
+select is(pg_temp.pe('loc_a2')::jsonb ->> 'location_name', 'A2 Centre', 'one location: its name');
+select is(pg_temp.exports(), 3::bigint, 'each file wrote one audit row');
+select pg_temp.act_as('postgres');
+select is((select new_row - 'include_unapproved' from public.audit_log a where a.new_row ->> 'report' = 'payroll' order by a.id limit 1),
+  '{"exported": "csv", "report": "payroll", "layout": "people", "from": "2026-11-08", "rows": 1, "left_out": 2}'::jsonb,
+  'the audit row holds the period and counts, no name and no hours');
+select is((select actor_person_id from public.audit_log a where a.new_row ->> 'report' = 'payroll' order by a.id limit 1), pg_temp.id('p_orgadmin_a'), 'and who took it');
+select pg_temp.act_as('u_orgadmin_a');
+select is(pg_temp.pe('loc_a1', p_layout => 'other'), 'ERR 22023 unknown payroll file', 'an unknown layout is refused');
+select is(pg_temp.pe('loc_a1', p_format => 'pdf'), 'ERR 22023 unknown file type', 'an unknown file type is refused');
+select is(pg_temp.pe('loc_a1', p_start => date '2026-11-09'), 'ERR 22023 that is not the start of a pay period', 'the period must start a pay period');
+select is(pg_temp.pe('loc_b1'), 'ERR 42501 not allowed', 'a location of another organization is refused');
+select is(pg_temp.pe(null, p_org => 'org_b'), 'ERR 42501 not allowed', 'and another organization');
+select pg_temp.act_as('u_orgadmin_a', 'aal1');
+select is(pg_temp.pe(null), 'ERR 42501 not allowed', 'the organization admin at aal1 gets no file');
+select pg_temp.act_as('u_manager_a1');
+select is(pg_temp.pe(null), 'ERR 42501 not allowed', 'a manager without organization scope gets no file for every location');
+select pg_temp.act_as('u_staff_a1');
+select is(pg_temp.pe('loc_a1'), 'ERR 42501 not allowed', 'staff get no payroll file');
+select pg_temp.act_as('anon');
+select is(pg_temp.pe('loc_a1'), 'ERR 42501 permission denied for function payroll_export', 'anon cannot call it');
+select pg_temp.act_as('service_role');
+select is(pg_temp.pe('loc_a1'), 'ERR 42501 not signed in', 'the server key without a user is refused');
+select is(pg_temp.exports(), 3::bigint, 'no refused call wrote an audit row');
 
 select pg_temp.act_as('postgres');
 select * from finish();

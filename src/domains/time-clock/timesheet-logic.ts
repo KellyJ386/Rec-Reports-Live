@@ -27,6 +27,21 @@ export function decimalHours(minutes: number): string {
   return (Math.round((m / 60) * 100) / 100).toFixed(2);
 }
 
+/**
+ * Regular, overtime and total hours of one payroll line, two places, that always add up: the total
+ * and the overtime are rounded, the regular hours are the difference. Used by the printout and the
+ * payroll file, so the two agree.
+ */
+export function payrollHours(r: { worked_minutes: number; overtime_minutes: number }): {
+  regular: string;
+  overtime: string;
+  total: string;
+} {
+  const total = decimalHours(r.worked_minutes);
+  const overtime = decimalHours(r.overtime_minutes);
+  return { regular: (Number(total) - Number(overtime)).toFixed(2), overtime, total };
+}
+
 /** Hours typed in a settings form ("40", "37.5") to whole minutes; blank is null (no overtime); NaN if not a number. */
 export function parseHoursToMinutes(text: string): number | null {
   const t = text.trim();

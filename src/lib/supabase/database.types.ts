@@ -8823,6 +8823,17 @@ export type Database = {
         Args: { p_series_id: string; p_public_title: string | null }
         Returns: number
       }
+      payroll_export: {
+        Args: {
+          p_organization_id: string
+          p_location_id: string | null
+          p_period_start: string
+          p_layout: string
+          p_format: string
+          p_include_unapproved?: boolean
+        }
+        Returns: Json
+      }
       issue_my_shift_feed: {
         Args: { p_organization_id: string }
         Returns: string

@@ -21,10 +21,13 @@ import {
   type TimesheetPunchRow,
   type TimesheetSummaryRow,
 } from './rpc';
+import { payrollFileSchema } from './timesheet-schemas';
 import type {
   ApproveMany,
   CreateKiosk,
   LocationSettingsInput,
+  PayrollFile,
+  PayrollFileQuery,
   PayrollQuery,
   PeriodQuery,
   PersonPeriod,
@@ -191,6 +194,25 @@ export async function getPayrollReport(
     p_period_start: q.period_start,
   });
   return done(r.error, rowsOf<PayrollRow>(r.data));
+}
+
+/** The rows of a payroll file. The database writes the audit row in the same call. */
+export async function getPayrollFile(
+  orgId: string,
+  q: PayrollFileQuery,
+): Promise<Result<PayrollFile>> {
+  const supabase = await createClient();
+  const r = await callRpc(supabase, 'payroll_export', {
+    p_organization_id: orgId,
+    p_location_id: q.location_id,
+    p_period_start: q.period_start,
+    p_layout: q.layout,
+    p_format: q.format,
+    p_include_unapproved: q.include_unapproved,
+  });
+  if (r.error) return failure(r.error);
+  const parsed = payrollFileSchema.safeParse(r.data);
+  return parsed.success ? ok(parsed.data) : failure(null);
 }
 
 // ---- PINs -------------------------------------------------------------------------------------
