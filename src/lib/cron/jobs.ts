@@ -5,7 +5,7 @@ import 'server-only';
 // Only src/app/api/cron/** routes may import this file.
 import { randomUUID } from 'node:crypto';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { getDeliveryEnv, getSiteUrl } from '@/lib/env';
+import { getDeliveryEnv, getRinkReportsUrl, getSiteUrl } from '@/lib/env';
 import {
   buildHandlerRegistry,
   createOutboxPort,
@@ -45,6 +45,12 @@ import { createTimeClockHandlers, createTimeClockPort } from '@/domains/time-clo
 import { createReminderHandlers, createRemindersPort } from '@/domains/reminders';
 import { createReadingsHandlers, createReadingsPort } from '@/domains/readings';
 import {
+  createRinkAlertHandlers,
+  createRinkLinkPort,
+  pollRinkLinks,
+  rinkClient,
+} from '@/domains/rink-link';
+import {
   createAuditDestructionHandlers,
   createAuditDestructionPort,
   createRetentionPort,
@@ -74,6 +80,7 @@ import {
   REMINDER_SWEEP_LIMIT,
   REPORT_EMAIL_SWEEP_LIMIT,
   READINGS_SWEEP_LIMIT,
+  RINK_LINK_POLL_LIMIT,
   SOFT_BUDGET_MS,
   TIME_CLOCK_SWEEP_LIMIT,
   UNCOVERED_WITHIN_HOURS,
@@ -119,6 +126,7 @@ export async function runDrainOutbox(): Promise<CronSummary> {
       ...createImportHandlers({ imports: createImportAlertPort(client), notifier }),
       ...createReadingsHandlers({ readings: createReadingsPort(client), notifier }),
       ...createReminderHandlers({ reminders: createRemindersPort(client), notifier }),
+      ...createRinkAlertHandlers({ rink: createRinkLinkPort(client), notifier }),
     ],
   });
   const summary = await drainOutbox(createOutboxPort(client), registry, {
@@ -298,4 +306,19 @@ export async function runBilling(): Promise<CronSummary> {
 export async function runReadings(): Promise<CronSummary> {
   const emitted = await createReadingsPort(createAdminClient()).flagMissed(READINGS_SWEEP_LIMIT);
   return { emitted };
+}
+
+/**
+ * The RinkReports add-on poll (ADR-0010): every 5 minutes, asks RinkReports about each link that is
+ * due, passes on the sessions to end, and records counts and new alerts (the drain turns those into
+ * work orders and notifications). Does nothing while RINKREPORTS_URL is not set.
+ */
+export async function runRinkLink(): Promise<CronSummary> {
+  if (!getRinkReportsUrl()) return { skipped: true };
+  return pollRinkLinks({
+    rink: createRinkLinkPort(createAdminClient()),
+    client: rinkClient(),
+    limit: RINK_LINK_POLL_LIMIT,
+    deadline: Date.now() + SOFT_BUDGET_MS,
+  });
 }

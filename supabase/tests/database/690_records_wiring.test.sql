@@ -337,8 +337,8 @@ end $f$;
 select pg_temp.set_secret('rec_reports_app_url', 'https://rec.example.com');
 select pg_temp.set_secret('rec_reports_cron_secret', repeat('s', 40));
 
-select matches(private.install_job_schedule(), '^scheduled 14 jobs: ', 'the installer schedules fourteen jobs (with billing, schedule imports and readings)');
-select is((select count(*)::int from cron.job), 14, 'and leaves exactly fourteen');
+select matches(private.install_job_schedule(), '^scheduled 15 jobs: ', 'the installer schedules fifteen jobs (with billing, schedule imports, readings and the rink link)');
+select is((select count(*)::int from cron.job), 15, 'and leaves exactly fifteen');
 select is((select schedule from cron.job where jobname = 'rec-reports-retention'), '23 7 * * *',
   'rec-reports-retention runs nightly at 07:23 UTC');
 select is((select schedule from cron.job where jobname = 'rec-reports-records'), '30 10 * * *',

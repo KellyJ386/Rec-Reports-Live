@@ -1,6 +1,6 @@
 // Architecture guard (slice 5e, Phase 8): the cookie-less anon client is for the shared kiosk and
 // the public schedule views only. Only src/app/kiosk/**, the kiosk service and the public schedule
-// service (and, since 20261227000100, the staff shift feed service) may import it, nothing may reach it dynamically or
+// service (and, since 20261227000100, the staff shift feed service; since 20261228000100, the RinkReports pass swap) may import it, nothing may reach it dynamically or
 // re-export it, it never touches the service-role key, and the PIN and device token are never
 // written to a log, storage or a URL in the kiosk files.
 import { describe, expect, it } from 'vitest';
@@ -29,11 +29,13 @@ describe('anon client usage', () => {
       f === 'domains/time-clock/kiosk-service.ts' ||
       f === 'domains/scheduling/public-service.ts' ||
       f === 'domains/staffing/shift-feed-service.ts' ||
+      f === 'domains/rink-link/swap-service.ts' ||
       f.startsWith('app/kiosk/');
     expect(importers.filter((f) => !allowed(f))).toEqual([]);
     expect(importers).toContain('domains/scheduling/public-service.ts');
     expect(importers).toContain('domains/staffing/shift-feed-service.ts');
     expect(importers).toContain('domains/time-clock/kiosk-service.ts');
+    expect(importers).toContain('domains/rink-link/swap-service.ts');
   });
 
   it('is not imported dynamically or re-exported', () => {

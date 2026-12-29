@@ -76,3 +76,6 @@ export const READINGS_SWEEP_LIMIT = 500;
 
 /** Waiting tasks given to whoever is on shift per run (the database allows 1 to 5000). */
 export const ON_SHIFT_SWEEP_LIMIT = 300;
+
+/** RinkReports links asked per run of /api/cron/rink-link (each call waits at most 8 seconds). */
+export const RINK_LINK_POLL_LIMIT = 50;

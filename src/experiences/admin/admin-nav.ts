@@ -162,6 +162,11 @@ export function adminNavGroups(a: Flags): AdminNavGroup[] {
           label: 'Documents',
           icon: 'document',
         }),
+        ...pick(a.canRinkLink, {
+          href: '/app/admin/rink',
+          label: 'RinkReports',
+          icon: 'chart',
+        }),
         ...pick(a.canBilling, {
           href: '/app/admin/billing',
           label: 'Billing',

@@ -1,6 +1,6 @@
 # ADR-0010: How the RinkReports add-on connects
 
-Status: **Proposed** (Dec 27, 2026). Waiting for Kelly's yes. No code is written before it. Carries out ADR-0008 items 2 to 4 (roadmap Phase 12), and amends items 3 and 4 and its "read-only connection" consequence: section 5 adds alerts, and section 2 adds a pass check into Rec Reports and a message that ends sessions.
+Status: **Accepted** (Kelly, Dec 29, 2026; proposed Dec 27). Kelly said yes to 1, 2 and 3 below and set the price (4). The Rec Reports half is built (migration `20261228000100_rink_link`, contract in `docs/plans/rink-link.md`); the RinkReports Pro half waits for Kelly's go. Carries out ADR-0008 items 2 to 4 (roadmap Phase 12), and amends items 3 and 4 and its "read-only connection" consequence: section 5 adds alerts, and section 2 adds a pass check into Rec Reports and a message that ends sessions.
 
 ## Context
 
@@ -108,6 +108,8 @@ To check on an iPhone and an Android phone, first of all: Rec Reports added to t
 2. **Sign-in (section 2).** Recommended: the one-time pass.
 3. **Changing RinkReports Pro.** The add-on needs new work there. Recommended: build the Rec Reports half first, then the RinkReports half when you say so.
 4. **The price of the add-on.** Not needed to build; needed before a customer can turn it on.
+
+Kelly's answers (Dec 29, 2026): 1 yes ("If it is going to be connected to rec reports, then yes, it should"), 2 yes, 3 yes, 4 **$599, negotiable**. The billing period and whether the price is per facility or per customer are still open.
 
 ## Sources
 

@@ -5,7 +5,7 @@
 begin;
 -- Needed by `supabase test db` (a no-op if pgTAP is already there, as in scripts/db/test-local.sh).
 create extension if not exists pgtap with schema extensions;
-select plan(613);
+select plan(638);
 
 -- Independent of supabase/seed.sql: clear the mock Phase 2 business rows a seeded database may hold, so counts below see only this file's rows.
 -- Triggers are skipped (replica role) so neither the audit log nor the append-only guards see the cleanup; children go first.
@@ -707,6 +707,29 @@ select pg_temp.id('remrun_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_te
 from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
 -- END PHASE 15 ROWS
 
+-- BEGIN RINK LINK ROWS: byte-identical in every file that uses it (020, 050, 090, 100).
+-- RinkReports add-on (20261228000100): in each organization (A1, B1) the add-on allowed, an active link with its two secrets
+-- and its health row, the latest counts and one alert, written with the owner's rights.
+insert into public.rink_addon_grants (organization_id, allowed, allowed_at)
+select pg_temp.id(v.org), true, now() from (values ('org_a'), ('org_b')) v (org);
+insert into public.rink_links (id, organization_id, location_id, state, rink_ref, rink_name, rink_confirmed_at)
+select pg_temp.id('rl_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), 'active', 'rink-' || v.k, 'Main rink ' || v.k, now()
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+insert into private.rink_link_secrets (link_id, organization_id, send_secret, check_hash)
+select pg_temp.id('rl_' || v.k), pg_temp.id(v.org), rpad('send_' || v.k, 43, 'x'),
+       pg_catalog.sha256(convert_to(rpad('check_' || v.k, 43, 'y'), 'UTF8'))
+from (values ('a', 'org_a'), ('b', 'org_b')) v (k, org);
+insert into private.rink_link_health (link_id, organization_id, last_answer_at)
+select pg_temp.id('rl_' || v.k), pg_temp.id(v.org), now() from (values ('a', 'org_a'), ('b', 'org_b')) v (k, org);
+insert into public.rink_link_counts (link_id, organization_id, location_id, module, needs_attention, missed_logs)
+select pg_temp.id('rl_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), 'refrigeration', 2, 1
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+insert into public.rink_alerts (id, organization_id, location_id, link_id, remote_id, kind, module, tile, occurred_at)
+select pg_temp.id('ra_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('rl_' || v.k), 'alert-' || v.k, 'log_missed',
+       'ice_depth', 'ice_depth', now() - interval '10 minutes'
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+-- END RINK LINK ROWS
+
 
 create function pg_temp.val(p_expr text) returns text language plpgsql as $$
 declare v text;
@@ -1083,7 +1106,14 @@ insert into svc_calls values
   (83, 'worker_reminder_for_event',     $$(select count(*) from public.worker_reminder_for_event(pg_temp.id('ev_rem')))$$, true),
   (84, 'worker_reminder_recipients',    $$(select count(*) from public.worker_reminder_recipients(pg_temp.id('ev_rem')))$$, true),
   -- 20261227000700: waiting tasks go to whoever is on shift
-  (85, 'give_on_shift_tasks',           $$public.give_on_shift_tasks(1)$$, false);
+  (85, 'give_on_shift_tasks',           $$public.give_on_shift_tasks(1)$$, false),
+  -- 20261228000100 (RinkReports add-on): the link job, the alert lookups and the work order of an alert (ev_a is not a
+  -- rink alert, so the lookups read nothing and no work order is made; 1000 covers them in full)
+  (86, 'worker_rink_links_due',         $$(select count(*) from public.worker_rink_links_due(1))$$, false),
+  (87, 'worker_rink_link_answer',       $$coalesce(public.worker_rink_link_answer(pg_temp.id('rl_none'), 'network', null, null, null, null)::text, 'null')$$, false),
+  (88, 'worker_rink_alert_recipients',  $$(select count(*) from public.worker_rink_alert_recipients(pg_temp.id('ev_a')))$$, false),
+  (89, 'worker_rink_alert_for_event',   $$(select count(*) from public.worker_rink_alert_for_event(pg_temp.id('ev_a')))$$, false),
+  (90, 'create_work_order_from_rink_alert', $$coalesce(public.create_work_order_from_rink_alert(pg_temp.id('ev_a'))::text, 'null')$$, false);
 -- every one of them is in the call list (the catalog list minus the two grant-only ones)
 select is((select coalesce(string_agg(p.proname, ', ' order by p.proname), '') from pg_proc p
            where p.pronamespace = 'public'::regnamespace and has_function_privilege('service_role', p.oid, 'execute')

@@ -9,6 +9,7 @@ import { clearActivity } from '@/lib/auth/activity-server';
 import { ACTIVE_ORG_COOKIE } from '@/lib/auth/active-org';
 import { switchOrganizationSchema } from '@/lib/auth/schemas';
 import { deletePushSubscription, parsePushEndpoint } from '@/domains/communications';
+import { endMyRinkSessions } from '@/domains/rink-link';
 
 /**
  * POST only (Server Action). Removes this device's push subscription (when the browser sent its
@@ -32,6 +33,8 @@ export async function signOut(formData?: FormData) {
       // Best effort. A leftover row points at an endpoint the browser has already dropped.
     }
   }
+  // Best effort: RinkReports is told on its next poll to end the rink sessions this person opened.
+  await endMyRinkSessions();
   await supabase.auth.signOut();
   (await cookies()).delete(ACTIVE_ORG_COOKIE);
   await clearActivity();

@@ -15,6 +15,7 @@ import {
 } from '@/lib/auth';
 import type { PermissionLevel } from '@/domains/identity';
 import { listAllLocations, type Location } from '@/domains/organizations';
+import { rinkAddonAllowed } from '@/domains/rink-link';
 
 export type AdminAccess = {
   /** Admin role at organization scope (or platform admin). */
@@ -85,6 +86,10 @@ export type AdminAccess = {
   canLostFound: boolean;
   /** checkout = admin somewhere (what may be lent, the loan history). */
   canCheckout: boolean;
+  /** A platform admin, or rink_modules = admin somewhere while the RinkReports add-on is allowed (ADR-0010). */
+  canRinkLink: boolean;
+  /** A platform admin (allows or withdraws the RinkReports add-on). */
+  isPlatformAdmin: boolean;
 };
 
 const hasRole = cache(async (orgId: string, locationId: string | null, role: string) => {
@@ -192,6 +197,9 @@ export const getAdminAccess = cache(async (orgId: string): Promise<AdminAccess> 
     canReadings,
     canLostFound,
     canCheckout,
+    rinkAdmin,
+    ctx,
+    rinkAddon,
   ] = await Promise.all([
     hasRole(orgId, null, 'admin'),
     Promise.all(locations.map((id) => hasRole(orgId, id, 'admin'))).then((r) => r.some(Boolean)),
@@ -228,6 +236,9 @@ export const getAdminAccess = cache(async (orgId: string): Promise<AdminAccess> 
     permissionAnywhere(orgId, 'readings', 'admin'),
     permissionAnywhere(orgId, 'lost_found', 'admin'),
     permissionAnywhere(orgId, 'checkout', 'admin'),
+    permissionAnywhere(orgId, 'rink_modules', 'admin'),
+    getSessionContext(),
+    rinkAddonAllowed(orgId),
   ]);
   return {
     isOrgAdmin,
@@ -264,6 +275,8 @@ export const getAdminAccess = cache(async (orgId: string): Promise<AdminAccess> 
     canReadings,
     canLostFound,
     canCheckout,
+    canRinkLink: ctx.isPlatformAdmin || (rinkAdmin && rinkAddon.ok && rinkAddon.data),
+    isPlatformAdmin: ctx.isPlatformAdmin,
   };
 });
 
