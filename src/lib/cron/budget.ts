@@ -73,3 +73,6 @@ export const IMPORT_SYNC_LIMIT = 20;
  * checklist runs (the database allows 1 to 5000; the job runs every 15 minutes).
  */
 export const READINGS_SWEEP_LIMIT = 500;
+
+/** Waiting tasks given to whoever is on shift per run (the database allows 1 to 5000). */
+export const ON_SHIFT_SWEEP_LIMIT = 300;

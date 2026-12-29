@@ -31,7 +31,7 @@ import type {
 } from './schemas';
 
 const TASK_COLUMNS =
-  'id, organization_id, location_id, space_id, title, instructions, status, priority, due_at, assigned_person_id, assigned_job_title_id, created_by_person_id, completed_by_person_id, completed_at, cancelled_at, created_at';
+  'id, organization_id, location_id, space_id, title, instructions, status, priority, due_at, assigned_person_id, assigned_job_title_id, created_by_person_id, completed_by_person_id, completed_at, cancelled_at, created_at, on_shift_state';
 const TEMPLATE_COLUMNS =
   'id, organization_id, location_id, title, instructions, default_priority, due_offset_minutes, assign_to, assign_job_title_id, assign_person_id, archived_at, created_at';
 const RULE_COLUMNS =
@@ -55,6 +55,7 @@ export type TaskRow = Pick<
   | 'completed_at'
   | 'cancelled_at'
   | 'created_at'
+  | 'on_shift_state'
 >;
 
 export type TaskHistoryRow = Pick<

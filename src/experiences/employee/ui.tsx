@@ -84,7 +84,12 @@ export function TaskItem({
       </p>
       <p className="mt-1 text-sm text-muted">
         {context.locationName} · For{' '}
-        {describeAssignee(context.assigneeName, context.jobTitleName, task.status)}
+        {describeAssignee(
+          context.assigneeName,
+          context.jobTitleName,
+          task.status,
+          task.on_shift_state === 'waiting',
+        )}
         {priorityTone ? null : ` · ${priorityLabel(task.priority)} priority`}
       </p>
       <TaskButtons taskId={task.id} actions={actions} withComment={false} />

@@ -64,6 +64,7 @@ import {
   IMPORT_SYNC_LIMIT,
   LOCK_SECONDS,
   OUTBOX_BATCH_SIZE,
+  ON_SHIFT_SWEEP_LIMIT,
   OVERDUE_SWEEP_LIMIT,
   MISSED_CHECKLIST_LIMIT,
   PREVENTIVE_SWEEP_LIMIT,
@@ -161,20 +162,25 @@ export async function runDeliverNotifications(): Promise<CronSummary> {
 }
 
 /**
- * The two small quarter-hour sweeps: task.overdue once per overdue task, and reminder.due once per
- * recurring reminder and due time (the drain turns those events into notifications). Both run even
- * when the first fails; the first failure is then thrown. Reminders share this job so that no new
+ * The three small quarter-hour sweeps: tasks that wait for someone on shift go to whoever is on
+ * shift now, then task.overdue once per overdue task, and reminder.due once per recurring reminder
+ * and due time (the drain turns those events into notifications). All run even when one fails; the
+ * first failure is then thrown. Reminders share this job so that no new
  * one has to be scheduled.
  */
 export async function runTaskOverdue(): Promise<CronSummary> {
   const client = createAdminClient();
+  const workflows = createWorkflowPort(client);
+  // First, so that an overdue task is announced as the person's who has just been given it.
+  const [given] = await Promise.allSettled([workflows.giveOnShiftTasks(ON_SHIFT_SWEEP_LIMIT)]);
   const [tasks, reminders] = await Promise.allSettled([
-    createWorkflowPort(client).emitOverdueEvents(OVERDUE_SWEEP_LIMIT),
+    workflows.emitOverdueEvents(OVERDUE_SWEEP_LIMIT),
     createRemindersPort(client).emitDue(REMINDER_SWEEP_LIMIT),
   ]);
+  if (given.status === 'rejected') throw given.reason;
   if (tasks.status === 'rejected') throw tasks.reason;
   if (reminders.status === 'rejected') throw reminders.reason;
-  return { emitted: tasks.value, reminders: reminders.value };
+  return { emitted: tasks.value, reminders: reminders.value, given: given.value };
 }
 
 /** Emits shift.uncovered for open shifts that start within 48 hours (the drain turns those into notifications). */

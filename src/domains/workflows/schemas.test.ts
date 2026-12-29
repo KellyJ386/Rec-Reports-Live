@@ -221,6 +221,11 @@ describe('task template schemas', () => {
     expect(
       ok(taskTemplateCreateSchema, { ...base, assign_to: 'none', assign_job_title_id: TITLE }),
     ).toBe(false);
+    // With whoever is on shift the title is optional: only people on shift with it count.
+    expect(
+      ok(taskTemplateCreateSchema, { ...base, assign_to: 'on_shift', assign_job_title_id: TITLE }),
+    ).toBe(true);
+    expect(ok(taskTemplateCreateSchema, { ...base, assign_to: 'on_shift' })).toBe(true);
   });
 
   it('requires a person exactly when the template assigns to a person', () => {

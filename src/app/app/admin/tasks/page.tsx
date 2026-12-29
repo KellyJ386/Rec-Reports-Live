@@ -193,6 +193,7 @@ export default async function TaskBoardPage({
                           'A job title')
                       : null,
                     t.status,
+                    t.on_shift_state === 'waiting',
                   )}
                 </td>
               </tr>

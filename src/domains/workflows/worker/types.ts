@@ -14,6 +14,8 @@ export interface WorkflowPort {
   createTaskFromEvent(eventId: string, ruleId: string): Promise<string | null>;
   /** Emits task.overdue once per task per due date. Returns how many it emitted. */
   emitOverdueEvents(limit: number): Promise<number>;
+  /** Gives tasks that wait for someone on shift to whoever is on shift now. Returns how many. */
+  giveOnShiftTasks(limit: number): Promise<number>;
   /**
    * escalate_overdue_task: who to tell about a task.overdue event (the managers at the task's
    * location). Empty when the assignee has already acted or the task is closed. Once per event.

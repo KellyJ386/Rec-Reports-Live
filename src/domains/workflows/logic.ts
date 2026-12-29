@@ -189,7 +189,13 @@ export function describeAssignee(
   personName: string | null,
   jobTitleName: string | null,
   status: string,
+  /** The task goes to the next person on shift by itself. */
+  waitingForShift = false,
 ): string {
+  if (waitingForShift && !personName)
+    return jobTitleName
+      ? `Waiting for someone on shift (${jobTitleName})`
+      : 'Waiting for someone on shift';
   if (personName && jobTitleName) return `${personName} (${jobTitleName})`;
   if (personName) return personName;
   if (jobTitleName) return `Anyone with the job title ${jobTitleName}`;
@@ -443,7 +449,7 @@ export const ASSIGN_TO_OPTIONS = [
   { value: 'none', label: 'Nobody (anyone at the location can pick it up)' },
   { value: 'job_title', label: 'People with a job title' },
   { value: 'person', label: 'One person' },
-  { value: 'on_shift', label: 'Whoever is on shift (not working yet: stays unassigned for now)' },
+  { value: 'on_shift', label: 'Whoever is on shift' },
 ] as const;
 
 // ---- board filters ----

@@ -150,9 +150,10 @@ export function TaskTemplateFields({
         </p>
         <p>
           <label>
-            Job title (when giving it to a job title){' '}
+            Job title (needed for people with a job title; with whoever is on shift, only people
+            with this title count){' '}
             <select name="assign_job_title_id" defaultValue={template?.assign_job_title_id ?? ''}>
-              <option value="">Choose a job title</option>
+              <option value="">No job title</option>
               {titles.map((t) => (
                 <option key={t.id} value={t.id}>
                   {t.name}
@@ -168,6 +169,13 @@ export function TaskTemplateFields({
           current={currentPerson}
           matches={matches}
         />
+        <p>
+          &quot;Whoever is on shift&quot; gives the task to one person on a published shift there:
+          first someone working in that area, then whoever has the fewest unfinished tasks. With
+          nobody on shift it waits for the next person to come on. A booking&apos;s task goes to the
+          shift that is on when it is due, or to the closing shift when it is due soon after
+          closing.
+        </p>
       </fieldset>
     </>
   );

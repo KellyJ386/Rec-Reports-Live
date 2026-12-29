@@ -50,9 +50,12 @@ function readFields(formData: FormData): Fields {
   });
   if (!offset.ok) return { ok: false, state: bad(formData, offset.message) };
   const assignTo = str(formData, 'assign_to') || 'none';
-  const titleId = assignTo === 'job_title' ? optionalGuid(formData, 'assign_job_title_id') : null;
+  const titleId =
+    assignTo === 'job_title' || assignTo === 'on_shift'
+      ? optionalGuid(formData, 'assign_job_title_id')
+      : null;
   const personId = assignTo === 'person' ? optionalGuid(formData, 'assign_person_id') : null;
-  if (assignTo === 'job_title' && !titleId) {
+  if (titleId === undefined || (assignTo === 'job_title' && !titleId)) {
     return { ok: false, state: bad(formData, 'Choose a job title.') };
   }
   if (assignTo === 'person' && !personId) {

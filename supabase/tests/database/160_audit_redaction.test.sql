@@ -232,7 +232,7 @@ insert into redact_expect values
 create temp table text_ok (tbl text, col text, why text);
 insert into text_ok values
   ('notices', 'status', 'enum'), ('notices', 'urgency', 'enum'),
-  ('tasks', 'status', 'enum'), ('tasks', 'priority', 'enum'),
+  ('tasks', 'status', 'enum'), ('tasks', 'priority', 'enum'), ('tasks', 'on_shift_state', 'enum'),
   ('task_templates', 'assign_to', 'enum'), ('task_templates', 'default_priority', 'enum'),
   ('task_events', 'kind', 'enum'), ('task_events', 'from_status', 'enum'), ('task_events', 'to_status', 'enum'),
   ('workflow_rules', 'event_type', 'an event type'), ('workflow_rules', 'condition', 'rule configuration (field/op/value), not user content'),

@@ -54,6 +54,8 @@ Phase 14 status (Dec 27, 2026): built. The daily log, headcounts, problem report
 
 Phase 15 status (Dec 27, 2026): built. Quick setup with 18 starter checklists, a platform admin's "Add a customer", recurring reminders, equipment checkout, lost and found (migrations `20261227000400` to `000600`). Its gate (a new organization set up with no developer help) still has to be walked through once on the live site, invite email included.
 
+Assigning to staff on shift (Dec 27, 2026): built (migration `20261227000700`). The corrective task of the demo workflow goes to one person who is on shift, or waits for the next one. Still to be walked through on the live site.
+
 Still deferred (ADR-0004, unchanged): program registration, memberships and check-in, card payments and POS, the customer portal and households, fitness, aquatics, sports and camp programs.
 
 ## Open, for Kelly

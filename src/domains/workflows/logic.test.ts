@@ -322,6 +322,10 @@ describe('describeAssignee', () => {
     expect(describeAssignee(null, 'Lifeguard', 'open')).toBe('Anyone with the job title Lifeguard');
     expect(describeAssignee(null, null, 'open')).toBe('Nobody yet');
     expect(describeAssignee(null, null, 'done')).toBe('Nobody');
+    expect(describeAssignee(null, null, 'open', true)).toBe('Waiting for someone on shift');
+    expect(describeAssignee(null, 'Lifeguard', 'open', true)).toBe(
+      'Waiting for someone on shift (Lifeguard)',
+    );
   });
 });
 
