@@ -187,8 +187,8 @@ grant execute on function pg_temp.n(text) to public;
 -- ===========================================================================
 -- 1. Write limits: every lane's rows
 -- ===========================================================================
-select is((select count(*)::int from private.write_limits()), 74, 'write_limits has the 62 rows of every lane, the six of Phase 8 and 11 and the six of Phase 15 (20261227000400)');
-select is((select count(distinct action)::int from private.write_limits()), 74, 'no action is listed twice');
+select is((select count(*)::int from private.write_limits()), 76, 'write_limits has the 62 rows of every lane, the six of Phase 8 and 11, the six of Phase 15 (20261227000400) and the two of the RinkReports add-on (20261228000100)');
+select is((select count(distinct action)::int from private.write_limits()), 76, 'no action is listed twice');
 select is((select array_agg(action || ' ' || max_hits || '/' || window_seconds order by action collate "C") from private.write_limits()
            where action in ('time_clock_settings', 'timesheet_review', 'time_clock_pin', 'time_clock_kiosk_admin',
                             'document_edit', 'document_upload', 'billing_config', 'invoice_edit', 'invoice_issue',
@@ -283,16 +283,16 @@ begin
 end $f$;
 select pg_temp.set_secret('rec_reports_app_url', 'https://rec.example.com');
 select pg_temp.set_secret('rec_reports_cron_secret', repeat('s', 40));
-select matches(private.install_job_schedule(), '^scheduled 14 jobs: ', 'the installer schedules fourteen jobs (readings since 20261225000300)');
+select matches(private.install_job_schedule(), '^scheduled 15 jobs: ', 'the installer schedules fifteen jobs (readings since 20261225000300, rink link since 20261228000100)');
 select is((select array_agg(jobname || ' ' || schedule order by jobname collate "C") from cron.job),
   array['rec-reports-billing 10 7 * * *', 'rec-reports-checklists 4-59/15 * * * *', 'rec-reports-coverage 9-59/15 * * * *',
         'rec-reports-deliver-notifications 1-59/5 * * * *', 'rec-reports-drain-outbox */5 * * * *', 'rec-reports-maintenance 11 * * * *',
         'rec-reports-readings 3-59/15 * * * *', 'rec-reports-records 30 10 * * *', 'rec-reports-report-emails 5 11 * * *', 'rec-reports-retention 23 7 * * *',
-        'rec-reports-schedule-imports 37 * * * *', 'rec-reports-task-overdue 2-59/15 * * * *', 'rec-reports-time-clock 13-59/15 * * * *',
+        'rec-reports-rink-link 3-59/5 * * * *', 'rec-reports-schedule-imports 37 * * * *', 'rec-reports-task-overdue 2-59/15 * * * *', 'rec-reports-time-clock 13-59/15 * * * *',
         'rec-reports-uncovered-shifts 7-59/15 * * * *'],
   'every lane''s job, each on its own schedule (records, billing and imports included)');
 select is((select count(*)::int from cron.job
-           where strpos(command, '/api/cron/' || substr(jobname, length('rec-reports-') + 1) || '''') > 0), 14,
+           where strpos(command, '/api/cron/' || substr(jobname, length('rec-reports-') + 1) || '''') > 0), 15,
   'each job calls the /api/cron route of its own name');
 select ok(not has_function_privilege('service_role', 'private.install_job_schedule()', 'execute')
           and not has_function_privilege('authenticated', 'private.install_job_schedule()', 'execute'),

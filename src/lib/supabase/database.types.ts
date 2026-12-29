@@ -836,6 +836,204 @@ export type Database = {
           },
         ]
       }
+      rink_addon_grants: {
+        Row: {
+          organization_id: string
+          allowed: boolean
+          allowed_at: string | null
+          withdrawn_at: string | null
+          changed_by_user_id: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          organization_id: string
+          allowed?: boolean
+          allowed_at?: string | null
+          withdrawn_at?: string | null
+          changed_by_user_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          organization_id?: string
+          allowed?: boolean
+          allowed_at?: string | null
+          withdrawn_at?: string | null
+          changed_by_user_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rink_addon_grants_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      rink_links: {
+        Row: {
+          id: string
+          organization_id: string
+          location_id: string
+          state: string
+          rink_ref: string
+          rink_name: string
+          linked_by_person_id: string | null
+          rink_confirmed_at: string | null
+          work_order_kinds: string[]
+          ended_at: string | null
+          ended_by_person_id: string | null
+          ended_reason: string | null
+          rink_told_at: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id: string
+          organization_id: string
+          location_id: string
+          state?: string
+          rink_ref: string
+          rink_name: string
+          linked_by_person_id?: string | null
+          rink_confirmed_at?: string | null
+          work_order_kinds?: string[]
+          ended_at?: string | null
+          ended_by_person_id?: string | null
+          ended_reason?: string | null
+          rink_told_at?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          location_id?: string
+          state?: string
+          rink_ref?: string
+          rink_name?: string
+          linked_by_person_id?: string | null
+          rink_confirmed_at?: string | null
+          work_order_kinds?: string[]
+          ended_at?: string | null
+          ended_by_person_id?: string | null
+          ended_reason?: string | null
+          rink_told_at?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rink_links_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rink_links_location_id_organization_id_fkey"
+            columns: ["location_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "locations"
+            referencedColumns: ["id", "organization_id"]
+          },
+        ]
+      }
+      rink_link_counts: {
+        Row: {
+          link_id: string
+          organization_id: string
+          location_id: string
+          module: string
+          needs_attention: number
+          missed_logs: number
+          received_at: string
+        }
+        Insert: {
+          link_id: string
+          organization_id: string
+          location_id: string
+          module: string
+          needs_attention: number
+          missed_logs: number
+          received_at?: string
+        }
+        Update: {
+          link_id?: string
+          organization_id?: string
+          location_id?: string
+          module?: string
+          needs_attention?: number
+          missed_logs?: number
+          received_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rink_link_counts_link_id_organization_id_location_id_fkey"
+            columns: ["link_id", "organization_id", "location_id"]
+            isOneToOne: false
+            referencedRelation: "rink_links"
+            referencedColumns: ["id", "organization_id", "location_id"]
+          },
+        ]
+      }
+      rink_alerts: {
+        Row: {
+          id: string
+          organization_id: string
+          location_id: string
+          link_id: string
+          remote_id: string
+          kind: string
+          module: string
+          tile: string
+          occurred_at: string
+          received_at: string
+          event_id: string | null
+          events_capped: boolean
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          location_id: string
+          link_id: string
+          remote_id: string
+          kind: string
+          module: string
+          tile: string
+          occurred_at: string
+          received_at?: string
+          event_id?: string | null
+          events_capped?: boolean
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          location_id?: string
+          link_id?: string
+          remote_id?: string
+          kind?: string
+          module?: string
+          tile?: string
+          occurred_at?: string
+          received_at?: string
+          event_id?: string | null
+          events_capped?: boolean
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rink_alerts_link_id_organization_id_location_id_fkey"
+            columns: ["link_id", "organization_id", "location_id"]
+            isOneToOne: false
+            referencedRelation: "rink_links"
+            referencedColumns: ["id", "organization_id", "location_id"]
+          },
+        ]
+      }
       shift_calendar_feeds: {
         Row: {
           id: string
@@ -6714,6 +6912,7 @@ export type Database = {
           space_id: string | null
           source: string
           source_request_id: string | null
+          source_rink_alert_id: string | null
           source_checklist_run_id: string | null
           source_item_key: string | null
           maintenance_plan_id: string | null
@@ -6741,6 +6940,7 @@ export type Database = {
           space_id?: string | null
           source: string
           source_request_id?: string | null
+          source_rink_alert_id?: string | null
           source_checklist_run_id?: string | null
           source_item_key?: string | null
           maintenance_plan_id?: string | null
@@ -6768,6 +6968,7 @@ export type Database = {
           space_id?: string | null
           source?: string
           source_request_id?: string | null
+          source_rink_alert_id?: string | null
           source_checklist_run_id?: string | null
           source_item_key?: string | null
           maintenance_plan_id?: string | null
@@ -9440,6 +9641,101 @@ export type Database = {
           p_plan: Json
         }
         Returns: { item: string; added: number; kept: number }[]
+      }
+      // RinkReports add-on (20261228000100)
+      set_rink_addon: {
+        Args: { p_organization_id: string; p_allowed: boolean }
+        Returns: undefined
+      }
+      can_link_rink: {
+        Args: { p_location_id: string }
+        Returns: boolean
+      }
+      rink_link_health: {
+        Args: { p_organization_id: string }
+        Returns: {
+          link_id: string
+          last_answer_at: string | null
+          last_error: string | null
+          last_error_at: string | null
+          counts_as_of: string | null
+        }[]
+      }
+      start_rink_link: {
+        Args: {
+          p_link_id: string
+          p_location_id: string
+          p_rink_ref: string
+          p_rink_name: string
+          p_send_secret: string
+          p_check_secret: string
+        }
+        Returns: string
+      }
+      end_rink_link: {
+        Args: { p_link_id: string }
+        Returns: undefined
+      }
+      set_rink_alert_work_orders: {
+        Args: { p_link_id: string; p_kinds: string[] }
+        Returns: undefined
+      }
+      issue_rink_pass: {
+        Args: { p_link_id: string; p_tile: string; p_nonce: string }
+        Returns: string
+      }
+      end_my_rink_sessions: {
+        Args: never
+        Returns: undefined
+      }
+      // anon only
+      rink_pass_swap: {
+        Args: { p_link_id: string; p_secret: string; p_pass: string; p_nonce: string }
+        Returns: Json
+      }
+      // service_role only
+      worker_rink_links_due: {
+        Args: { p_limit?: number }
+        Returns: {
+          link_id: string
+          rink_ref: string
+          state: string
+          send_secret: string
+          want_counts: boolean
+          end_sessions: Json
+        }[]
+      }
+      worker_rink_link_answer: {
+        Args: {
+          p_link_id: string
+          p_error: string | null
+          p_link_state: string | null
+          p_counts: Json | null
+          p_counts_as_of: string | null
+          p_alerts: Json | null
+        }
+        Returns: Json
+      }
+      worker_rink_alert_recipients: {
+        Args: { p_event_id: string }
+        Returns: { person_id: string }[]
+      }
+      worker_rink_alert_for_event: {
+        Args: { p_event_id: string }
+        Returns: {
+          location_id: string
+          location_name: string
+          location_timezone: string
+          link_id: string
+          kind: string
+          module: string
+          tile: string
+          occurred_at: string
+        }[]
+      }
+      create_work_order_from_rink_alert: {
+        Args: { p_event_id: string }
+        Returns: string | null
       }
       issue_my_shift_feed: {
         Args: { p_organization_id: string }

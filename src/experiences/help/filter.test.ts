@@ -40,6 +40,8 @@ const NO_ADMIN: AdminAccess = {
   canReadings: false,
   canLostFound: false,
   canCheckout: false,
+  canRinkLink: false,
+  isPlatformAdmin: false,
 };
 
 const staffWith = (flags: Partial<StaffAccess>): StaffAccess => ({ ...NO_STAFF_ACCESS, ...flags });

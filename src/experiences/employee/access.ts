@@ -9,6 +9,7 @@ import { getActiveOrganization, redirectIfMfaPending, requireOrgMember } from '@
 import { permissionAnywhere } from '@/experiences/admin/access';
 import { listPersonJobTitles } from '@/domains/identity';
 import { listAllLocations } from '@/domains/organizations';
+import { anyLiveRinkLink } from '@/domains/rink-link';
 import type { PermissionLevelName, TitleScope } from '@/domains/workflows';
 
 export type StaffAccess = {
@@ -62,6 +63,8 @@ export type StaffAccess = {
   lostFound: boolean;
   /** checkout >= view somewhere: sees "Checkout". */
   checkout: boolean;
+  /** Sees a linked rink (RLS: the add-on allowed and rink_modules >= view there): sees "Rink". */
+  rink: boolean;
 };
 
 export const getStaffAccess = cache(async (orgId: string): Promise<StaffAccess> => {
@@ -90,6 +93,7 @@ export const getStaffAccess = cache(async (orgId: string): Promise<StaffAccess> 
     readingsEdit,
     lostFound,
     checkout,
+    rink,
   ] = await Promise.all([
     permissionAnywhere(orgId, 'tasks', 'view'),
     permissionAnywhere(orgId, 'tasks', 'edit'),
@@ -115,6 +119,7 @@ export const getStaffAccess = cache(async (orgId: string): Promise<StaffAccess> 
     permissionAnywhere(orgId, 'readings', 'edit'),
     permissionAnywhere(orgId, 'lost_found', 'view'),
     permissionAnywhere(orgId, 'checkout', 'view'),
+    anyLiveRinkLink(orgId).then((r) => r.ok && r.data),
   ]);
   return {
     tasks,
@@ -142,6 +147,7 @@ export const getStaffAccess = cache(async (orgId: string): Promise<StaffAccess> 
     readingsEdit,
     lostFound,
     checkout,
+    rink,
   };
 });
 

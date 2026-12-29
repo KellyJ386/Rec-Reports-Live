@@ -44,6 +44,7 @@ const SOURCE_LABELS: Readonly<Record<string, string>> = {
   checklist: 'Failed checklist item',
   preventive: 'Preventive plan',
   manual: 'Made by hand',
+  rink_alert: 'Rink alert',
 };
 
 const label = (map: Readonly<Record<string, string>>, value: string) => map[value] ?? value;

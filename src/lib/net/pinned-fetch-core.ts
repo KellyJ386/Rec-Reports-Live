@@ -33,6 +33,10 @@ export type TransportRequest = {
   address: ResolvedAddress;
   headers: Record<string, string>;
   signal: AbortSignal;
+  /** GET unless the caller asked for POST. */
+  method?: 'GET' | 'POST';
+  /** The request body of a POST. */
+  body?: Uint8Array;
 };
 
 export type TransportResponse = {
@@ -152,8 +156,16 @@ export type PinnedFetchOptions = {
   timeoutMs?: number;
   /** Default 5 MB. */
   maxBytes?: number;
-  /** Default 3. */
+  /** Default 3. Always 0 for a POST. */
   maxRedirects?: number;
+  /**
+   * POST sends `body` once and follows NO redirect at all (a 3xx is refused), so whatever the body
+   * carries (a link secret, for the RinkReports add-on) can never follow a redirect to another
+   * address. Default GET.
+   */
+  method?: 'GET' | 'POST';
+  /** The body of a POST (at most 64 KB). Refused for a GET. */
+  body?: Uint8Array;
   /** Extra request headers. `Accept-Encoding: identity` is always set. */
   headers?: Record<string, string>;
   /**
@@ -202,7 +214,15 @@ export async function pinnedFetchCore(
 ): Promise<PinnedFetchResult> {
   const timeoutMs = opts.timeoutMs ?? FETCH_LIMITS.timeoutMs;
   const maxBytes = opts.maxBytes ?? FETCH_LIMITS.maxBytes;
-  const maxRedirects = opts.maxRedirects ?? FETCH_LIMITS.maxRedirects;
+  const method = opts.method ?? 'GET';
+  if (method === 'GET' && opts.body !== undefined) {
+    throw new FetchError('invalid_url', 'A GET request has no body.');
+  }
+  if (method === 'POST' && (opts.body?.byteLength ?? 0) > 64 * 1024) {
+    throw new FetchError('too_large', 'The request is larger than the size limit.');
+  }
+  // A POST never follows a redirect.
+  const maxRedirects = method === 'POST' ? 0 : (opts.maxRedirects ?? FETCH_LIMITS.maxRedirects);
   const blocked = deps.isBlockedIp ?? isBlockedIp;
   const requestHeaders = { ...opts.headers, 'Accept-Encoding': 'identity' };
 
@@ -246,7 +266,13 @@ export async function pinnedFetchCore(
       let res: TransportResponse;
       try {
         res = await abortable(
-          deps.transport({ url: current, address: addresses[0]!, headers: requestHeaders, signal }),
+          deps.transport({
+            url: current,
+            address: addresses[0]!,
+            headers: requestHeaders,
+            signal,
+            ...(method === 'POST' ? { method, body: opts.body ?? new Uint8Array(0) } : {}),
+          }),
           signal,
         );
       } catch (e) {
@@ -263,6 +289,12 @@ export async function pinnedFetchCore(
             'http_status',
             `The server answered with status ${res.status}.`,
             res.status,
+          );
+        }
+        if (method === 'POST') {
+          throw new FetchError(
+            'redirect_invalid',
+            'The server redirected a request that must not move.',
           );
         }
         if (hop === maxRedirects) {

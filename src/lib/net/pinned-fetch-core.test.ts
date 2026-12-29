@@ -301,6 +301,64 @@ describe('pinnedFetchCore — redirects', () => {
   });
 });
 
+describe('pinnedFetchCore — POST (RinkReports add-on)', () => {
+  const json = new TextEncoder().encode('{"version":1}');
+
+  it('sends the method and the body once, and reads the answer', async () => {
+    const { d, requests } = deps({ responses: { 'https://rink.example.com/api': ok('{"ok":1}') } });
+    const r = await pinnedFetchCore('https://rink.example.com/api', d, {
+      ...OPTS,
+      method: 'POST',
+      body: json,
+    });
+    expect(new TextDecoder().decode(r.body)).toBe('{"ok":1}');
+    expect(requests).toHaveLength(1);
+    expect(requests[0]!.method).toBe('POST');
+    expect(requests[0]!.body).toEqual(json);
+  });
+
+  it('follows no redirect at all, even when redirects are allowed, so the body never moves', async () => {
+    const { d, requests } = deps({
+      responses: { 'https://rink.example.com/api': redirect('https://other.example.com/api', 307) },
+    });
+    expect(
+      await code(
+        pinnedFetchCore('https://rink.example.com/api', d, {
+          ...OPTS,
+          maxRedirects: 3,
+          method: 'POST',
+          body: json,
+        }),
+      ),
+    ).toBe('redirect_invalid');
+    expect(requests).toHaveLength(1);
+  });
+
+  it('refuses a body on a GET and a body over 64 KB', async () => {
+    const { d, requests } = deps({ responses: {} });
+    expect(
+      await code(pinnedFetchCore('https://rink.example.com/api', d, { ...OPTS, body: json })),
+    ).toBe('invalid_url');
+    expect(
+      await code(
+        pinnedFetchCore('https://rink.example.com/api', d, {
+          ...OPTS,
+          method: 'POST',
+          body: new Uint8Array(64 * 1024 + 1),
+        }),
+      ),
+    ).toBe('too_large');
+    expect(requests).toHaveLength(0);
+  });
+
+  it('keeps a GET a GET with no body', async () => {
+    const { d, requests } = deps({ responses: { 'https://rink.example.com/api': ok('x') } });
+    await pinnedFetchCore('https://rink.example.com/api', d, OPTS);
+    expect(requests[0]!.method).toBeUndefined();
+    expect(requests[0]!.body).toBeUndefined();
+  });
+});
+
 describe('pinnedFetchCore — limits and responses', () => {
   it('returns the body, headers and byte count of a 200', async () => {
     const { d, requests } = deps({

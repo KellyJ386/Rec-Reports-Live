@@ -53,6 +53,8 @@ export const MODULE_KEYS = [
   // Phase 15 (20261227000400)
   'lost_found',
   'checkout',
+  // RinkReports add-on (20261228000100)
+  'rink_modules',
 ] as const;
 export const moduleKeySchema = z.enum(MODULE_KEYS);
 

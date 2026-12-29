@@ -600,6 +600,21 @@ export const HELP_CARDS: readonly HelpCard[] = [
     ],
     note: 'Need longer? Tap "Give more time".',
   },
+  {
+    slug: 'open-rink-modules',
+    title: 'Open the rink modules',
+    summary: 'Refrigeration, ice and dasher boards in RinkReports.',
+    audience: 'staff',
+    modules: ['rink_modules'],
+    needs: [staff('rink')],
+    routes: ['/app/rink'],
+    steps: [
+      'Tap "Rink" in the menu.',
+      'Tap the module you need, like Refrigeration or Ice depth.',
+      'It opens in RinkReports. You do not sign in again.',
+    ],
+    note: 'Signing out here also signs you out of RinkReports within 5 minutes.',
+  },
   // ---- For managers -------------------------------------------------------------------------
   {
     slug: 'needs-attention',
@@ -1090,6 +1105,24 @@ export const HELP_CARDS: readonly HelpCard[] = [
       'Under "Loan history" you see who had what, and when it came back.',
     ],
     note: 'Add new equipment under Equipment first.',
+  },
+  {
+    slug: 'link-a-rink',
+    title: 'Link a rink from RinkReports',
+    summary: 'Connect a location to its rink in RinkReports Pro.',
+    audience: 'manager',
+    modules: ['rink_modules'],
+    needs: [admin('canRinkLink')],
+    routes: ['/app/admin/rink'],
+    steps: [
+      'In RinkReports Pro, a rink manager makes a pairing code.',
+      'Here, open "RinkReports" in Admin.',
+      'Type the code and tap "Check the code". Make sure the rink name is right.',
+      'Under "Link a rink", pick the location, type the code again and tap "Link this rink".',
+      'The rink manager confirms it in RinkReports. Then staff see "Rink" in the menu.',
+      'Under "Open a work order for", pick which rink alerts make a work order.',
+    ],
+    note: 'You need two-step sign-in. "Unlink" stops the rink tiles at once.',
   },
   {
     slug: 'set-reminders',

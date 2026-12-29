@@ -675,6 +675,29 @@ select pg_temp.id('remrun_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_te
 from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
 -- END PHASE 15 ROWS
 
+-- BEGIN RINK LINK ROWS: byte-identical in every file that uses it (020, 050, 090, 100).
+-- RinkReports add-on (20261228000100): in each organization (A1, B1) the add-on allowed, an active link with its two secrets
+-- and its health row, the latest counts and one alert, written with the owner's rights.
+insert into public.rink_addon_grants (organization_id, allowed, allowed_at)
+select pg_temp.id(v.org), true, now() from (values ('org_a'), ('org_b')) v (org);
+insert into public.rink_links (id, organization_id, location_id, state, rink_ref, rink_name, rink_confirmed_at)
+select pg_temp.id('rl_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), 'active', 'rink-' || v.k, 'Main rink ' || v.k, now()
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+insert into private.rink_link_secrets (link_id, organization_id, send_secret, check_hash)
+select pg_temp.id('rl_' || v.k), pg_temp.id(v.org), rpad('send_' || v.k, 43, 'x'),
+       pg_catalog.sha256(convert_to(rpad('check_' || v.k, 43, 'y'), 'UTF8'))
+from (values ('a', 'org_a'), ('b', 'org_b')) v (k, org);
+insert into private.rink_link_health (link_id, organization_id, last_answer_at)
+select pg_temp.id('rl_' || v.k), pg_temp.id(v.org), now() from (values ('a', 'org_a'), ('b', 'org_b')) v (k, org);
+insert into public.rink_link_counts (link_id, organization_id, location_id, module, needs_attention, missed_logs)
+select pg_temp.id('rl_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), 'refrigeration', 2, 1
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+insert into public.rink_alerts (id, organization_id, location_id, link_id, remote_id, kind, module, tile, occurred_at)
+select pg_temp.id('ra_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('rl_' || v.k), 'alert-' || v.k, 'log_missed',
+       'ice_depth', 'ice_depth', now() - interval '10 minutes'
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+-- END RINK LINK ROWS
+
 
 -- ===========================================================================
 -- Immutability

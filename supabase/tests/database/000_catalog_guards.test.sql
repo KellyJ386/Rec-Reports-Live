@@ -266,8 +266,11 @@ select is((select coalesce(string_agg(g.sig || ' [owner ' || p.proowner::regrole
              -- Phase 8 (20261225000100): the one other function anon may call. It takes a link token, compares only its
              -- SHA-256, returns only public columns and is rate-limited per token (901). Add nothing here lightly.
              -- Staff calendar sync (20261227000100): the same model, one person's own shifts by that person's token (940).
-             and g.sig not in ('public_facility_schedule(text,text,uuid)', 'staff_shift_feed(text)')),
-  '', 'anon (and PUBLIC through it) cannot execute any function in public or private, except the kiosk functions, public_facility_schedule and staff_shift_feed');
+             -- RinkReports add-on (20261228000100): the RinkReports server swaps a one-time pass with its link secret,
+             -- checked first, rate-limited per link (995).
+             and g.sig not in ('public_facility_schedule(text,text,uuid)', 'staff_shift_feed(text)',
+                               'rink_pass_swap(uuid,text,text,text)')),
+  '', 'anon (and PUBLIC through it) cannot execute any function in public or private, except the kiosk functions, public_facility_schedule, staff_shift_feed and rink_pass_swap');
 select is((select string_agg(g.sig, ', ' order by g.sig) from gf g
            where g.nspname = 'public' and g.proname in ('kiosk_roster', 'kiosk_check', 'kiosk_clock_in', 'kiosk_clock_out')
              and g.prosecdef and has_function_privilege('anon', g.oid, 'execute')
@@ -279,10 +282,11 @@ select is((select coalesce(string_agg(p.oid::regprocedure::text || ' secdef=' ||
            from pg_proc p join pg_namespace n on n.oid = p.pronamespace
            where n.nspname in ('public', 'private') and has_function_privilege('anon', p.oid, 'execute')
              and not (n.nspname = 'public' and p.proname in ('kiosk_roster', 'kiosk_check', 'kiosk_clock_in', 'kiosk_clock_out'))
-             and not (p.oid in ('public.public_facility_schedule(text, text, uuid)'::regprocedure, 'public.staff_shift_feed(text)'::regprocedure)
+             and not (p.oid in ('public.public_facility_schedule(text, text, uuid)'::regprocedure, 'public.staff_shift_feed(text)'::regprocedure,
+                                'public.rink_pass_swap(uuid, text, text, text)'::regprocedure)
                       and p.prosecdef and p.proconfig = array['search_path=""']
                       and not has_function_privilege('public', p.oid, 'execute'))),
-  '', 'the Phase 8 anon exceptions are exactly public_facility_schedule and staff_shift_feed: SECURITY DEFINER, search_path empty, not through PUBLIC');
+  '', 'the Phase 8 anon exceptions are exactly public_facility_schedule, staff_shift_feed and rink_pass_swap: SECURITY DEFINER, search_path empty, not through PUBLIC');
 
 select is((select coalesce(string_agg(g.nspname || '.' || g.relname, ', ' order by g.relname), '') from gt g
            join pg_class c on c.oid = g.oid, aclexplode(coalesce(c.relacl, acldefault('r', c.relowner))) a
@@ -477,7 +481,12 @@ select is((select coalesce(string_agg(sig, ', ' order by sig), '') from gf
                                  -- Payroll file (20261227000200): payroll_report's own checks, then an audit view row
                                  'payroll_export',
                                  -- Push to other locations (20261227000300): module admin at the source and every target
-                                 'push_form', 'push_workflow_rule'
+                                 'push_form', 'push_workflow_rule',
+                                 -- RinkReports add-on (20261228000100): set_rink_addon for platform admins only; linking needs
+                                 -- rink_modules admin of the organization with two-step sign-in; the rest check rink_modules
+                                 -- at the link's location; passes and sign-out act on the caller's own person only
+                                 'set_rink_addon', 'can_link_rink', 'rink_link_health', 'start_rink_link', 'end_rink_link',
+                                 'set_rink_alert_work_orders', 'issue_rink_pass', 'end_my_rink_sessions'
                                  )),
   '', 'only the reviewed SECURITY DEFINER functions in public are callable by authenticated through /rpc (add new ones here on purpose)');
 
@@ -582,7 +591,10 @@ select is((select coalesce(string_agg(x, ', '), '') from unnest(array[
              -- Payroll file (20261227000200)
              'payroll_export',
              -- Push to other locations (20261227000300)
-             'push_form', 'push_workflow_rule']) x
+             'push_form', 'push_workflow_rule',
+             -- RinkReports add-on (20261228000100)
+             'set_rink_addon', 'can_link_rink', 'rink_link_health', 'start_rink_link', 'end_rink_link',
+             'set_rink_alert_work_orders', 'issue_rink_pass', 'end_my_rink_sessions']) x
            where not exists (select 1 from gf where gf.nspname = 'public' and gf.proname = x and gf.prosecdef)),
   '', 'the /rpc allowlist has no stale entries');
 
@@ -673,7 +685,11 @@ insert into svc_only values
   -- Phase 15 (20261227000500): the reminder sweep and its worker reads
   ('public', 'emit_due_reminders'), ('public', 'worker_reminder_for_event'), ('public', 'worker_reminder_recipients'),
   -- 20261227000700: gives waiting tasks to whoever is on shift
-  ('public', 'give_on_shift_tasks');
+  ('public', 'give_on_shift_tasks'),
+  -- RinkReports add-on (20261228000100): the link job (the secret it sends, never a person's id or name) and the
+  -- alert lookups (ids, place, kind and time only); one work order per rink alert
+  ('public', 'worker_rink_links_due'), ('public', 'worker_rink_link_answer'), ('public', 'worker_rink_alert_recipients'),
+  ('public', 'worker_rink_alert_for_event'), ('public', 'create_work_order_from_rink_alert');
 
 select is((select coalesce(string_agg(g.sig, ', ' order by g.sig), '') from gf g
            join svc_only s on s.schema_name = g.nspname and s.proname = g.proname

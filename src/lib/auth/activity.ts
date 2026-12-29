@@ -98,8 +98,8 @@ export function stampsActivity(pathname: string, offlineKeep: string | null = nu
   return !PUBLIC_VIEW_PREFIXES.some((p) => pathname.startsWith(p));
 }
 
-/** The public schedule link, display board and calendar feed: no sign-in, no activity. */
-export const PUBLIC_VIEW_PREFIXES = ['/p/', '/board/', '/feeds/'] as const;
+/** The public schedule link, display board, calendar feeds and the RinkReports pass swap (server to server): no sign-in, no activity. */
+export const PUBLIC_VIEW_PREFIXES = ['/p/', '/board/', '/feeds/', '/api/rink-link/'] as const;
 
 /**
  * The public views. The proxy returns before reading or writing any auth cookie for them: no

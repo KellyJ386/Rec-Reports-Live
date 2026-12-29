@@ -185,3 +185,32 @@ export function getDeliveryEnv(): DeliveryEnv {
     VAPID_SUBJECT: process.env.VAPID_SUBJECT,
   });
 }
+
+/**
+ * RinkReports add-on (ADR-0010): the one fixed RinkReports Pro address that Rec Reports talks to,
+ * an https origin only (for example https://rinkreports.com). Optional: unset, the rink tiles, the
+ * pairing form and the link job all stay off. Never taken from a form or a request.
+ */
+export const rinkReportsUrlSchema = z
+  .url({ protocol: /^https$/ })
+  .refine((v) => {
+    const u = tryUrl(v);
+    return (
+      u !== null &&
+      u.username === '' &&
+      u.password === '' &&
+      (u.port === '' || u.port === '443') &&
+      (u.pathname === '/' || u.pathname === '') &&
+      u.search === '' &&
+      u.hash === ''
+    );
+  }, 'RINKREPORTS_URL must be an https origin only, such as https://rinkreports.example.com')
+  .transform((v) => new URL(v).origin);
+
+/** The RinkReports origin, or null when the add-on is not set up on this server (unset or invalid). */
+export function getRinkReportsUrl(): string | null {
+  const raw = process.env.RINKREPORTS_URL;
+  if (raw === undefined || raw.trim() === '') return null;
+  const parsed = rinkReportsUrlSchema.safeParse(raw.trim());
+  return parsed.success ? parsed.data : null;
+}

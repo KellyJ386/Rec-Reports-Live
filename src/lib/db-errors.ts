@@ -39,6 +39,26 @@ export const NO_CHANGE_ERROR =
 
 // Trigger messages raised by our migrations, matched by a lowercase fragment.
 const TRIGGER_MESSAGES: ReadonlyArray<readonly [string, string]> = [
+  // RinkReports add-on (20261228000100). No text repeats a secret, a code or a pass.
+  [
+    'the rinkreports add-on is not turned on for this organization',
+    'The RinkReports add-on is not turned on for this organization.',
+  ],
+  ['rinkreports is turned off at this location', 'RinkReports is turned off at this location.'],
+  ['this location is already linked to a rink', 'This location is already linked to a rink.'],
+  ['that rink is already linked to a location', 'That rink is already linked to another location.'],
+  [
+    'rinkreports sent an answer that is not valid',
+    'RinkReports sent an answer that is not valid. Try again.',
+  ],
+  ['this rink is not linked right now', 'This rink is not linked right now.'],
+  ['that rink link is not valid', 'That rink link is not valid. Open the tile again.'],
+  ['this link has ended', 'This link has ended.'],
+  ['choose kinds from the list', 'Choose from the list.'],
+  [
+    'two-step sign-in is required for this',
+    'Set up two-step sign-in and sign in again to do this.',
+  ],
   // Lost and found, equipment checkout, reminders and quick setup (20261227000400 to 000600). No
   // text repeats a name, a contact or a description.
   ['choose what kind of item it is', 'Choose what kind of item it is.'],

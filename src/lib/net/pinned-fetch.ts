@@ -50,7 +50,7 @@ export const nodePinnedDeps: PinnedFetchDeps = {
   // must be valid for the real name. No redirects and no decompression happen
   // here: the core owns both decisions. The port comes from the URL the
   // caller's policy approved (443 when absent).
-  transport({ url, address, headers, signal }) {
+  transport({ url, address, headers, signal, method, body }) {
     return new Promise((resolve, reject) => {
       try {
         assertDirect();
@@ -65,8 +65,12 @@ export const nodePinnedDeps: PinnedFetchDeps = {
           hostname,
           port: url.port ? Number(url.port) : 443,
           path: `${url.pathname}${url.search}`,
-          method: 'GET',
-          headers: { ...headers, Host: url.host },
+          method: method ?? 'GET',
+          headers: {
+            ...headers,
+            Host: url.host,
+            ...(method === 'POST' ? { 'Content-Length': String(body?.byteLength ?? 0) } : {}),
+          },
           servername: isIP(hostname) ? undefined : hostname,
           agent: false,
           signal,
@@ -96,7 +100,8 @@ export const nodePinnedDeps: PinnedFetchDeps = {
         },
       );
       req.on('error', reject);
-      req.end();
+      if (method === 'POST' && body) req.end(Buffer.from(body));
+      else req.end();
     });
   },
 };

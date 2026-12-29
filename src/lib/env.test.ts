@@ -4,6 +4,7 @@ import {
   deliveryEnvSchema,
   missingProductionEnv,
   publicEnvSchema,
+  rinkReportsUrlSchema,
   serverEnvSchema,
   siteUrlSchema,
 } from './env';
@@ -151,5 +152,22 @@ describe('deliveryEnvSchema', () => {
       false,
     );
     expect(deliveryEnvSchema.safeParse({ VAPID_SUBJECT: 'ops@example.com' }).success).toBe(false);
+  });
+});
+
+describe('rinkReportsUrlSchema (RinkReports add-on)', () => {
+  it('takes an https origin only', () => {
+    expect(rinkReportsUrlSchema.parse('https://rinkreports.example.com/')).toBe(
+      'https://rinkreports.example.com',
+    );
+    for (const bad of [
+      'http://rinkreports.example.com',
+      'https://rinkreports.example.com/api',
+      'https://user:pw@rinkreports.example.com',
+      'https://rinkreports.example.com:8443',
+      'https://rinkreports.example.com/?x=1',
+    ]) {
+      expect(rinkReportsUrlSchema.safeParse(bad).success, bad).toBe(false);
+    }
   });
 });

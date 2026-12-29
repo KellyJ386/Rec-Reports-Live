@@ -760,3 +760,15 @@ One task goes to one person: on a published shift at the location now that reach
 ## New customers and quick setup (migration `20261227000600_quick_setup`)
 
 No new table. `create_customer_organization(name, location, timezone, admin first, last, email)`; `apply_quick_setup(p_location_id, p_plan)` where `p_plan` holds `spaces` (`kind`, `name`, `count`), `job_titles`, `positions`, `checklists`, `readings` and `modules_off`, and which returns `item, added, kept`. The starter checklist library grows from 6 to 18. The suggestions per kind of building are in `src/domains/quick-setup/logic.ts`, not in the database.
+
+## RinkReports add-on (migration `20261228000100_rink_link`)
+
+| Table | Meaning |
+| --- | --- |
+| `rink_addon_grants` | One row per organization: `allowed`, set by a platform admin only (the paid add-on, $599 negotiable, Kelly Dec 29, 2026) |
+| `rink_links` | One RinkReports rink linked to one location: `pending` (waiting for RinkReports to confirm), `active`, `ended` (with who, when and why: `admin`, `add_on_withdrawn`, `rinkreports`, `not_confirmed`). `work_order_kinds` lists the alert kinds that open a work order. The id is made by the app (the contract's `rec_link_id`) |
+| `rink_link_counts` | Latest counts per link and module (`needs_attention`, `missed_logs`); written only when they change |
+| `rink_alerts` | Rink alerts, the RinkReports id unique per link; kind, module, tile, time, the event id or `events_capped` |
+| `private.rink_link_secrets`, `private.rink_passes`, `private.rink_person_refs`, `private.rink_link_health` | Secrets, one-time passes (hashes only), person references per link, and when RinkReports last answered. No API role reads them |
+
+`work_orders.source` gains `rink_alert` with `source_rink_alert_id` (one work order per alert). Module `rink_modules` (view: tiles and counts; edit: also alerts; admin: rink manager in RinkReports and the link settings). Functions: `set_rink_addon`, `can_link_rink`, `start_rink_link`, `end_rink_link`, `set_rink_alert_work_orders`, `issue_rink_pass`, `end_my_rink_sessions`, `rink_link_health`, `rink_pass_swap` (anon), and service_role `worker_rink_links_due`, `worker_rink_link_answer`, `worker_rink_alert_recipients`, `worker_rink_alert_for_event`, `create_work_order_from_rink_alert`. The fifteenth job, `rec-reports-rink-link` (`/api/cron/rink-link`, every 5 minutes from minute 3; daily backup at 23:00).
