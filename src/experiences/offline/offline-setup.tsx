@@ -20,7 +20,23 @@ import {
 } from '@/lib/offline/store';
 import { syncNow, tellWorker, verifySession } from '@/lib/offline/sync';
 
-export function OfflineSetup({ owner, keep = false }: { owner: string; keep?: boolean }) {
+//
+// `scheduleOrg` (the active organization) asks the worker to keep the person's own shifts there
+// (/app/schedule/mine) as well, once the server has confirmed who is signed in. `scheduleShownAt`
+// (the time this render was made) asks for a fresh copy each time: pass it where a shift may just
+// have changed. A null `scheduleOrg` says that they cannot see a schedule there (any more), so a
+// kept copy goes.
+export function OfflineSetup({
+  owner,
+  keep = false,
+  scheduleOrg,
+  scheduleShownAt,
+}: {
+  owner: string;
+  keep?: boolean;
+  scheduleOrg?: string | null;
+  scheduleShownAt?: number;
+}) {
   useEffect(() => {
     if (!offlineStorageAvailable()) return;
     let cancelled = false;
@@ -30,8 +46,16 @@ export function OfflineSetup({ owner, keep = false }: { owner: string; keep?: bo
       if (answer.kind === 'signed_in') {
         await confirmOwner(answer.owner).catch(() => null);
         await tellWorker({ type: 'set-owner', owner: answer.owner });
-        if (!cancelled && answer.owner === owner && navigator.onLine)
+        if (!cancelled && answer.owner === owner && navigator.onLine) {
           void syncNow(owner).catch(() => null);
+          if (scheduleOrg === null) await tellWorker({ type: 'drop-schedule' });
+          if (scheduleOrg)
+            await tellWorker({
+              type: 'keep-schedule',
+              org: scheduleOrg,
+              force: scheduleShownAt !== undefined,
+            });
+        }
       } else if (answer.kind === 'signed_out') {
         await forgetSession().catch(() => null);
         await tellWorker({ type: 'signed-out' });
@@ -56,6 +80,6 @@ export function OfflineSetup({ owner, keep = false }: { owner: string; keep?: bo
       if ('serviceWorker' in navigator)
         navigator.serviceWorker.removeEventListener('message', onWorkerMessage);
     };
-  }, [owner]);
+  }, [owner, scheduleOrg, scheduleShownAt]);
   return keep ? <div hidden data-rr-offline-page={owner} /> : null;
 }

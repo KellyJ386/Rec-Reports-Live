@@ -1,3 +1,6 @@
+import { getSessionContext } from '@/lib/auth';
+import { currentTimeMs } from '@/experiences/employee/clock';
+import { OfflineSetup } from '@/experiences/offline/offline-setup';
 import { Icon } from '@/experiences/ui/icons';
 import { getAdminAccess } from '@/experiences/admin/access';
 import Link from 'next/link';
@@ -82,8 +85,15 @@ export default async function SchedulePage({
       : [],
   );
 
+  const { userId } = await getSessionContext();
+
   return (
     <main>
+      <OfflineSetup
+        owner={userId}
+        scheduleOrg={personId ? orgId : undefined}
+        scheduleShownAt={currentTimeMs()}
+      />
       <h1>Schedule</h1>
       {access.timeClock ? (
         <ClockCard
@@ -113,6 +123,10 @@ export default async function SchedulePage({
       ) : null}
 
       <h2>My next shifts</h2>
+      <p>
+        Your own shifts also open without a connection:{' '}
+        <Link href="/app/schedule/mine">My shifts</Link>.
+      </p>
       {mine && !mine.ok ? <ErrorMessage message={mine.message} /> : null}
       {mine && mine.ok && myRows.length === 0 ? <p>You have no upcoming shifts.</p> : null}
       <ul>

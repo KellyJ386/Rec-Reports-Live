@@ -9,12 +9,16 @@ import { incidentFromForm } from '@/experiences/employee/report-input';
 import { logEntryFromForm } from '@/experiences/employee/log-input';
 import { headcountFromForm } from '@/experiences/employee/headcount-input';
 import { problemFromForm } from '@/experiences/employee/problem-input';
+import { readingInputFromForm } from '@/experiences/employee/reading-input';
+import { lostItemFromForm } from '@/experiences/employee/lost-item-input';
 import { findEntryBySubmission, postEntry } from '@/domains/daily-log';
 import { findCountBySubmission, listPoints, recordCount } from '@/domains/headcounts';
 import { findProblemBySubmission, reportProblem } from '@/domains/maintenance';
 import { answersFromForm, findRunBySubmission, getRun, submitRun } from '@/domains/checklists';
 import { buildAnswersSchema, getFormVersionsByIds } from '@/domains/forms';
 import { findIncidentBySubmission, submitIncident } from '@/domains/incidents';
+import { findReadingBySubmission, listReadingTypes, recordReading } from '@/domains/readings';
+import { recordLostItem } from '@/domains/lost-found';
 import { getLocation } from '@/domains/organizations';
 import { ok } from '@/lib/db-errors';
 import type { PlaceKind, SyncDeps } from './core';
@@ -27,7 +31,7 @@ async function submitPlace(
   orgId: string,
   locationId: string,
   form: FormData,
-  countedAt: string | null,
+  at: string | null,
 ) {
   switch (kind) {
     case 'log_entry': {
@@ -38,7 +42,7 @@ async function submitPlace(
     case 'headcount': {
       const parsed = await headcountFromForm(form, {
         locationId,
-        countedAt,
+        countedAt: at,
         loadPoints: () => listPoints(orgId, locationId),
       });
       return parsed.ok ? recordCount(parsed.value) : parsed;
@@ -46,6 +50,30 @@ async function submitPlace(
     case 'problem_report': {
       const parsed = problemFromForm(form, { locationId });
       return parsed.ok ? reportProblem(parsed.value) : parsed;
+    }
+    case 'reading': {
+      const place = await getLocation(orgId, locationId);
+      if (!place.ok) return place;
+      if (!place.data) return { ok: false as const, message: BAD_CHOICE };
+      const nowMs = Date.now();
+      const parsed = await readingInputFromForm(form, {
+        timeZone: place.data.timezone,
+        nowMs,
+        savedAt: at ?? new Date(nowMs).toISOString(),
+        loadTypes: () => listReadingTypes(orgId, locationId, { activeOnly: true }),
+      });
+      return parsed.ok ? recordReading(parsed.value) : parsed;
+    }
+    case 'lost_item': {
+      const place = await getLocation(orgId, locationId);
+      if (!place.ok) return place;
+      if (!place.data) return { ok: false as const, message: BAD_CHOICE };
+      const parsed = lostItemFromForm(form, {
+        locationId,
+        timeZone: place.data.timezone,
+        savedAt: at,
+      });
+      return parsed.ok ? recordLostItem(parsed.value) : parsed;
     }
   }
 }
@@ -108,6 +136,10 @@ export async function realSyncDeps(): Promise<SyncDeps> {
     findPlaceSubmission(kind, orgId, personId, csid) {
       if (kind === 'log_entry') return findEntryBySubmission(orgId, personId, csid);
       if (kind === 'headcount') return findCountBySubmission(orgId, personId, csid);
+      if (kind === 'reading') return findReadingBySubmission(orgId, personId, csid);
+      // The submission id of a found item is not readable: record_lost_item itself answers a
+      // repeat with the first one's id.
+      if (kind === 'lost_item') return Promise.resolve(ok(null));
       return findProblemBySubmission(orgId, personId, csid);
     },
     submitPlace,

@@ -2,7 +2,7 @@
 
 // The fill-in form for a checklist run or an incident report, with offline support (slice 5d), and
 // since Phase 14 for a daily log entry or handoff (never a correction), a headcount and a
-// maintenance problem report.
+// maintenance problem report, a reading (never a correction) and a found item.
 // Online it calls the same Server Action as FillForm. Offline (or when the send fails for lack
 // of a network) it keeps the form on this phone in the IndexedDB queue under its submission id,
 // and the queue is sent later through /api/offline-sync, which replays it with that same id.
@@ -27,6 +27,7 @@ import {
   QUEUE_LABELS,
   draftLabel,
   entriesFrom,
+  entryValue,
   partyNumbers,
   type Entry,
   type QueueKind,
@@ -42,6 +43,7 @@ import {
   saveDraft,
 } from '@/lib/offline/store';
 import { PHONE_FULL, SIGN_IN_AGAIN, type QueueGate } from '@/lib/offline/owners';
+import { readingProblem, type ReadingRange } from '@/lib/offline/reading-check';
 import { requestBackgroundSync, syncNow } from '@/lib/offline/sync';
 
 type Action = (previous: AdminFormState, formData: FormData) => Promise<AdminFormState>;
@@ -63,6 +65,13 @@ type Props = {
    * problem reports: several in a row is the usual case).
    */
   freshAfterQueue?: boolean;
+  /**
+   * For a reading: the safe range of each reading type, so an out-of-range value with nothing
+   * under "What was done" is caught now and not when it is sent.
+   */
+  readingRanges?: Record<string, ReadingRange>;
+  /** For a reading: the location's time zone, to check a typed time. */
+  readingTimeZone?: string;
   children?: React.ReactNode;
 };
 
@@ -72,13 +81,22 @@ const QUEUED: Record<QueueKind, string> = {
   log_entry: "Saved on this phone. It goes in the log when you're back online.",
   headcount: "Saved on this phone. The count will send when you're back online.",
   problem_report: "Saved on this phone. The report will send when you're back online.",
+  reading:
+    "Saved on this phone. It will send when you're back online, if that is within 4 hours of the reading. Note it on paper too.",
+  lost_item: "Saved on this phone. The item will be logged when you're back online.",
 };
 
 /** The words that name a queued item on this phone. Never typed text for the Phase 14 kinds. */
-function labelFor(kind: QueueKind, runName: string | undefined, answers: Entry[]): string {
+function labelFor(
+  kind: QueueKind,
+  runName: string | undefined,
+  answers: Entry[],
+  ranges: Record<string, ReadingRange> = {},
+): string {
   if (kind === 'checklist') return runName ?? 'Checklist';
   if (kind === 'incident') return draftLabel(answers);
-  return QUEUE_LABELS[kind];
+  const reading = kind === 'reading' ? ranges[entryValue(answers, 'reading_type_id')]?.name : '';
+  return reading ? `${QUEUE_LABELS[kind]}, ${reading}` : QUEUE_LABELS[kind];
 }
 const NOT_KEPT = 'This phone could not keep it. Try again when you are back online.';
 
@@ -115,6 +133,8 @@ export function OfflineFillForm({
   run,
   draftLocationId,
   freshAfterQueue = false,
+  readingRanges,
+  readingTimeZone = 'UTC',
   children,
 }: Props) {
   // Without JavaScript the form still posts to the Server Action (progressive enhancement).
@@ -179,12 +199,23 @@ export function OfflineFillForm({
     if (restore.key > 0 && formRef.current) fillForm(formRef.current, restore.entries);
   }, [restore]);
 
-  async function queue(data: FormData): Promise<AdminFormState> {
+  async function queue(data: FormData, pressedAt: number): Promise<AdminFormState> {
     if (!storage) return { ok: false, message: NOT_KEPT };
     // The page may be a copy the worker kept for someone else's eyes: keep the form only for the
     // phone's current owner, verified online in the last 12 hours.
     const refusal = gateMessage(await queueGateFor(owner).catch((): QueueGate => 'sign_in'));
     if (refusal) return { ok: false, message: refusal };
+    if (kind === 'reading') {
+      const value = (name: string) => {
+        const v = data.get(name);
+        return typeof v === 'string' ? v : '';
+      };
+      const problem = readingProblem(value, readingRanges ?? {}, {
+        nowMs: pressedAt,
+        timeZone: readingTimeZone,
+      });
+      if (problem) return { ok: false, message: problem };
+    }
     const typed = data.get('client_submission_id');
     const csid = typeof typed === 'string' && typed ? typed : newId();
     const answers = entriesFrom(data.entries());
@@ -195,9 +226,9 @@ export function OfflineFillForm({
         orgId,
         kind,
         runId: run?.id ?? null,
-        label: labelFor(kind, run?.name, answers),
+        label: labelFor(kind, run?.name, answers, readingRanges),
         answers,
-        savedAt: Date.now(),
+        savedAt: pressedAt,
         status: 'waiting',
         message: null,
       });
@@ -220,7 +251,9 @@ export function OfflineFillForm({
   }
 
   async function send(data: FormData): Promise<AdminFormState> {
-    if (!navigator.onLine) return queue(data);
+    // A send can take a minute to fail: the form was filled in now, not then.
+    const pressedAt = Date.now();
+    if (!navigator.onLine) return queue(data, pressedAt);
     try {
       const result = await action({}, data);
       return result;
@@ -232,7 +265,7 @@ export function OfflineFillForm({
         throw error;
       }
       // No network after all (a fetch failure): keep it on the phone instead.
-      if (!navigator.onLine || error instanceof TypeError) return queue(data);
+      if (!navigator.onLine || error instanceof TypeError) return queue(data, pressedAt);
       throw error;
     }
   }

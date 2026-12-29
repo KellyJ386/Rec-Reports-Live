@@ -85,8 +85,11 @@ export function activityCookieOptions(
  * Whether a request counts as activity (re-stamps the cookie). The phone's offline sync
  * (/api/offline-sync) runs by itself, on page load, on 'online' and on Background Sync, so it
  * must not keep an idle admin session alive. It is still subject to the idle sign-out.
+ * `offlineKeep` is the X-Offline-Keep header: the service worker fetching a page to keep it, which
+ * also runs by itself. Sending it by hand only makes a session end sooner.
  */
-export function stampsActivity(pathname: string): boolean {
+export function stampsActivity(pathname: string, offlineKeep: string | null = null): boolean {
+  if (offlineKeep !== null) return false;
   if (pathname === '/api/offline-sync' || pathname.startsWith('/api/offline-sync/')) return false;
   // The shared kiosk (slice 5e) is not a person's activity: nobody is signed in there.
   if (pathname === '/kiosk' || pathname.startsWith('/kiosk/')) return false;

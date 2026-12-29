@@ -1,7 +1,10 @@
 import { notFound } from 'next/navigation';
 import { Chip } from '@/experiences/ui/chip';
 import { LocationLinks } from '@/experiences/facility/ui';
-import { ActionForm } from '@/experiences/admin/action-form';
+import { OfflineFillForm } from '@/experiences/offline/offline-fill-form';
+import { OfflineSetup } from '@/experiences/offline/offline-setup';
+import { QueuePanel } from '@/experiences/offline/queue-panel';
+import { getSessionContext } from '@/lib/auth';
 import { ErrorMessage, Pager } from '@/experiences/admin/ui';
 import { requireStaffArea } from '@/experiences/employee/access';
 import { currentTimeMs } from '@/experiences/employee/clock';
@@ -33,6 +36,7 @@ export default async function ReadingsPage({
 }) {
   const { orgId, access } = await requireStaffArea();
   if (!access.readings) notFound();
+  const { userId } = await getSessionContext();
   const sp = await searchParams;
   const choice = await chooseStaffPlace(orgId, 'readings', firstParam(sp.location));
   const saved = firstParam(sp.saved);
@@ -43,6 +47,7 @@ export default async function ReadingsPage({
       {choice.ok && choice.none ? <p>You cannot see readings at any location.</p> : null}
       {choice.ok && !choice.none ? (
         <ReadingsBody
+          userId={userId}
           orgId={orgId}
           choice={choice}
           page={parsePage(sp.page)}
@@ -55,12 +60,15 @@ export default async function ReadingsPage({
 }
 
 async function ReadingsBody({
+  userId,
   orgId,
   choice,
   page,
   saved,
   chosenType,
 }: {
+  /** The signed-in account: a reading kept on this phone while offline is tagged with it. */
+  userId: string;
   orgId: string;
   choice: Extract<Awaited<ReturnType<typeof chooseStaffPlace>>, { none: false }>;
   page: number;
@@ -102,6 +110,11 @@ async function ReadingsBody({
 
   return (
     <>
+      <OfflineSetup owner={userId} />
+      <QueuePanel
+        owner={userId}
+        offlineText="Offline. New readings will send when you're back online, within 4 hours."
+      />
       <LocationLinks places={places} currentId={location.id} path="/app/readings" />
       {saved === 'ok' ? <p role="status">Reading saved.</p> : null}
       {saved === 'out' ? (
@@ -112,7 +125,22 @@ async function ReadingsBody({
       {canEdit && types.data.length > 0 ? (
         <section className="card my-4 p-4">
           <h2 className="text-lg font-bold">Take a reading</h2>
-          <ActionForm action={recordReadingAction} submitLabel="Save reading">
+          {/* Kept on this phone when there is no connection, with the time it was taken. */}
+          <OfflineFillForm
+            action={recordReadingAction}
+            submitLabel="Save reading"
+            owner={userId}
+            orgId={orgId}
+            kind="reading"
+            freshAfterQueue
+            readingTimeZone={zone}
+            readingRanges={Object.fromEntries(
+              types.data.map((t) => [
+                t.id,
+                { min: t.min_value, max: t.max_value, decimals: t.decimals, name: typeLabel(t.id) },
+              ]),
+            )}
+          >
             <input type="hidden" name="location_id" value={location.id} />
             <input type="hidden" name="client_submission_id" value={newSubmissionId()} />
             <p>
@@ -194,7 +222,7 @@ async function ReadingsBody({
                 </p>
               </details>
             ) : null}
-          </ActionForm>
+          </OfflineFillForm>
         </section>
       ) : null}
 

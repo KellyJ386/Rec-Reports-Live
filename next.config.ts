@@ -51,12 +51,15 @@ const nextConfig: NextConfig = {
         source: '/kiosk/:path*',
         headers: [{ key: 'Cache-Control', value: 'no-store, max-age=0' }],
       },
-      ...['/app', '/app/checklists', '/app/checklists/:runId'].map((source) => ({
-        // Slice 5d: the only pages the service worker may keep for offline use (public/sw.js
-        // also checks the path). Never add an accident, incident or admin page here.
-        source,
-        headers: [{ key: 'X-Offline-Cache', value: 'page' }],
-      })),
+      ...['/app', '/app/checklists', '/app/checklists/:runId', '/app/schedule/mine'].map(
+        (source) => ({
+          // Slice 5d: the only pages the service worker may keep for offline use (public/sw.js
+          // also checks the path). Never add an accident, incident or admin page here.
+          // Phase 14: /app/schedule/mine is the person's own shifts, with no coworker on it.
+          source,
+          headers: [{ key: 'X-Offline-Cache', value: 'page' }],
+        }),
+      ),
       {
         source: '/:path*',
         headers: [

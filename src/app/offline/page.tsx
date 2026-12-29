@@ -19,8 +19,15 @@ export default function OfflinePage() {
             {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
             <a href="/app/checklists">Checklists</a>
           </li>
+          <li>
+            {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
+            <a href="/app/schedule/mine">My shifts</a>
+          </li>
         </ul>
-        <p>Checklists and incident reports you send now will go when you are back online.</p>
+        <p>
+          A form you already had open is kept when you press Save, and goes when you are back
+          online.
+        </p>
         <p>An accident report needs a connection.</p>
       </main>
     </AuthFrame>

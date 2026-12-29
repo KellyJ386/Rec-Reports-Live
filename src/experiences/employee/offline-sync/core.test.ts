@@ -6,6 +6,10 @@ import {
   NO_HEADCOUNT_ACCESS,
   NO_LOG_ACCESS,
   NO_PROBLEM_ACCESS,
+  NO_READING_ACCESS,
+  NO_LOST_ITEM_ACCESS,
+  savedNoLaterThanNow,
+  phoneClockOffsetMs,
   countedAtNoLaterThanNow,
   NOT_YOURS,
   NO_CHECKLIST_ACCESS,
@@ -134,6 +138,95 @@ const problem = (csid = SUB5): SyncRequest['items'][number] => ({
     ['summary', 'Light out in the lobby'],
     ['urgency', 'normal'],
   ],
+});
+
+const SUB6 = '12121212-1212-4212-8212-121212121212';
+const SUB7 = '34343434-3434-4434-8434-343434343434';
+const reading = (csid = SUB6, savedAt = COUNTED_AT): SyncRequest['items'][number] => ({
+  kind: 'reading',
+  client_submission_id: csid,
+  org_id: ORG,
+  saved_at: savedAt,
+  answers: [
+    ['location_id', LOC],
+    ['reading_type_id', TYPE],
+    ['value', '7.4'],
+  ],
+});
+const lostItem = (csid = SUB7, savedAt = COUNTED_AT): SyncRequest['items'][number] => ({
+  kind: 'lost_item',
+  client_submission_id: csid,
+  org_id: ORG,
+  saved_at: savedAt,
+  answers: [
+    ['location_id', LOC],
+    ['category', 'keys'],
+    ['description', 'Two keys on a red ring'],
+  ],
+});
+
+describe('readings and found items', () => {
+  it('sends each with the time it was saved on the phone, under its own module', async () => {
+    const d = deps();
+    expect(await runOfflineSync({ owner: USER, items: [reading(), lostItem()] }, d)).toEqual([
+      { client_submission_id: SUB6, status: 'ok', id: PLACE_ID },
+      { client_submission_id: SUB7, status: 'ok', id: PLACE_ID },
+    ]);
+    expect(d.calls).toEqual([
+      `reading ${LOC} ${SUB6} ${COUNTED_AT}`,
+      `lost_item ${LOC} ${SUB7} ${COUNTED_AT}`,
+    ]);
+    expect(d.checkPermission).toHaveBeenCalledWith(ORG, LOC, 'readings', 'edit');
+    expect(d.checkPermission).toHaveBeenCalledWith(ORG, LOC, 'lost_found', 'edit');
+  });
+
+  it('refuses a lost permission in plain words, and an item without its time', async () => {
+    const d = deps({ checkPermission: async () => 'no' as const });
+    expect(
+      (await runOfflineSync({ owner: USER, items: [reading(), lostItem()] }, d)).map((r) => [
+        r.status,
+        r.message,
+      ]),
+    ).toEqual([
+      ['refused', NO_READING_ACCESS],
+      ['refused', NO_LOST_ITEM_ACCESS],
+    ]);
+    const { saved_at: _omit, ...noTime } = reading() as unknown as Record<string, unknown>;
+    expect(syncRequestSchema.safeParse({ owner: USER, items: [noTime] }).success).toBe(false);
+    expect(
+      syncRequestSchema.safeParse({ owner: USER, items: [reading(SUB6, 'noon')] }).success,
+    ).toBe(false);
+  });
+
+  it('cancels a wrong phone clock: what counts is how long ago it was saved', async () => {
+    const now = Date.now();
+    const iso = (ms: number) => new Date(ms).toISOString();
+    const MIN = 60_000;
+    // Saved 90 minutes ago on phones whose clocks are right, 2 hours ahead and 3 hours behind.
+    for (const error of [0, 120 * MIN, -180 * MIN]) {
+      const d = deps();
+      const saved = iso(now - 90 * MIN + error);
+      await runOfflineSync(
+        {
+          owner: USER,
+          sent_at: iso(now + error),
+          items: [reading(SUB6, saved), headcount(SUB3, saved)],
+        },
+        d,
+      );
+      const times = d.calls.map((c) => Date.parse(c.split(' ').at(-1) ?? ''));
+      expect(times).toHaveLength(2);
+      for (const t of times) expect(Math.abs(t - (now - 90 * MIN))).toBeLessThan(5000);
+    }
+    expect(phoneClockOffsetMs(undefined)).toBe(0);
+    expect(phoneClockOffsetMs(iso(now - 59_000), now)).toBe(0);
+  });
+
+  it('never gives a time later than now, and never makes an old one newer', () => {
+    const now = Date.parse('2026-12-20T12:00:00Z');
+    expect(savedNoLaterThanNow('2026-12-20T12:05:00Z', now)).toBe('2026-12-20T12:00:00.000Z');
+    expect(savedNoLaterThanNow('2026-12-18T12:00:00Z', now)).toBe('2026-12-18T12:00:00.000Z');
+  });
 });
 
 describe('syncRequestSchema', () => {

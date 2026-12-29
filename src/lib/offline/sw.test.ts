@@ -74,7 +74,7 @@ function setup() {
     owner: null as string | null,
     verified: new Map<string, number | null>(),
     forgotten: 0,
-    network: async (): Promise<unknown> => {
+    network: async (_request?: unknown): Promise<unknown> => {
       throw new TypeError('Failed to fetch');
     },
   };
@@ -86,7 +86,7 @@ function setup() {
       clients: { matchAll: async () => [], claim: async () => undefined },
     },
     caches,
-    fetch: () => state.network(),
+    fetch: (r: unknown) => state.network(r),
     Request,
     Response,
     Headers,
@@ -99,9 +99,15 @@ function setup() {
   runInContext(source, sandbox);
   // The owner store lives in IndexedDB; the sandbox replaces its three functions.
   sandbox.readOwner = async () => state.owner;
-  sandbox.writeOwner = async (owner: string, verifiedAt: number | null) => {
+  sandbox.writeOwner = async (
+    owner: string,
+    verifiedAt: number | null,
+    allow?: (now: string | null) => boolean,
+  ) => {
+    if (allow && !allow(state.owner)) return false;
     state.owner = owner;
     if (verifiedAt) state.verified.set(owner, verifiedAt);
+    return true;
   };
   sandbox.forgetOwnerData = async () => {
     state.owner = null;
@@ -283,9 +289,13 @@ describe('Background Sync sends what the page sends (Phase 14 kinds)', () => {
   const all = QUEUE_KINDS.map((kind, n) => queued(`id-${'x'.repeat(n)}`, kind));
 
   it('bodyFor matches syncBody for every kind', () => {
-    const bodyFor = w.sandbox.bodyFor as (owner: string, batch: QueueItem[]) => unknown;
-    expect(JSON.parse(JSON.stringify(bodyFor(A, all)))).toEqual(
-      JSON.parse(JSON.stringify(syncBody(A, all))),
+    const bodyFor = w.sandbox.bodyFor as (
+      owner: string,
+      batch: QueueItem[],
+      sentAt: number,
+    ) => unknown;
+    expect(JSON.parse(JSON.stringify(bodyFor(A, all, 5000)))).toEqual(
+      JSON.parse(JSON.stringify(syncBody(A, all, 5000))),
     );
   });
 
@@ -306,6 +316,210 @@ describe('Background Sync sends what the page sends (Phase 14 kinds)', () => {
       return { ok: true, json: async () => ({ results: [] }) };
     };
     await (w.sandbox.sendQueue as () => Promise<void>)();
-    expect(sent).toEqual([JSON.parse(JSON.stringify(syncBody(A, all)))]);
+    const at = Date.parse((sent[0] as { sent_at: string }).sent_at);
+    expect(Math.abs(Date.now() - at)).toBeLessThan(5000);
+    expect(sent).toEqual([JSON.parse(JSON.stringify(syncBody(A, all, at)))]);
+  });
+});
+
+describe("the person's own shifts (Phase 14)", () => {
+  const MINE = '/app/schedule/mine';
+  const ORG_1 = '66666666-6666-4666-8666-666666666666';
+  const ORG_2 = '77777777-7777-4777-8777-777777777777';
+  const keep = (org = ORG_1, force = false) => w.message({ type: 'keep-schedule', org, force });
+  const offline = async () => {
+    throw new TypeError('Failed to fetch');
+  };
+  let pages: Request[] = [];
+  const answer = (html: string, extra: Partial<FakeResponseInit> = {}) => {
+    w.state.network = async (r) => {
+      const request = r as Request;
+      if (!request.url.endsWith(MINE)) return fakeResponse({ path: '/file.js', html: '' });
+      pages.push(request);
+      return fakeResponse({ path: MINE, html, ...extra });
+    };
+  };
+  beforeEach(async () => {
+    pages = [];
+    await w.message({ type: 'set-owner', owner: A });
+  });
+
+  it("'keep-schedule' keeps the page, and not again within 30 minutes", async () => {
+    answer(page(A, '<p>Monday</p>'));
+    await keep();
+    expect(w.kept()).toEqual([`${ORIGIN}${MINE}?rr-owner=${A}`]);
+    await keep();
+    expect(pages).toHaveLength(1);
+    // It says that it runs by itself, so an idle admin session is not kept alive (src/proxy.ts).
+    expect(pages[0]?.headers.get('X-Offline-Keep')).toBe('1');
+    // A background copy is not a confirmed session.
+    expect(w.state.verified.size).toBe(0);
+  });
+
+  it('fetches again for another organization, and when the schedule was just shown', async () => {
+    answer(page(A));
+    await keep();
+    await keep(ORG_2);
+    await keep(ORG_2);
+    await keep(ORG_2, true);
+    expect(pages).toHaveLength(3);
+  });
+
+  it('answers for /app/schedule offline, only to its owner', async () => {
+    answer(page(A, '<p>Monday</p>'));
+    await keep();
+    w.state.network = offline;
+    const schedule = (await w.navigate('/app/schedule')) as unknown as Response;
+    expect([schedule.status, schedule.headers.get('location')]).toEqual([302, ORIGIN + MINE]);
+    expect(await (await w.navigate(MINE))?.text()).toContain('Monday');
+    expect(await (await w.navigate('/app/schedule/team'))?.text()).toContain('You are offline');
+    w.state.owner = B;
+    expect(await (await w.navigate(MINE))?.text()).toContain('You are offline');
+    expect(await (await w.navigate('/app/schedule'))?.text()).toContain('You are offline');
+  });
+
+  it('keeps nothing when the session has ended or the page failed', async () => {
+    answer('', { status: 0, type: 'opaqueredirect' });
+    await keep();
+    answer(page(null, '<p role="alert">Something went wrong.</p>'));
+    await keep();
+    expect(w.kept()).toEqual([]);
+  });
+
+  it('fetches nothing when nobody is signed in, and drops the copy once access is gone', async () => {
+    answer(page(A));
+    await keep();
+    answer('not found', { status: 404 });
+    await keep(ORG_1, true);
+    expect(w.kept()).toEqual([]);
+    await w.message({ type: 'signed-out' });
+    pages = [];
+    await keep();
+    expect(pages).toEqual([]);
+  });
+
+  it('a slow old answer never replaces a newer copy, and a lost schedule drops it', async () => {
+    let arrive = () => {};
+    const gate = new Promise<void>((resolve) => (arrive = resolve));
+    w.state.network = async () => {
+      await gate;
+      return fakeResponse({ path: MINE, html: page(A, '<p>old</p>') });
+    };
+    const slow = keep();
+    // Let the slow one leave before the network changes.
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    answer(page(A, '<p>new</p>'));
+    await keep(ORG_1, true);
+    arrive();
+    await slow;
+    w.state.network = offline;
+    expect(await (await w.navigate(MINE))?.text()).toContain('new');
+    await w.message({ type: 'drop-schedule' });
+    expect(w.kept()).toEqual([]);
+  });
+
+  it('keeps the files the page needs, and nothing else it names', async () => {
+    const files: string[] = [];
+    answer(
+      page(
+        A,
+        '<script src="/_next/static/chunks/a.js?dpl=dpl_1"></script>' +
+          '<script>push("2:\\"/_next/static/chunks/b.js\\"")</script><a href="/app/x.js"></a>',
+      ),
+    );
+    const network = w.state.network;
+    w.state.network = async (r) => {
+      files.push((r as Request).url.slice(ORIGIN.length));
+      return network(r);
+    };
+    await keep();
+    expect(files.sort()).toEqual([
+      '/_next/static/chunks/a.js?dpl=dpl_1',
+      '/_next/static/chunks/b.js',
+      MINE,
+    ]);
+  });
+
+  it('online, /app/schedule itself is never kept', async () => {
+    online({ html: page(A) }, '/app/schedule');
+    await w.navigate('/app/schedule');
+    expect(w.kept()).toEqual([]);
+  });
+});
+
+describe('a slow answer that arrives after a sign-out or a new sign-in', () => {
+  const MINE = '/app/schedule/mine';
+  const org = '66666666-6666-4666-8666-666666666666';
+  /** A page for A that arrives only when `arrive` is called. */
+  const slow = (path: string) => {
+    let arrive = () => {};
+    const gate = new Promise<void>((resolve) => (arrive = resolve));
+    w.state.network = async (r) => {
+      if (!(r as Request).url.endsWith(path)) return fakeResponse({ path: '/f.js', html: '' });
+      await gate;
+      return fakeResponse({ path, html: page(A, '<p>Monday</p>') });
+    };
+    return () => arrive();
+  };
+  const starts: [string, string, () => Promise<unknown>][] = [
+    ['the background fetch', MINE, () => w.message({ type: 'keep-schedule', org, force: true })],
+    ['a page load', RUN_PATH, () => w.navigate(RUN_PATH)],
+  ];
+
+  for (const [name, path, start] of starts) {
+    it(`${name}: nothing is kept and nobody becomes the owner after a sign-out`, async () => {
+      for (const type of ['signed-out', 'clear-caches']) {
+        w = setup();
+        await w.message({ type: 'set-owner', owner: A });
+        const arrive = slow(path);
+        const running = start();
+        await w.message({ type });
+        if (type === 'clear-caches') w.state.owner = null;
+        arrive();
+        await running;
+        expect(w.kept()).toEqual([]);
+        expect(w.state.owner).toBeNull();
+        expect(w.state.verified.size).toBe(0);
+      }
+    });
+
+    it(`${name}: another person who signed in meanwhile stays the owner`, async () => {
+      for (const signOut of [true, false]) {
+        w = setup();
+        await w.message({ type: 'set-owner', owner: A });
+        const arrive = slow(path);
+        const running = start();
+        if (signOut) await w.message({ type: 'signed-out' });
+        await w.message({ type: 'set-owner', owner: B });
+        arrive();
+        await running;
+        expect(w.kept()).toEqual([]);
+        expect(w.state.owner).toBe(B);
+        expect(w.state.verified.has(A)).toBe(false);
+      }
+    });
+  }
+
+  it('a session check that overlaps a sign-out does not bring the owner back', async () => {
+    await w.message({ type: 'set-owner', owner: A });
+    const store = w.sandbox.writeOwner as (...args: unknown[]) => Promise<boolean>;
+    // The owner store answers slowly; the sign-out starts and ends meanwhile.
+    w.sandbox.writeOwner = async (...args: unknown[]) => {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      return store(...args);
+    };
+    await Promise.all([
+      w.message({ type: 'set-owner', owner: A }),
+      w.message({ type: 'signed-out' }),
+    ]);
+    expect(w.state.owner).toBeNull();
+  });
+
+  it("a page load still names a new owner when the last person's session just ended", async () => {
+    await w.message({ type: 'set-owner', owner: B });
+    online({ html: page(A) });
+    await w.navigate(RUN_PATH);
+    expect(w.state.owner).toBe(A);
+    expect(w.kept()).toHaveLength(1);
   });
 });

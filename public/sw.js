@@ -1,5 +1,6 @@
 // Rec Reports service worker: push notifications (Phase 2) and offline (Phase 5 slice 5d; Phase 14
-// added log entries, headcounts and problem reports to the queue, with no new page kept).
+// added log entries, headcounts, problem reports, readings and found items to the queue, and the
+// person's own shifts as a page to read).
 //
 // Push: it shows a notification when a push arrives and opens the link when the notification is
 // tapped. The payload is built by the notification worker
@@ -7,8 +8,8 @@
 //
 // Offline (docs/ARCHITECTURE.md "Offline", docs/SECURITY.md "Offline"):
 // - Files under /_next/static/ are kept (cache first). They hold no one's data.
-// - Pages: only GET navigations to /app, /app/checklists and /app/checklists/<run id> are kept,
-//   and only when the server marked the response with X-Offline-Cache: page (next.config.ts) AND
+// - Pages: only /app, /app/checklists, /app/checklists/<run id> and /app/schedule/mine (the
+//   person's own shifts, no one else's) are kept, and only when the server marked the response with X-Offline-Cache: page (next.config.ts) AND
 //   the page rendered without an error, which the page says with exactly one success marker
 //   naming its owner (<div hidden data-rr-offline-page="<auth user id>">, OfflineSetup `keep`).
 //   Nothing else is ever stored: no API or Server Action response, no RSC data, no accident or
@@ -19,6 +20,13 @@
 //   server confirmed the session ('set-owner'). A navigation to /sign-in, or 'signed-out' from a
 //   page, forgets the owner and deletes every kept page. When the owner changes, the other
 //   person's kept pages are deleted (pages only: their queue and drafts stay theirs).
+// - 'keep-schedule' (from Home and the schedule) fetches /app/schedule/mine in the background, so
+//   the shifts are there without having been opened: at most every 30 minutes per organization,
+//   or at once with `force` (the schedule was just shown, so it may have changed). That fetch says
+//   X-Offline-Keep, so the server does not take it for the person's activity (src/proxy.ts), and
+//   it never sets the phone's owner. With no network, /app/schedule goes to that page.
+// - Nothing that was fetched before a sign-out is kept after it (`epoch`), and nothing fetched for
+//   one person is kept once the phone belongs to another.
 // - A kept page is served only when the network fails (offline). Online, the server always
 //   answers, however slow. Offline, any other /app page gets /offline.
 // - Sign-out sends 'clear-caches': every cache is deleted.
@@ -32,6 +40,9 @@ const OFFLINE_URL = '/offline';
 const OUR_CACHES = [STATIC_CACHE, PAGE_CACHE];
 const MAX_STATIC_ENTRIES = 300;
 const OWNER_HEADER = 'X-Offline-Owner';
+const KEPT_AT_HEADER = 'X-Offline-Kept-At';
+const ORG_HEADER = 'X-Offline-Org';
+const STATIC_URL = /\/_next\/static\/[\w./~%-]+\.(?:js|css|woff2)(?:\?dpl=[\w-]+)?/g;
 const MARKER =
   /\sdata-rr-offline-page="([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})"/gi;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -45,9 +56,18 @@ const SYNC_BATCH = 20;
 const RUN_PAGE =
   /^\/app\/checklists\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/** The person's own shifts: the only schedule page that is kept (it names no coworker). */
+const MY_SHIFTS = '/app/schedule/mine';
+const MY_SHIFTS_FRESH_MS = 30 * 60 * 1000;
+
 /** The only pages kept for offline use. Accidents, incidents and admin pages never match. */
 function isCacheablePage(pathname) {
-  return pathname === '/app' || pathname === '/app/checklists' || RUN_PAGE.test(pathname);
+  return (
+    pathname === '/app' ||
+    pathname === '/app/checklists' ||
+    pathname === MY_SHIFTS ||
+    RUN_PAGE.test(pathname)
+  );
 }
 
 /** Pages under /app get the offline page when there is no network; nothing is kept for them. */
@@ -167,15 +187,29 @@ async function deletePagesExcept(owner) {
   }
 }
 
+/**
+ * Raised at every sign-out, before anything else happens. A fetch that started under an earlier
+ * number is never kept. In memory on purpose: a worker that is stopped loses its fetches too.
+ */
+let epoch = 0;
+
+/** What a page load remembers at its start, for keepPage to compare. */
+function keepStart() {
+  return { epoch, owner: readOwner().catch(() => null) };
+}
+
 /** Nobody is signed in on this phone any more: no current owner, no kept pages. */
 async function forgetOwner() {
+  epoch++;
   await Promise.all([deletePagesExcept(null), forgetOwnerData().catch(() => undefined)]);
 }
 
 /** `owner` is signed in (the server said so): their pages stay, any other person's go. */
-async function adoptOwner(owner, verified) {
+async function adoptOwner(owner) {
+  const start = epoch;
+  // A sign-out that began meanwhile wins.
+  await writeOwner(owner, null, () => start === epoch).catch(() => undefined);
   await deletePagesExcept(owner);
-  await writeOwner(owner, verified ? Date.now() : null).catch(() => undefined);
 }
 
 /** The kept copy of this page for the phone's current owner, or null. */
@@ -186,38 +220,122 @@ async function keptPage(url) {
   return cached && cached.headers.get(OWNER_HEADER) === owner ? cached : null;
 }
 
-/** Keeps a page the server just rendered, under the owner its marker names. */
-async function keepPage(request, response) {
+/** The files a kept page needs to run: they may never have been loaded in this browser. */
+async function keepStaticOf(html) {
+  const cache = await caches.open(STATIC_CACHE);
+  const paths = new Set((html.match(STATIC_URL) || []).filter((p) => !p.includes('..')));
+  await Promise.all(
+    [...paths].map(async (path) => {
+      const file = new Request(new URL(path, self.location.origin).href);
+      if (await cache.match(file)) return;
+      const response = await fetch(file);
+      if (response.ok && response.type === 'basic') await cache.put(file, response);
+    }),
+  );
+}
+
+/**
+ * Keeps a page the server just rendered, under the owner its marker names. `start` is keepStart()
+ * from before the fetch. A page the person opened (background false) also says who is signed in;
+ * a background fetch is kept only when the phone's owner was, and still is, the one it names.
+ */
+async function keepPage(request, response, start, { background = false, org = '', call = 0 } = {}) {
+  const url = new URL(request.url);
+  const before = await start.owner;
+  if (response && response.status === 404 && !response.redirected && before) {
+    // Not theirs any more (a lost permission, a run that is gone): the old copy goes as well.
+    if (start.epoch === epoch) await (await caches.open(PAGE_CACHE)).delete(pageKey(url, before));
+    return false;
+  }
   if (!shouldKeepPage(request, response)) return false;
   const html = await response.text();
   const owner = markerOwner(html);
   if (!owner) return false;
-  // The server rendered this page for this person's session just now.
-  await adoptOwner(owner, true);
+  const current = () => readOwner().catch(() => null);
+  if (background) {
+    if (before !== owner || (await current()) !== owner || start.epoch !== epoch) return false;
+    if (call < shiftsKept) return false;
+    shiftsKept = call;
+  } else {
+    // The server rendered this page for this person's session just now, unless someone signed out
+    // or another person was confirmed since the request left (checked inside the transaction).
+    const adopted = await writeOwner(
+      owner,
+      Date.now(),
+      (now) => start.epoch === epoch && (now === before || now === owner),
+    ).catch(() => false);
+    if (!adopted) return false;
+    await deletePagesExcept(owner);
+  }
   const headers = new Headers(response.headers);
   headers.set(OWNER_HEADER, owner);
+  headers.set(KEPT_AT_HEADER, String(Date.now()));
+  if (org) headers.set(ORG_HEADER, org);
   const cache = await caches.open(PAGE_CACHE);
+  const key = pageKey(url, owner);
   await cache.put(
-    pageKey(new URL(request.url), owner),
+    key,
     new Response(html, { status: 200, statusText: response.statusText, headers }),
   );
+  // A sign-out or a new owner while it was being written: it may have deleted the pages first.
+  if (start.epoch !== epoch || (await current()) !== owner) {
+    await cache.delete(key);
+    return false;
+  }
+  await keepStaticOf(html).catch(() => undefined);
   return true;
 }
 
 async function navigate(event, url) {
   let response;
+  const start = keepStart();
   try {
     response = await fetch(event.request);
   } catch {
     // No network: a kept page of the current owner, or the offline page.
+    if (url.pathname === '/app/schedule') {
+      const mine = new URL(MY_SHIFTS, self.location.origin);
+      return (await keptPage(mine)) ? Response.redirect(mine.href, 302) : offlineFallback();
+    }
     const cached = isCacheablePage(url.pathname) ? await keptPage(url) : null;
     return cached || offlineFallback();
   }
   if (isCacheablePage(url.pathname)) {
     const copy = response.clone();
-    event.waitUntil(keepPage(event.request, copy).catch(() => false));
+    event.waitUntil(keepPage(event.request, copy, start).catch(() => false));
   }
   return response;
+}
+
+/** Numbers the fetches of the shifts, so that a slow old one never replaces a newer copy. */
+let shiftsAsked = 0;
+let shiftsKept = 0;
+
+/** Fetches the current owner's own shifts and keeps them, unless the copy is still fresh. */
+async function keepMyShifts(org, force) {
+  const call = ++shiftsAsked;
+  const start = keepStart();
+  if (!(await start.owner)) return false;
+  const url = new URL(MY_SHIFTS, self.location.origin);
+  const kept = await keptPage(url);
+  const age = kept ? Date.now() - Number(kept.headers.get(KEPT_AT_HEADER) || 0) : Infinity;
+  const same = kept && kept.headers.get(ORG_HEADER) === org;
+  if (!force && same && age >= 0 && age < MY_SHIFTS_FRESH_MS) return false;
+  // A sign-in redirect is not followed: such an answer is never kept (shouldKeepPage).
+  const page = new Request(url.href, {
+    credentials: 'same-origin',
+    redirect: 'manual',
+    headers: { 'X-Offline-Keep': '1' },
+  });
+  return keepPage(page, await fetch(page), start, { background: true, org, call });
+}
+
+/** The person cannot see a schedule here any more: their kept shifts go. */
+async function dropMyShifts() {
+  shiftsKept = ++shiftsAsked;
+  const cache = await caches.open(PAGE_CACHE);
+  for (const key of await cache.keys())
+    if (new URL(key.url).pathname === MY_SHIFTS) await cache.delete(key);
 }
 
 /** /sign-in and its steps: whoever was signed in is not any more. */
@@ -269,14 +387,24 @@ self.addEventListener('message', (event) => {
   if (data.type === 'set-owner') {
     // Sent by OfflineSetup only after GET /api/offline-sync named this owner.
     if (typeof data.owner === 'string' && UUID.test(data.owner))
-      event.waitUntil(adoptOwner(data.owner.toLowerCase(), false).catch(() => undefined));
+      event.waitUntil(adoptOwner(data.owner.toLowerCase()).catch(() => undefined));
     return;
   }
   if (data.type === 'signed-out') {
     event.waitUntil(forgetOwner().catch(() => undefined));
     return;
   }
+  if (data.type === 'keep-schedule') {
+    const org = typeof data.org === 'string' && UUID.test(data.org) ? data.org : '';
+    event.waitUntil(keepMyShifts(org, data.force === true).catch(() => false));
+    return;
+  }
+  if (data.type === 'drop-schedule') {
+    event.waitUntil(dropMyShifts().catch(() => undefined));
+    return;
+  }
   if (data.type !== 'clear-caches') return;
+  epoch++;
   const port = event.ports && event.ports[0];
   event.waitUntil(
     caches
@@ -343,18 +471,26 @@ function done(t) {
   });
 }
 
-/** Records the current owner; with `verifiedAt`, also that their session was confirmed then. */
-async function writeOwner(owner, verifiedAt) {
+/**
+ * Records the current owner; with `verifiedAt`, also that their session was confirmed then. With
+ * `allow`, only if it says yes to the owner of that moment (one transaction). True when written.
+ */
+async function writeOwner(owner, verifiedAt, allow) {
   const db = await openDb();
   try {
     const t = db.transaction(['meta'], 'readwrite');
     const meta = t.objectStore('meta');
+    if (allow) {
+      const now = await request(meta.get('owner'));
+      if (!allow(now && typeof now.value === 'string' ? now.value : null)) return false;
+    }
     meta.put({ key: 'owner', value: owner });
     if (verifiedAt) {
       meta.put({ key: `seen:${owner}`, value: verifiedAt });
       meta.put({ key: `verified:${owner}`, value: verifiedAt });
     }
     await done(t);
+    return true;
   } finally {
     db.close();
   }
@@ -417,7 +553,15 @@ async function writeResults(batch, results) {
 
 // The kinds the queue holds (src/lib/offline/queue-logic.ts QUEUE_KINDS). Anything else is left
 // alone: a newer page may know a kind this worker does not.
-const QUEUE_KINDS = ['checklist', 'incident', 'log_entry', 'headcount', 'problem_report'];
+const QUEUE_KINDS = [
+  'checklist',
+  'incident',
+  'log_entry',
+  'headcount',
+  'problem_report',
+  'reading',
+  'lost_item',
+];
 
 /** One queued item as /api/offline-sync reads it: the same as syncItem() in queue-logic.ts. */
 function syncItem(i) {
@@ -429,11 +573,13 @@ function syncItem(i) {
   if (i.kind === 'checklist') return { kind: 'checklist', ...base, run_id: i.runId || '' };
   if (i.kind === 'headcount')
     return { kind: 'headcount', ...base, counted_at: new Date(i.savedAt).toISOString() };
+  if (i.kind === 'reading' || i.kind === 'lost_item')
+    return { kind: i.kind, ...base, saved_at: new Date(i.savedAt).toISOString() };
   return { kind: i.kind, ...base };
 }
 
-function bodyFor(owner, batch) {
-  return { owner, items: batch.map(syncItem) };
+function bodyFor(owner, batch, sentAt) {
+  return { owner, sent_at: new Date(sentAt).toISOString(), items: batch.map(syncItem) };
 }
 
 async function sendQueue() {
@@ -448,7 +594,7 @@ async function sendQueue() {
     const res = await fetch('/api/offline-sync', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(bodyFor(owner, batch)),
+      body: JSON.stringify(bodyFor(owner, batch, Date.now())),
       credentials: 'same-origin',
       redirect: 'manual',
       cache: 'no-store',

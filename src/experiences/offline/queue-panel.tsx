@@ -3,7 +3,7 @@
 // What is waiting on this phone: the offline banner, how many items wait to send, and every item
 // the server refused, with its message and a Discard button. Sent items disappear by themselves.
 import { useCallback, useEffect, useState } from 'react';
-import type { QueueItem } from '@/lib/offline/queue-logic';
+import { entryValue, type QueueItem } from '@/lib/offline/queue-logic';
 import {
   CHANGE_EVENT,
   listQueue,
@@ -13,6 +13,17 @@ import {
 import { useOnline } from './use-online';
 
 const OFFLINE_TEXT = "Offline. Your checklist will send when you're back online.";
+
+/** What a refused reading said, so it can still be written on paper. */
+function readingText(item: QueueItem): string {
+  const taken = entryValue(item.answers, 'taken_time');
+  return `Value ${entryValue(item.answers, 'value')}${taken ? `, taken at ${taken}` : ''}. `;
+}
+
+/** When it was kept, on this phone's clock (the list is only ever drawn in the browser). */
+function savedText(savedAt: number): string {
+  return new Date(savedAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+}
 
 /** `offlineText`: the banner's words on a page that is not about checklists. */
 export function QueuePanel({
@@ -64,6 +75,10 @@ export function QueuePanel({
               <li key={item.clientSubmissionId}>
                 <p className="mb-2 text-sm">
                   <strong>{item.label}:</strong> {item.message}
+                </p>
+                <p className="mb-2 text-sm text-muted">
+                  {item.kind === 'reading' ? readingText(item) : ''}
+                  Saved {savedText(item.savedAt)}.
                 </p>
                 <button
                   type="button"

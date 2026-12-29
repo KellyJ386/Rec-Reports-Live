@@ -167,7 +167,11 @@ export default async function AppHomePage({
   const body = (
     <>
       {/* For everyone signed in, so the phone's cleanup runs for every account (staff or not). */}
-      <OfflineSetup owner={ctx.userId} keep />
+      <OfflineSetup
+        owner={ctx.userId}
+        keep
+        scheduleOrg={staff ? (staff.schedule && personId ? orgId : null) : undefined}
+      />
       <HomeView
         access={staff}
         counts={{

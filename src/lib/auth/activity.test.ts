@@ -96,6 +96,9 @@ describe('stampsActivity', () => {
     expect(stampsActivity('/boards')).toBe(true);
     expect(stampsActivity('/api/offline-sync/x')).toBe(false);
     expect(stampsActivity('/app')).toBe(true);
+    // The service worker fetching the shifts to keep them (Phase 14).
+    expect(stampsActivity('/app/schedule/mine')).toBe(true);
+    expect(stampsActivity('/app/schedule/mine', '1')).toBe(false);
     expect(stampsActivity('/api/offline-syncx')).toBe(true);
   });
 
