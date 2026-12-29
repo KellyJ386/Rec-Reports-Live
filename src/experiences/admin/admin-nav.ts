@@ -23,6 +23,11 @@ export function adminNavGroups(a: Flags): AdminNavGroup[] {
       label: 'Setup',
       items: [
         ...pick(a.isOrgAdmin, {
+          href: '/app/admin/setup',
+          label: 'Quick setup',
+          icon: 'plus',
+        }),
+        ...pick(a.isOrgAdmin, {
           href: '/app/admin/settings',
           label: 'Organization',
           icon: 'settings',
@@ -136,10 +141,21 @@ export function adminNavGroups(a: Flags): AdminNavGroup[] {
           label: 'Readings',
           icon: 'chart',
         }),
+        ...pick(a.canLostFound, {
+          href: '/app/admin/lost-found',
+          label: 'Lost and found',
+          icon: 'search',
+        }),
+        ...pick(a.canCheckout, {
+          href: '/app/admin/checkout',
+          label: 'Equipment checkout',
+          icon: 'work',
+        }),
         ...pick(a.canNotices, {
           href: '/app/admin/notices',
-          label: 'Notices',
+          label: 'Notices and reminders',
           icon: 'megaphone',
+          covers: ['/app/admin/reminders'],
         }),
         ...pick(a.canDocuments, {
           href: '/app/admin/documents',

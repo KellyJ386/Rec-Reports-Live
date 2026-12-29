@@ -5,7 +5,7 @@
 begin;
 -- Needed by `supabase test db` (a no-op if pgTAP is already there, as in scripts/db/test-local.sh).
 create extension if not exists pgtap with schema extensions;
-select plan(591);
+select plan(608);
 
 -- Independent of supabase/seed.sql: clear the mock Phase 2 business rows a seeded database may hold, so counts below see only this file's rows.
 -- Triggers are skipped (replica role) so neither the audit log nor the append-only guards see the cleanup; children go first.
@@ -681,6 +681,32 @@ select pg_temp.id('cma_' || v.k), r.organization_id, r.location_id, r.id, r.due_
 from (values ('a', 'p_staff_a1'), ('b', 'p_staff_b1')) v (k, person) join public.checklist_runs r on r.id = pg_temp.id('cr_missed_' || v.k);
 -- END PHASE 11 ROWS
 
+-- BEGIN PHASE 15 ROWS: byte-identical in every file that uses it (020, 050, 090, 100).
+-- Phase 15 (20261227000400, 000500): in each organization (A1, B1) the holding time, one found item logged by staff, one lendable
+-- piece of equipment out on loan, one reminder and one time it was sent, written with the owner's rights.
+insert into public.lost_found_settings (location_id, organization_id, hold_days)
+select pg_temp.id(v.loc), pg_temp.id(v.org), 30 from (values ('org_a', 'loc_a1'), ('org_b', 'loc_b1')) v (org, loc);
+insert into public.lost_items (id, organization_id, location_id, category, description, found_at, recorded_by_person_id, client_submission_id)
+select pg_temp.id('li_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), 'bag', 'Blue backpack ' || v.k, now() - interval '2 days',
+       pg_temp.id(v.person), pg_temp.id('li_csid_' || v.k)
+from (values ('a', 'org_a', 'loc_a1', 'p_staff_a1'), ('b', 'org_b', 'loc_b1', 'p_staff_b1')) v (k, org, loc, person);
+insert into public.assets (id, organization_id, location_id, category_id, name, lendable)
+select pg_temp.id('lend_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc),
+       (select c.id from public.asset_categories c where c.organization_id = pg_temp.id(v.org) order by c.id limit 1), 'Basketball ' || v.k, true
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+insert into public.asset_checkouts (id, organization_id, location_id, asset_id, borrower_kind, borrower_name, checked_out_at, due_at,
+                                    checked_out_by_person_id, client_submission_id)
+select pg_temp.id('co_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('lend_' || v.k), 'guest', 'Guest ' || v.k,
+       now() - interval '1 hour', now() + interval '1 hour', pg_temp.id(v.person), pg_temp.id('co_csid_' || v.k)
+from (values ('a', 'org_a', 'loc_a1', 'p_staff_a1'), ('b', 'org_b', 'loc_b1', 'p_staff_b1')) v (k, org, loc, person);
+insert into public.reminders (id, organization_id, location_id, title, audience, repeats, days_of_week, at_time)
+select pg_temp.id('rem_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), 'Check the first aid kits ' || v.k, 'everyone', 'weekly', '{1}', time '09:00'
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+insert into public.reminder_runs (id, organization_id, location_id, reminder_id, due_at)
+select pg_temp.id('remrun_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('rem_' || v.k), '2030-01-07 14:00+00'
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+-- END PHASE 15 ROWS
+
 
 create function pg_temp.val(p_expr text) returns text language plpgsql as $$
 declare v text;
@@ -921,6 +947,8 @@ insert into public.outbox_events (id, organization_id, location_id, type, entity
   -- 20261224000100: the A1 league feed failed (the facility_schedule admins at A1 are told)
   (pg_temp.id('ev_imp'), pg_temp.id('org_a'), pg_temp.id('loc_a1'), 'schedule_import.failed', 'schedule_import_sources', pg_temp.id('isrc_a'), pg_temp.id('ev_imp'), jsonb_build_object('source_id', pg_temp.id('isrc_a'), 'location_id', pg_temp.id('loc_a1'), 'run_id', pg_temp.id('irun_a'), 'status', 'failed')),
   -- 20261225000300: the Phase 11 out-of-range reading rd_a by staff A1 (the readings admins at A1 are told)
+  -- 20261227000500: the reminder rem_a was due (everyone at A1 who reads communications is told)
+  (pg_temp.id('ev_rem'), pg_temp.id('org_a'), pg_temp.id('loc_a1'), 'reminder.due', 'reminder_runs', pg_temp.id('remrun_a'), pg_temp.id('ev_rem'), jsonb_build_object('reminder_run_id', pg_temp.id('remrun_a'), 'location_id', pg_temp.id('loc_a1'))),
   (pg_temp.id('ev_rd'), pg_temp.id('org_a'), pg_temp.id('loc_a1'), 'reading.out_of_range', 'readings', pg_temp.id('rd_a'), pg_temp.id('ev_rd'), jsonb_build_object('reading_id', pg_temp.id('rd_a'), 'reading_type_id', pg_temp.id('rt_a'), 'location_id', pg_temp.id('loc_a1')));
 update public.schedule_import_sources set last_status = 'failed', last_error = 'The feed could not be read.', consecutive_failures = 1, alerted_at = now()
 where id = pg_temp.id('isrc_a');
@@ -1049,7 +1077,11 @@ insert into svc_calls values
   -- 20261225000300 (readings): the missed-log watch and the worker reads
   (79, 'flag_missed_readings',          $$public.flag_missed_readings(1)$$, false),
   (80, 'worker_reading_for_event',      $$(select count(*) from public.worker_reading_for_event(pg_temp.id('ev_rd')))$$, true),
-  (81, 'worker_reading_recipients',     $$(select count(*) from public.worker_reading_recipients(pg_temp.id('ev_rd')))$$, true);
+  (81, 'worker_reading_recipients',     $$(select count(*) from public.worker_reading_recipients(pg_temp.id('ev_rd')))$$, true),
+  -- 20261227000500 (reminders): the sweep and the worker reads (ev_rem: the reminder rem_a was due)
+  (82, 'emit_due_reminders',            $$public.emit_due_reminders(1)$$, false),
+  (83, 'worker_reminder_for_event',     $$(select count(*) from public.worker_reminder_for_event(pg_temp.id('ev_rem')))$$, true),
+  (84, 'worker_reminder_recipients',    $$(select count(*) from public.worker_reminder_recipients(pg_temp.id('ev_rem')))$$, true);
 -- every one of them is in the call list (the catalog list minus the two grant-only ones)
 select is((select coalesce(string_agg(p.proname, ', ' order by p.proname), '') from pg_proc p
            where p.pronamespace = 'public'::regnamespace and has_function_privilege('service_role', p.oid, 'execute')

@@ -286,6 +286,18 @@ export const STARTER_KEYS = [
   'gym_closing',
   'fitness_floor_walk',
   'building_close',
+  'restroom_check',
+  'locker_room_check',
+  'front_desk_open',
+  'front_desk_close',
+  'weight_room_check',
+  'studio_check',
+  'court_changeover',
+  'field_inspection',
+  'playground_inspection',
+  'room_turnover',
+  'aed_first_aid_check',
+  'fire_safety_walk',
 ] as const;
 export type StarterKey = (typeof STARTER_KEYS)[number];
 
@@ -297,9 +309,21 @@ export const STARTER_LABELS: Record<StarterKey, string> = {
   gym_closing: 'Gym closing',
   fitness_floor_walk: 'Fitness floor walk',
   building_close: 'Building close',
+  restroom_check: 'Restroom check',
+  locker_room_check: 'Locker room check',
+  front_desk_open: 'Front desk opening',
+  front_desk_close: 'Front desk closing',
+  weight_room_check: 'Weight room check',
+  studio_check: 'Studio check',
+  court_changeover: 'Court changeover',
+  field_inspection: 'Field inspection',
+  playground_inspection: 'Playground inspection',
+  room_turnover: 'Room turnover',
+  aed_first_aid_check: 'AED and first aid check',
+  fire_safety_walk: 'Fire safety walk',
 };
 
-/** apply_starter_checklists: 1 to 6 different keys from the list, for one location. */
+/** apply_starter_checklists: 1 to 18 different keys from the list, for one location. */
 export const starterApplySchema = z.strictObject({
   location_id: z.guid('Choose a location'),
   keys: z

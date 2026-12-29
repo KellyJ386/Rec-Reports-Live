@@ -654,6 +654,32 @@ select pg_temp.id('cma_' || v.k), r.organization_id, r.location_id, r.id, r.due_
 from (values ('a', 'p_staff_a1'), ('b', 'p_staff_b1')) v (k, person) join public.checklist_runs r on r.id = pg_temp.id('cr_missed_' || v.k);
 -- END PHASE 11 ROWS
 
+-- BEGIN PHASE 15 ROWS: byte-identical in every file that uses it (020, 050, 090, 100).
+-- Phase 15 (20261227000400, 000500): in each organization (A1, B1) the holding time, one found item logged by staff, one lendable
+-- piece of equipment out on loan, one reminder and one time it was sent, written with the owner's rights.
+insert into public.lost_found_settings (location_id, organization_id, hold_days)
+select pg_temp.id(v.loc), pg_temp.id(v.org), 30 from (values ('org_a', 'loc_a1'), ('org_b', 'loc_b1')) v (org, loc);
+insert into public.lost_items (id, organization_id, location_id, category, description, found_at, recorded_by_person_id, client_submission_id)
+select pg_temp.id('li_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), 'bag', 'Blue backpack ' || v.k, now() - interval '2 days',
+       pg_temp.id(v.person), pg_temp.id('li_csid_' || v.k)
+from (values ('a', 'org_a', 'loc_a1', 'p_staff_a1'), ('b', 'org_b', 'loc_b1', 'p_staff_b1')) v (k, org, loc, person);
+insert into public.assets (id, organization_id, location_id, category_id, name, lendable)
+select pg_temp.id('lend_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc),
+       (select c.id from public.asset_categories c where c.organization_id = pg_temp.id(v.org) order by c.id limit 1), 'Basketball ' || v.k, true
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+insert into public.asset_checkouts (id, organization_id, location_id, asset_id, borrower_kind, borrower_name, checked_out_at, due_at,
+                                    checked_out_by_person_id, client_submission_id)
+select pg_temp.id('co_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('lend_' || v.k), 'guest', 'Guest ' || v.k,
+       now() - interval '1 hour', now() + interval '1 hour', pg_temp.id(v.person), pg_temp.id('co_csid_' || v.k)
+from (values ('a', 'org_a', 'loc_a1', 'p_staff_a1'), ('b', 'org_b', 'loc_b1', 'p_staff_b1')) v (k, org, loc, person);
+insert into public.reminders (id, organization_id, location_id, title, audience, repeats, days_of_week, at_time)
+select pg_temp.id('rem_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), 'Check the first aid kits ' || v.k, 'everyone', 'weekly', '{1}', time '09:00'
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+insert into public.reminder_runs (id, organization_id, location_id, reminder_id, due_at)
+select pg_temp.id('remrun_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('rem_' || v.k), '2030-01-07 14:00+00'
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+-- END PHASE 15 ROWS
+
 -- Tables that are private by design: only the person they belong to (sender/recipient/owner) reads them.
 -- No role of the organization (not even an organization admin) and no platform admin can.
 create temp view private_tt as

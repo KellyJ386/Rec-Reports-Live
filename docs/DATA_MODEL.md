@@ -728,3 +728,26 @@ No table and no link between the copies: a copy is found again by kind and name 
 
 - `push_form(p_template_id, p_location_ids, p_apply, p_expect, p_publish, p_schedule)`: one row per location with `outcome` (`new`, `change`, `same`, `has_draft`), `template_id`, `fields_before`, `fields_after`, `assets_dropped`, `schedule_added`, `schedule_no_space`, `schedule_left_out`, `stamp`.
 - `push_workflow_rule(p_rule_id, p_location_ids, p_apply, p_expect)`: one row per location with `outcome` (`new`, `change`, `same`, `several`), `rule_id`, `rule_enabled`, `new_task_template`, `stamp`.
+
+## Lost and found, and equipment checkout (migration `20261227000400_lost_found_and_checkout`)
+
+| Table | Scope | Notes |
+| --- | --- | --- |
+| `lost_found_settings` | location | `hold_days` (30 when there is no row) |
+| `lost_items` | location | `status` held / returned / disposed; `disposal` donated / thrown_out / police; `returned_to`, `closing_note`, `earlier_closings` (no column grant); `reopened_count`; unique (`recorded_by_person_id`, `client_submission_id`) |
+| `asset_checkouts` | location | One row per loan: borrower kind, name and contact, `due_at`, `returned_at`, `return_condition` ok / damaged / lost; one open loan per asset |
+
+`assets` gains `lendable` and `loan_minutes` (null = 120). Functions: `record_lost_item`, `update_lost_item`, `return_lost_item`, `dispose_lost_item`, `reopen_lost_item`, `set_lost_found_settings`, `lost_item_details`, `set_asset_lending`, `lending_list`, `checkout_desk`, `check_out_asset`, `extend_checkout`, `return_asset`. `admin_attention` gains `lost_items_past_hold` and `checkouts_overdue`. Retention types `lost_items` (by `found_at`) and `asset_checkouts` (by `checked_out_at`).
+
+## Recurring reminders (migration `20261227000500_recurring_reminders`)
+
+| Table | Scope | Notes |
+| --- | --- | --- |
+| `reminders` | location | `audience` everyone / on_shift / job_title; `repeats` weekly (`days_of_week`, 1 = Monday) or monthly (`day_of_month`, 31 = the last day); `at_time` local; `screen`; `status` active / paused; `starts_at` = when it was made, switched on or moved to another time |
+| `reminder_runs` | location | One row per reminder and due time sent; unique (`reminder_id`, `due_at`) |
+
+Event `reminder.due` (`reminder_runs`): `reminder_run_id, reminder_id, location_id, due_at, anchor_at`. Handler `notify_reminder_due` (kind `reminder`). Functions: `save_reminder`, `set_reminder_status`; service_role only: `emit_due_reminders`, `worker_reminder_for_event`, `worker_reminder_recipients`.
+
+## New customers and quick setup (migration `20261227000600_quick_setup`)
+
+No new table. `create_customer_organization(name, location, timezone, admin first, last, email)`; `apply_quick_setup(p_location_id, p_plan)` where `p_plan` holds `spaces` (`kind`, `name`, `count`), `job_titles`, `positions`, `checklists`, `readings` and `modules_off`, and which returns `item, added, kept`. The starter checklist library grows from 6 to 18. The suggestions per kind of building are in `src/domains/quick-setup/logic.ts`, not in the database.

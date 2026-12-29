@@ -42,6 +42,7 @@ import {
 import { createMaintenanceHandlers, createMaintenancePort } from '@/domains/maintenance';
 import { runContractInvoices } from '@/domains/billing';
 import { createTimeClockHandlers, createTimeClockPort } from '@/domains/time-clock';
+import { createReminderHandlers, createRemindersPort } from '@/domains/reminders';
 import { createReadingsHandlers, createReadingsPort } from '@/domains/readings';
 import {
   createAuditDestructionHandlers,
@@ -69,6 +70,7 @@ import {
   RETENTION_MAX_ROWS,
   RETENTION_MAX_SECONDS,
   RECORDS_SWEEP_LIMIT,
+  REMINDER_SWEEP_LIMIT,
   REPORT_EMAIL_SWEEP_LIMIT,
   READINGS_SWEEP_LIMIT,
   SOFT_BUDGET_MS,
@@ -115,6 +117,7 @@ export async function runDrainOutbox(): Promise<CronSummary> {
       }),
       ...createImportHandlers({ imports: createImportAlertPort(client), notifier }),
       ...createReadingsHandlers({ readings: createReadingsPort(client), notifier }),
+      ...createReminderHandlers({ reminders: createRemindersPort(client), notifier }),
     ],
   });
   const summary = await drainOutbox(createOutboxPort(client), registry, {
@@ -157,11 +160,21 @@ export async function runDeliverNotifications(): Promise<CronSummary> {
   return { ...summary };
 }
 
-/** Emits task.overdue once per overdue task (the drain turns those events into notifications). */
+/**
+ * The two small quarter-hour sweeps: task.overdue once per overdue task, and reminder.due once per
+ * recurring reminder and due time (the drain turns those events into notifications). Both run even
+ * when the first fails; the first failure is then thrown. Reminders share this job so that no new
+ * one has to be scheduled.
+ */
 export async function runTaskOverdue(): Promise<CronSummary> {
-  const emitted =
-    await createWorkflowPort(createAdminClient()).emitOverdueEvents(OVERDUE_SWEEP_LIMIT);
-  return { emitted };
+  const client = createAdminClient();
+  const [tasks, reminders] = await Promise.allSettled([
+    createWorkflowPort(client).emitOverdueEvents(OVERDUE_SWEEP_LIMIT),
+    createRemindersPort(client).emitDue(REMINDER_SWEEP_LIMIT),
+  ]);
+  if (tasks.status === 'rejected') throw tasks.reason;
+  if (reminders.status === 'rejected') throw reminders.reason;
+  return { emitted: tasks.value, reminders: reminders.value };
 }
 
 /** Emits shift.uncovered for open shifts that start within 48 hours (the drain turns those into notifications). */

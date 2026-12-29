@@ -191,12 +191,16 @@ export async function addHoursAction(
     if (!result.ok) {
       refresh(scope.locationId, spaceId);
       const notAdded = dayList.filter((d) => !addedDays.includes(d));
-      return bad(
-        formData,
-        addedDays.length > 0
-          ? `${result.message} Hours were added for ${dayNames(addedDays)}. They were not added for ${dayNames(notAdded)}.`
-          : `${result.message} No hours were added.`,
-      );
+      return {
+        ...bad(
+          formData,
+          addedDays.length > 0
+            ? `${result.message} Hours were added for ${dayNames(addedDays)}. They were not added for ${dayNames(notAdded)}.`
+            : `${result.message} No hours were added.`,
+        ),
+        // Only the days still to do stay ticked, so trying again does not add the others twice.
+        ticked: { day: notAdded.map(String) },
+      };
     }
     addedDays.push(day);
   }

@@ -19,7 +19,7 @@
 begin;
 -- Needed by `supabase test db` (a no-op if pgTAP is already there, as in scripts/db/test-local.sh).
 create extension if not exists pgtap with schema extensions;
-select plan(43);
+select plan(44);
 
 -- Guarded objects: ordinary relations and functions in public/private that do
 -- not belong to an extension.
@@ -467,6 +467,13 @@ select is((select coalesce(string_agg(sig, ', ' order by sig), '') from gf
                                  'set_shift_template_item_space',
                                  -- Staff calendar sync (20261227000100): the caller's own feed only
                                  'issue_my_shift_feed', 'turn_off_my_shift_feed',
+                                 -- Phase 15 (20261227000400 to 000600): each checks sign-in and the level at the row's own
+                                 -- location in its body; create_customer_organization is for platform admins only and
+                                 -- apply_quick_setup for admins of the organization
+                                 'record_lost_item', 'update_lost_item', 'return_lost_item', 'dispose_lost_item',
+                                 'reopen_lost_item', 'set_lost_found_settings', 'lost_item_details', 'set_asset_lending',
+                                 'lending_list', 'checkout_desk', 'check_out_asset', 'extend_checkout', 'return_asset',
+                                 'save_reminder', 'set_reminder_status', 'create_customer_organization', 'apply_quick_setup',
                                  -- Payroll file (20261227000200): payroll_report's own checks, then an audit view row
                                  'payroll_export',
                                  -- Push to other locations (20261227000300): module admin at the source and every target
@@ -567,6 +574,11 @@ select is((select coalesce(string_agg(x, ', '), '') from unnest(array[
              'booking_request_contact', 'join_booking_waitlist', 'leave_booking_waitlist',
              -- Staff calendar sync (20261227000100)
              'issue_my_shift_feed', 'turn_off_my_shift_feed',
+             -- Phase 15 (20261227000400 to 000600)
+             'record_lost_item', 'update_lost_item', 'return_lost_item', 'dispose_lost_item',
+             'reopen_lost_item', 'set_lost_found_settings', 'lost_item_details', 'set_asset_lending',
+             'lending_list', 'checkout_desk', 'check_out_asset', 'extend_checkout', 'return_asset',
+             'save_reminder', 'set_reminder_status', 'create_customer_organization', 'apply_quick_setup',
              -- Payroll file (20261227000200)
              'payroll_export',
              -- Push to other locations (20261227000300)
@@ -657,7 +669,9 @@ insert into svc_only values
   ('public', 'worker_booking_request_for_event'), ('public', 'worker_booking_request_recipients'),
   ('public', 'worker_waitlist_recipients'),
   -- Phase 11 (20261225000300): the missed-log watch and the notification lookups (ids, place and times only)
-  ('public', 'flag_missed_readings'), ('public', 'worker_reading_for_event'), ('public', 'worker_reading_recipients');
+  ('public', 'flag_missed_readings'), ('public', 'worker_reading_for_event'), ('public', 'worker_reading_recipients'),
+  -- Phase 15 (20261227000500): the reminder sweep and its worker reads
+  ('public', 'emit_due_reminders'), ('public', 'worker_reminder_for_event'), ('public', 'worker_reminder_recipients');
 
 select is((select coalesce(string_agg(g.sig, ', ' order by g.sig), '') from gf g
            join svc_only s on s.schema_name = g.nspname and s.proname = g.proname
@@ -687,6 +701,15 @@ select is((select coalesce(string_agg(t.relname, ', ' order by t.relname), '') f
 select is((select coalesce(string_agg(t.relname, ', ' order by t.relname), '') from gtp t
            where has_table_privilege('service_role', t.oid, 'truncate,trigger,references')),
   '', 'service_role holds no TRUNCATE, TRIGGER or REFERENCES on any table in public');
+
+-- ---------------------------------------------------------------------------
+-- Legal holds
+-- ---------------------------------------------------------------------------
+select is((select coalesce(string_agg(distinct r.root_table, ', '), '') from private.retention_registry r
+           where r.archivable and not exists (select 1 from pg_trigger g join pg_class c on c.oid = g.tgrelid
+                                              where c.relnamespace = 'public'::regnamespace and c.relname = r.root_table and g.tgname = 'zz_legal_hold'
+                                                and g.tgfoid = 'private.tg_legal_hold_guard'::regproc and g.tgenabled <> 'D')),
+  '', 'every table that is archived and purged has the legal hold guard');
 
 select * from finish();
 rollback;

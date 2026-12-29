@@ -174,6 +174,8 @@ export type Database = {
           status: string
           out_of_service_reason: string | null
           status_changed_at: string | null
+          lendable: boolean
+          loan_minutes: number | null
           archived_at: string | null
           created_by_person_id: string | null
           created_at: string
@@ -194,6 +196,8 @@ export type Database = {
           status?: string
           out_of_service_reason?: string | null
           status_changed_at?: string | null
+          lendable?: boolean
+          loan_minutes?: number | null
           archived_at?: string | null
           created_by_person_id?: string | null
           created_at?: string
@@ -214,6 +218,8 @@ export type Database = {
           status?: string
           out_of_service_reason?: string | null
           status_changed_at?: string | null
+          lendable?: boolean
+          loan_minutes?: number | null
           archived_at?: string | null
           created_by_person_id?: string | null
           created_at?: string
@@ -440,6 +446,393 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "positions"
             referencedColumns: ["id", "organization_id"]
+          },
+        ]
+      }
+      lost_found_settings: {
+        Row: {
+          location_id: string
+          organization_id: string
+          hold_days: number
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          location_id: string
+          organization_id: string
+          hold_days?: number
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          location_id?: string
+          organization_id?: string
+          hold_days?: number
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lost_found_settings_location_id_organization_id_fkey"
+            columns: ["location_id", "organization_id"]
+            isOneToOne: true
+            referencedRelation: "locations"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "lost_found_settings_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      lost_items: {
+        Row: {
+          id: string
+          organization_id: string
+          location_id: string
+          space_id: string | null
+          category: string
+          description: string
+          found_place: string | null
+          kept_at: string | null
+          found_at: string
+          recorded_by_person_id: string
+          client_submission_id: string
+          status: string
+          disposal: string | null
+          returned_to: string | null
+          closing_note: string | null
+          closed_at: string | null
+          closed_by_person_id: string | null
+          reopened_count: number
+          earlier_closings: Json
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          location_id: string
+          space_id?: string | null
+          category: string
+          description: string
+          found_place?: string | null
+          kept_at?: string | null
+          found_at: string
+          recorded_by_person_id: string
+          client_submission_id: string
+          status?: string
+          disposal?: string | null
+          returned_to?: string | null
+          closing_note?: string | null
+          closed_at?: string | null
+          closed_by_person_id?: string | null
+          reopened_count?: number
+          earlier_closings?: Json
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          location_id?: string
+          space_id?: string | null
+          category?: string
+          description?: string
+          found_place?: string | null
+          kept_at?: string | null
+          found_at?: string
+          recorded_by_person_id?: string
+          client_submission_id?: string
+          status?: string
+          disposal?: string | null
+          returned_to?: string | null
+          closing_note?: string | null
+          closed_at?: string | null
+          closed_by_person_id?: string | null
+          reopened_count?: number
+          earlier_closings?: Json
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lost_items_closed_by_person_id_organization_id_fkey"
+            columns: ["closed_by_person_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "lost_items_location_id_organization_id_fkey"
+            columns: ["location_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "locations"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "lost_items_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "lost_items_recorded_by_person_id_organization_id_fkey"
+            columns: ["recorded_by_person_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "lost_items_space_id_organization_id_location_id_fkey"
+            columns: ["space_id", "organization_id", "location_id"]
+            isOneToOne: false
+            referencedRelation: "spaces"
+            referencedColumns: ["id", "organization_id", "location_id"]
+          },
+        ]
+      }
+      asset_checkouts: {
+        Row: {
+          id: string
+          organization_id: string
+          location_id: string
+          asset_id: string
+          borrower_kind: string
+          borrower_name: string
+          borrower_contact: string | null
+          checked_out_at: string
+          checked_out_by_person_id: string
+          due_at: string
+          returned_at: string | null
+          returned_by_person_id: string | null
+          return_condition: string | null
+          return_note: string | null
+          client_submission_id: string
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          location_id: string
+          asset_id: string
+          borrower_kind: string
+          borrower_name: string
+          borrower_contact?: string | null
+          checked_out_at?: string
+          checked_out_by_person_id: string
+          due_at: string
+          returned_at?: string | null
+          returned_by_person_id?: string | null
+          return_condition?: string | null
+          return_note?: string | null
+          client_submission_id: string
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          location_id?: string
+          asset_id?: string
+          borrower_kind?: string
+          borrower_name?: string
+          borrower_contact?: string | null
+          checked_out_at?: string
+          checked_out_by_person_id?: string
+          due_at?: string
+          returned_at?: string | null
+          returned_by_person_id?: string | null
+          return_condition?: string | null
+          return_note?: string | null
+          client_submission_id?: string
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "asset_checkouts_asset_id_organization_id_location_id_fkey"
+            columns: ["asset_id", "organization_id", "location_id"]
+            isOneToOne: false
+            referencedRelation: "assets"
+            referencedColumns: ["id", "organization_id", "location_id"]
+          },
+          {
+            foreignKeyName: "asset_checkouts_checked_out_by_person_id_organization_id_fkey"
+            columns: ["checked_out_by_person_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "asset_checkouts_location_id_organization_id_fkey"
+            columns: ["location_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "locations"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "asset_checkouts_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "asset_checkouts_returned_by_person_id_organization_id_fkey"
+            columns: ["returned_by_person_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "organization_id"]
+          },
+        ]
+      }
+      reminders: {
+        Row: {
+          id: string
+          organization_id: string
+          location_id: string
+          title: string
+          body: string | null
+          audience: string
+          job_title_id: string | null
+          repeats: string
+          days_of_week: number[] | null
+          day_of_month: number | null
+          at_time: string
+          screen: string | null
+          status: string
+          starts_at: string
+          created_by_person_id: string | null
+          archived_at: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          location_id: string
+          title: string
+          body?: string | null
+          audience: string
+          job_title_id?: string | null
+          repeats: string
+          days_of_week?: number[] | null
+          day_of_month?: number | null
+          at_time: string
+          screen?: string | null
+          status?: string
+          starts_at?: string
+          created_by_person_id?: string | null
+          archived_at?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          location_id?: string
+          title?: string
+          body?: string | null
+          audience?: string
+          job_title_id?: string | null
+          repeats?: string
+          days_of_week?: number[] | null
+          day_of_month?: number | null
+          at_time?: string
+          screen?: string | null
+          status?: string
+          starts_at?: string
+          created_by_person_id?: string | null
+          archived_at?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "reminders_created_by_person_id_organization_id_fkey"
+            columns: ["created_by_person_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "reminders_job_title_id_organization_id_fkey"
+            columns: ["job_title_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "job_titles"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "reminders_location_id_organization_id_fkey"
+            columns: ["location_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "locations"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "reminders_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      reminder_runs: {
+        Row: {
+          id: string
+          organization_id: string
+          location_id: string
+          reminder_id: string
+          due_at: string
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          location_id: string
+          reminder_id: string
+          due_at: string
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          location_id?: string
+          reminder_id?: string
+          due_at?: string
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "reminder_runs_location_id_organization_id_fkey"
+            columns: ["location_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "locations"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "reminder_runs_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "reminder_runs_reminder_id_organization_id_location_id_fkey"
+            columns: ["reminder_id", "organization_id", "location_id"]
+            isOneToOne: false
+            referencedRelation: "reminders"
+            referencedColumns: ["id", "organization_id", "location_id"]
           },
         ]
       }
@@ -8748,7 +9141,7 @@ export type Database = {
       }
       admin_attention: {
         Args: { p_location_id: string }
-        Returns: { overdue_tasks: number | null; uncovered_shifts_48h: number | null; missed_checklists_today: number | null; open_checklists_now: number | null; incidents_waiting: number | null; accidents_waiting: number | null; pending_time_off: number | null; pending_swaps_and_claims: number | null; handoffs_unread_by_me: number | null; over_capacity_today: number | null; coverage_gaps_48h: number | null; open_urgent_requests: number | null; overdue_work_orders: number | null; no_shows_today: number | null; open_punches_over_16h: number | null; audit_destruction_pending: number | null; qualifications_expiring_30d: number | null; documents_expiring_30d: number | null; overdue_invoices: number | null; unpriced_bookings: number | null; import_sources_failing: number | null; out_of_range_readings_today: number | null; missed_readings_today: number | null }[]
+        Returns: { overdue_tasks: number | null; uncovered_shifts_48h: number | null; missed_checklists_today: number | null; open_checklists_now: number | null; incidents_waiting: number | null; accidents_waiting: number | null; pending_time_off: number | null; pending_swaps_and_claims: number | null; handoffs_unread_by_me: number | null; over_capacity_today: number | null; coverage_gaps_48h: number | null; open_urgent_requests: number | null; overdue_work_orders: number | null; no_shows_today: number | null; open_punches_over_16h: number | null; audit_destruction_pending: number | null; qualifications_expiring_30d: number | null; documents_expiring_30d: number | null; overdue_invoices: number | null; unpriced_bookings: number | null; import_sources_failing: number | null; out_of_range_readings_today: number | null; missed_readings_today: number | null; lost_items_past_hold: number | null; checkouts_overdue: number | null }[]
       }
       apply_starter_checklists: {
         Args: { p_location_id: string; p_keys: string[] }
@@ -8873,6 +9266,170 @@ export type Database = {
           new_task_template: boolean
           stamp: string
         }[]
+      }
+      record_lost_item: {
+        Args: {
+          p_location_id: string
+          p_category: string
+          p_description: string
+          p_client_submission_id: string
+          p_space_id?: string | null
+          p_found_place?: string | null
+          p_kept_at?: string | null
+          p_found_at?: string | null
+        }
+        Returns: string
+      }
+      update_lost_item: {
+        Args: {
+          p_item_id: string
+          p_category: string
+          p_description: string
+          p_space_id?: string | null
+          p_found_place?: string | null
+          p_kept_at?: string | null
+        }
+        Returns: undefined
+      }
+      return_lost_item: {
+        Args: {
+          p_item_id: string
+          p_returned_to: string
+          p_note?: string | null
+        }
+        Returns: undefined
+      }
+      dispose_lost_item: {
+        Args: {
+          p_item_id: string
+          p_disposal: string
+          p_note?: string | null
+        }
+        Returns: undefined
+      }
+      reopen_lost_item: {
+        Args: {
+          p_item_id: string
+        }
+        Returns: undefined
+      }
+      set_lost_found_settings: {
+        Args: {
+          p_location_id: string
+          p_hold_days: number
+        }
+        Returns: undefined
+      }
+      lost_item_details: {
+        Args: {
+          p_item_id: string
+        }
+        Returns: { item_id: string; recorded_by_name: string | null; returned_to: string | null; closing_note: string | null; closed_by_name: string | null; earlier_closings: Json }[]
+      }
+      set_asset_lending: {
+        Args: {
+          p_asset_id: string
+          p_lendable: boolean
+          p_loan_minutes?: number | null
+        }
+        Returns: undefined
+      }
+      lending_list: {
+        Args: {
+          p_location_id: string
+        }
+        Returns: { asset_id: string; asset_name: string; tag: string | null; asset_status: string; lendable: boolean; loan_minutes: number | null; active: boolean }[]
+      }
+      checkout_desk: {
+        Args: {
+          p_location_id: string
+        }
+        Returns: { asset_id: string; asset_name: string; tag: string | null; category_name: string; space_name: string | null; asset_status: string; lendable: boolean; loan_minutes: number; checkout_id: string | null; borrower_kind: string | null; borrower_name: string | null; borrower_contact: string | null; checked_out_at: string | null; due_at: string | null; overdue: boolean }[]
+      }
+      check_out_asset: {
+        Args: {
+          p_asset_id: string
+          p_borrower_kind: string
+          p_borrower_name: string
+          p_client_submission_id: string
+          p_borrower_contact?: string | null
+          p_due_at?: string | null
+        }
+        Returns: string
+      }
+      extend_checkout: {
+        Args: {
+          p_checkout_id: string
+          p_due_at: string
+        }
+        Returns: undefined
+      }
+      return_asset: {
+        Args: {
+          p_checkout_id: string
+          p_condition?: string | null
+          p_note?: string | null
+        }
+        Returns: undefined
+      }
+      save_reminder: {
+        Args: {
+          p_location_id: string
+          p_title: string
+          p_audience: string
+          p_repeats: string
+          p_at_time: string
+          p_days_of_week?: number[] | null
+          p_day_of_month?: number | null
+          p_body?: string | null
+          p_job_title_id?: string | null
+          p_screen?: string | null
+          p_reminder_id?: string | null
+        }
+        Returns: string
+      }
+      set_reminder_status: {
+        Args: {
+          p_reminder_id: string
+          p_status: string
+        }
+        Returns: undefined
+      }
+      emit_due_reminders: {
+        Args: {
+          p_limit?: number
+        }
+        Returns: number
+      }
+      worker_reminder_for_event: {
+        Args: {
+          p_event_id: string
+        }
+        Returns: { reminder_id: string; organization_id: string; location_id: string; location_name: string; title: string; body: string | null; screen: string | null }[]
+      }
+      worker_reminder_recipients: {
+        Args: {
+          p_event_id: string
+        }
+        Returns: { person_id: string }[]
+      }
+      create_customer_organization: {
+        Args: {
+          p_name: string
+          p_location_name: string
+          p_timezone: string
+          p_admin_first_name: string
+          p_admin_last_name: string
+          p_admin_email: string
+        }
+        Returns: { organization_id: string; location_id: string; person_id: string }[]
+      }
+      apply_quick_setup: {
+        Args: {
+          p_location_id: string
+          p_plan: Json
+        }
+        Returns: { item: string; added: number; kept: number }[]
       }
       issue_my_shift_feed: {
         Args: { p_organization_id: string }

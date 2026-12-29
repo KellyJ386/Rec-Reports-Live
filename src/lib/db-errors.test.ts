@@ -1,3 +1,4 @@
+import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
   BOOKING_CLASH_ERROR,
@@ -1288,5 +1289,32 @@ describe('mapDbError: booking requests and the waitlist (20261225000200)', () =>
         message: 'Gym is already booked Mon Dec 14, 6:00 PM to 7:00 PM',
       }),
     ).toBe('Gym is already booked Mon Dec 14, 6:00 PM to 7:00 PM');
+  });
+});
+
+describe('mapDbError: Phase 15 (lost and found, checkout, reminders, quick setup)', () => {
+  it('has a plain sentence for every refusal those migrations can raise', () => {
+    const dir = 'supabase/migrations';
+    const files = readdirSync(dir).filter((f) =>
+      /^202612270004|^202612270005|^202612270006/.test(f),
+    );
+    expect(files).toHaveLength(3);
+    const messages = files.flatMap((f) =>
+      [...readFileSync(`${dir}/${f}`, 'utf8').matchAll(/raise exception '((?:[^']|'')*)'/g)].map(
+        (m) => (m[1] as string).replaceAll("''", "'"),
+      ),
+    );
+    expect(messages.length).toBeGreaterThan(40);
+    // Only the job calls the functions that raise the first one; the last is a 42501.
+    const skip = new Set(['invalid limit', '% has at most % characters', 'not allowed']);
+    const vague = messages.filter(
+      (message) =>
+        !skip.has(message) &&
+        mapDbError({ code: '22023', message }) === 'A value is not in the right format.',
+    );
+    expect(vague).toEqual([]);
+    expect(mapDbError({ code: '22023', message: 'the place has at most 200 characters' })).toBe(
+      'Use at most 200 characters.',
+    );
   });
 });

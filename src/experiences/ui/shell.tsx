@@ -17,6 +17,8 @@ export type NavKey =
   | 'log'
   | 'headcounts'
   | 'readings'
+  | 'lost-found'
+  | 'checkout'
   | 'facility'
   | 'schedule'
   | 'time'
@@ -77,6 +79,18 @@ export function staffNavItems(access: StaffAccess, isAdmin: boolean): NavItem[] 
       href: '/app/readings',
       label: 'Readings',
       icon: 'checklist',
+    },
+    access.checkout && {
+      key: 'checkout',
+      href: '/app/checkout',
+      label: 'Checkout',
+      icon: 'work',
+    },
+    access.lostFound && {
+      key: 'lost-found',
+      href: '/app/lost-found',
+      label: 'Lost and found',
+      icon: 'search',
     },
     access.timeClock && { key: 'time', href: '/app/time', label: 'My time', icon: 'clock' },
     access.documents && {

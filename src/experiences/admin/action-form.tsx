@@ -15,6 +15,20 @@ type Props = {
 export function ActionForm({ action, submitLabel, children }: Props) {
   const [state, formAction, pending] = useActionState<AdminFormState, FormData>(action, {});
   const formRef = useRef<HTMLFormElement>(null);
+  const boxes = useRef(new Map<HTMLInputElement, boolean>());
+
+  const rememberBoxes = (form: HTMLFormElement) => {
+    boxes.current = new Map(
+      [...form.elements]
+        .filter(
+          (el): el is HTMLInputElement =>
+            el instanceof HTMLInputElement &&
+            (el.type === 'checkbox' || el.type === 'radio') &&
+            el.name !== 'confirm',
+        )
+        .map((box) => [box, box.checked]),
+    );
+  };
 
   useEffect(() => {
     const form = formRef.current;
@@ -32,10 +46,19 @@ export function ActionForm({ action, submitLabel, children }: Props) {
         field.value = value;
       }
     }
+    // Boxes and radio buttons too, or a refused form comes back ticked the way it started. They are
+    // remembered here in the browser: the server never sends form data back for them. The "are you
+    // sure" box stays empty on purpose.
+    for (const [box, wasTicked] of boxes.current) {
+      if (form.contains(box)) {
+        const said = state.ticked?.[box.name];
+        box.checked = said ? said.includes(box.value) : wasTicked;
+      }
+    }
   }, [state]);
 
   return (
-    <form action={formAction} ref={formRef}>
+    <form action={formAction} ref={formRef} onSubmit={(e) => rememberBoxes(e.currentTarget)}>
       {children}
       {state.message ? <p role={state.ok ? 'status' : 'alert'}>{state.message}</p> : null}
       <button type="submit" disabled={pending}>

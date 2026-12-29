@@ -50,6 +50,8 @@ Phase 8 status (Dec 27, 2026): the last piece, staff calendar sync (each person'
 
 Phase 13 status (Dec 27, 2026): built. All my locations, compare locations (Excel and CSV) and push a form, checklist or workflow rule to other locations with a preview (migration `20261227000300`). Its gate (isolation across three organizations) is covered for two organizations in the database tests.
 
+Phase 15 status (Dec 27, 2026): built. Quick setup with 18 starter checklists, a platform admin's "Add a customer", recurring reminders, equipment checkout, lost and found (migrations `20261227000400` to `000600`). Its gate (a new organization set up with no developer help) still has to be walked through once on the live site, invite email included.
+
 Still deferred (ADR-0004, unchanged): program registration, memberships and check-in, card payments and POS, the customer portal and households, fitness, aquatics, sports and camp programs.
 
 ## Open, for Kelly

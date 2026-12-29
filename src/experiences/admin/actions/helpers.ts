@@ -17,7 +17,15 @@ export type OverrideOffer = {
   fields: Record<string, string>;
 };
 
-export type AdminFormState = FormState & { values?: Record<string, string>; offer?: OverrideOffer };
+export type AdminFormState = FormState & {
+  values?: Record<string, string>;
+  /**
+   * Boxes that should come back other than the person left them, by field name (the form keeps the
+   * rest by itself, in the browser). Never put a typed value here.
+   */
+  ticked?: Record<string, string[]>;
+  offer?: OverrideOffer;
+};
 
 export const NOT_CONFIRMED = 'Tick the box to confirm.';
 

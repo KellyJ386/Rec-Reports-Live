@@ -5,7 +5,7 @@
 begin;
 -- Needed by `supabase test db` (a no-op if pgTAP is already there, as in scripts/db/test-local.sh).
 create extension if not exists pgtap with schema extensions;
-select plan(578 + 18 * (select count(*)::int from pg_class c
+select plan(612 + 18 * (select count(*)::int from pg_class c
   where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p') and (c.relname = 'organizations'
     or exists (select 1 from pg_attribute a where a.attrelid = c.oid and a.attname = 'organization_id' and not a.attisdropped))));
 
@@ -652,6 +652,32 @@ select pg_temp.id('cma_' || v.k), r.organization_id, r.location_id, r.id, r.due_
 from (values ('a', 'p_staff_a1'), ('b', 'p_staff_b1')) v (k, person) join public.checklist_runs r on r.id = pg_temp.id('cr_missed_' || v.k);
 -- END PHASE 11 ROWS
 
+-- BEGIN PHASE 15 ROWS: byte-identical in every file that uses it (020, 050, 090, 100).
+-- Phase 15 (20261227000400, 000500): in each organization (A1, B1) the holding time, one found item logged by staff, one lendable
+-- piece of equipment out on loan, one reminder and one time it was sent, written with the owner's rights.
+insert into public.lost_found_settings (location_id, organization_id, hold_days)
+select pg_temp.id(v.loc), pg_temp.id(v.org), 30 from (values ('org_a', 'loc_a1'), ('org_b', 'loc_b1')) v (org, loc);
+insert into public.lost_items (id, organization_id, location_id, category, description, found_at, recorded_by_person_id, client_submission_id)
+select pg_temp.id('li_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), 'bag', 'Blue backpack ' || v.k, now() - interval '2 days',
+       pg_temp.id(v.person), pg_temp.id('li_csid_' || v.k)
+from (values ('a', 'org_a', 'loc_a1', 'p_staff_a1'), ('b', 'org_b', 'loc_b1', 'p_staff_b1')) v (k, org, loc, person);
+insert into public.assets (id, organization_id, location_id, category_id, name, lendable)
+select pg_temp.id('lend_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc),
+       (select c.id from public.asset_categories c where c.organization_id = pg_temp.id(v.org) order by c.id limit 1), 'Basketball ' || v.k, true
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+insert into public.asset_checkouts (id, organization_id, location_id, asset_id, borrower_kind, borrower_name, checked_out_at, due_at,
+                                    checked_out_by_person_id, client_submission_id)
+select pg_temp.id('co_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('lend_' || v.k), 'guest', 'Guest ' || v.k,
+       now() - interval '1 hour', now() + interval '1 hour', pg_temp.id(v.person), pg_temp.id('co_csid_' || v.k)
+from (values ('a', 'org_a', 'loc_a1', 'p_staff_a1'), ('b', 'org_b', 'loc_b1', 'p_staff_b1')) v (k, org, loc, person);
+insert into public.reminders (id, organization_id, location_id, title, audience, repeats, days_of_week, at_time)
+select pg_temp.id('rem_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), 'Check the first aid kits ' || v.k, 'everyone', 'weekly', '{1}', time '09:00'
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+insert into public.reminder_runs (id, organization_id, location_id, reminder_id, due_at)
+select pg_temp.id('remrun_' || v.k), pg_temp.id(v.org), pg_temp.id(v.loc), pg_temp.id('rem_' || v.k), '2030-01-07 14:00+00'
+from (values ('a', 'org_a', 'loc_a1'), ('b', 'org_b', 'loc_b1')) v (k, org, loc);
+-- END PHASE 15 ROWS
+
 
 -- BEGIN GENERIC HELPERS: byte-identical in every file that uses them (020, 090).
 -- where-clause selecting one organization's rows (organizations has no organization_id: its id is the org)
@@ -1270,7 +1296,25 @@ insert into cases values
   (254, 'payroll_export',               $$public.payroll_export(pg_temp.id('org_a'), null, date '2026-10-25', 'people', 'csv')$$, '^ERR 42501$', '"left_out"'),
   -- Push to other locations (20261227000300), as previews
   (255, 'push_form',                    $$(select string_agg(x.outcome, ',') from public.push_form(pg_temp.id('ft_a'), array[pg_temp.id('loc_a2')], false) x)$$, '^ERR 42501$', '^(new|ERR 22023)$'),   -- 22023: a row above archived the form
-  (256, 'push_workflow_rule',           $$(select string_agg(x.outcome, ',') from public.push_workflow_rule(pg_temp.id('rule_a'), array[pg_temp.id('loc_a2')], false) x)$$, '^ERR 42501$', 'new');
+  (256, 'push_workflow_rule',           $$(select string_agg(x.outcome, ',') from public.push_workflow_rule(pg_temp.id('rule_a'), array[pg_temp.id('loc_a2')], false) x)$$, '^ERR 42501$', 'new'),
+  -- Phase 15 (20261227000400 to 000600). An organization admin at aal2 cannot make a customer: that is for platform admins (980).
+  (257, 'record_lost_item', $$public.record_lost_item(pg_temp.id('loc_a1'), 'keys', 'Matrix keys', gen_random_uuid())$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
+  (258, 'update_lost_item', $$public.update_lost_item(pg_temp.id('li_a'), 'bag', 'Blue backpack')$$, '^ERR 42501$', '^$'),
+  (259, 'return_lost_item', $$public.return_lost_item(pg_temp.id('li_a'), 'Matrix guest')$$, '^ERR 42501$', '^$'),
+  (260, 'reopen_lost_item', $$public.reopen_lost_item(pg_temp.id('li_a'))$$, '^ERR 42501$', '^$'),
+  (261, 'dispose_lost_item', $$public.dispose_lost_item(pg_temp.id('li_a'), 'police')$$, '^ERR 42501$', '^$'),
+  (262, 'set_lost_found_settings', $$public.set_lost_found_settings(pg_temp.id('loc_a1'), 14)$$, '^ERR 42501$', '^$'),
+  (263, 'lost_item_details', $$(select count(*) from public.lost_item_details(pg_temp.id('li_a')))$$, '^ERR 42501$', '^1$'),
+  (264, 'set_asset_lending', $$public.set_asset_lending(pg_temp.id('lend_a'), true, 60)$$, '^ERR 42501$', '^$'),
+  (265, 'checkout_desk', $$(select count(*) from public.checkout_desk(pg_temp.id('loc_a1')))$$, '^ERR 42501$', '^1$'),
+  (266, 'extend_checkout', $$public.extend_checkout(pg_temp.id('co_a'), now() + interval '2 hours')$$, '^ERR 42501$', '^$'),
+  (267, 'return_asset', $$public.return_asset(pg_temp.id('co_a'))$$, '^ERR 42501$', '^$'),
+  (268, 'check_out_asset', $$public.check_out_asset(pg_temp.id('lend_a'), 'guest', 'Matrix guest', gen_random_uuid())$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
+  (269, 'save_reminder', $$public.save_reminder(pg_temp.id('loc_a1'), 'Matrix reminder', 'everyone', 'weekly', time '09:00', '{1}')$$, '^ERR 42501$', '^[0-9a-f-]{36}$'),
+  (270, 'set_reminder_status', $$public.set_reminder_status(pg_temp.id('rem_a'), 'paused')$$, '^ERR 42501$', '^$'),
+  (271, 'create_customer_organization', $$(select count(*) from public.create_customer_organization('Matrix org', 'Main', 'America/New_York', 'Ann', 'Admin', 'ann@test.invalid'))$$, '^ERR 42501$', '^ERR 42501$'),
+  (273, 'lending_list', $$(select count(*) > 0 from public.lending_list(pg_temp.id('loc_a1')))$$, '^ERR 42501$', '^true$'),
+  (272, 'apply_quick_setup', $$(select sum(x.added) from public.apply_quick_setup(pg_temp.id('loc_a1'), '{"positions": ["Matrix position"]}') x)$$, '^ERR 42501$', '^1$');
 -- bk_mx: a booking of the lane at A1 (far future) with a charge for cust_a and a price by hand, on no invoice (owner rights).
 insert into public.bookings (id, organization_id, location_id, space_id, title, kind, start_at, end_at, created_by_person_id,
                              client_submission_id)

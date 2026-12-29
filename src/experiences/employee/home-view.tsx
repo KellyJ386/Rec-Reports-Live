@@ -185,6 +185,12 @@ export function HomeView({
         </section>
       ) : null}
 
+      {isPlatformAdmin ? (
+        <p className="mb-6">
+          <Link href="/app/customers/new">Add a customer</Link>
+        </p>
+      ) : null}
+
       {hasAdmin ? (
         <Link
           href="/app/admin"
